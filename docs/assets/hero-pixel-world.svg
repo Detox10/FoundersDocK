@@ -1,0 +1,178 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 360" width="100%" role="img" aria-label="INNOVANTA 2.0 — Manifest. Build. Impact." shape-rendering="crispEdges">
+  <defs>
+    <clipPath id="heroBarClip">
+      <rect x="200" y="198" width="560" height="4"/>
+    </clipPath>
+  </defs>
+  <style>
+    .t1 { animation: twinkle 2.3s steps(2, end) infinite; }
+    .t2 { animation: twinkle 3.1s steps(2, end) infinite 0.6s; }
+    .t3 { animation: twinkle 1.8s steps(2, end) infinite 1.2s; }
+    .bulb { animation: bob 3.2s ease-in-out infinite; }
+    .rocket { animation: bob 2.5s ease-in-out infinite 0.4s; }
+    .flame { animation: flicker 0.4s steps(2, end) infinite; }
+    .blink { animation: blink 1.3s steps(2, end) infinite; }
+    .sweep { animation: sweep 3.8s linear infinite; }
+    .st1 { animation: stageLit 5s infinite 0s; }
+    .st2 { animation: stageLit 5s infinite 1s; }
+    .st3 { animation: stageLit 5s infinite 2s; }
+    .st4 { animation: stageLit 5s infinite 3s; }
+    .st5 { animation: stageLit 5s infinite 4s; }
+    @keyframes twinkle { 0%, 100% { opacity: 1; } 50% { opacity: 0.18; } }
+    @keyframes bob { 0%, 100% { transform: translateY(0px); } 50% { transform: translateY(-9px); } }
+    @keyframes flicker { 0%, 100% { opacity: 1; } 50% { opacity: 0.55; } }
+    @keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: 0.2; } }
+    @keyframes sweep { 0% { transform: translateX(40px); } 100% { transform: translateX(780px); } }
+    @keyframes stageLit { 0%, 18% { opacity: 1; } 22%, 100% { opacity: 0.46; } }
+    .mono { font-family: 'Courier New', Consolas, 'Liberation Mono', monospace; }
+  </style>
+
+  <!-- Stepped 16-bit twilight backdrop -->
+  <rect x="0" y="0" width="960" height="360" rx="16" fill="#060814"/>
+  <rect x="4" y="4" width="952" height="352" rx="12" fill="#0B1024"/>
+  <rect x="4" y="196" width="952" height="64" fill="#101836"/>
+  <rect x="4" y="260" width="952" height="96" fill="#152046"/>
+
+  <!-- Retro pixel skyline silhouette + lit office windows -->
+  <g fill="#0A0F24">
+    <rect x="16" y="232" width="32" height="36"/><rect x="52" y="212" width="28" height="56"/>
+    <rect x="84" y="238" width="44" height="30"/><rect x="132" y="220" width="28" height="48"/>
+    <rect x="796" y="220" width="36" height="48"/><rect x="838" y="206" width="30" height="62"/>
+    <rect x="874" y="228" width="44" height="40"/><rect x="922" y="216" width="26" height="52"/>
+  </g>
+  <g fill="#38BDF8" class="t2">
+    <rect x="60" y="222" width="4" height="4"/><rect x="68" y="232" width="4" height="4"/>
+    <rect x="846" y="218" width="4" height="4"/><rect x="856" y="228" width="4" height="4"/>
+    <rect x="890" y="240" width="4" height="4"/>
+  </g>
+  <g fill="#FDE047" class="t1">
+    <rect x="28" y="244" width="4" height="4"/><rect x="142" y="232" width="4" height="4"/>
+    <rect x="808" y="234" width="4" height="4"/><rect x="932" y="228" width="4" height="4"/>
+  </g>
+
+  <!-- Crisp arcade border + glowing corners -->
+  <rect x="4" y="4" width="952" height="4" fill="#312E81"/>
+  <rect x="4" y="352" width="952" height="4" fill="#312E81"/>
+  <rect x="4" y="4" width="4" height="352" fill="#312E81"/>
+  <rect x="952" y="4" width="4" height="352" fill="#312E81"/>
+  <rect x="8" y="8" width="16" height="4" fill="#38BDF8"/><rect x="8" y="8" width="4" height="16" fill="#38BDF8"/>
+  <rect x="936" y="8" width="16" height="4" fill="#38BDF8"/><rect x="948" y="8" width="4" height="16" fill="#38BDF8"/>
+  <rect x="8" y="348" width="16" height="4" fill="#A855F7"/><rect x="8" y="336" width="4" height="16" fill="#A855F7"/>
+  <rect x="936" y="348" width="16" height="4" fill="#A855F7"/><rect x="948" y="336" width="4" height="16" fill="#A855F7"/>
+
+  <!-- Twinkling pixel stars -->
+  <g fill="#E0F2FE" class="t1">
+    <rect x="46" y="36" width="4" height="4"/><rect x="196" y="28" width="4" height="4"/>
+    <rect x="748" y="34" width="4" height="4"/><rect x="908" y="54" width="4" height="4"/>
+    <rect x="172" y="172" width="4" height="4"/>
+  </g>
+  <g fill="#A5B4FC" class="t2">
+    <rect x="122" y="62" width="4" height="4"/><rect x="304" y="40" width="4" height="4"/>
+    <rect x="654" y="44" width="4" height="4"/><rect x="886" y="114" width="4" height="4"/>
+    <rect x="768" y="170" width="4" height="4"/>
+  </g>
+  <g fill="#FDE047" class="t3">
+    <rect x="82" y="132" width="4" height="4"/><rect x="252" y="88" width="4" height="4"/>
+    <rect x="712" y="90" width="4" height="4"/>
+  </g>
+
+  <!-- LEFT PIXEL SPRITE: Floating Idea Lightbulb -->
+  <g class="bulb" transform="translate(86, 92)">
+    <rect x="24" y="-14" width="4" height="8" fill="#FDE047"/>
+    <rect x="-12" y="16" width="8" height="4" fill="#FDE047"/>
+    <rect x="56" y="16" width="8" height="4" fill="#FDE047"/>
+    <rect x="-4" y="-4" width="4" height="4" fill="#38BDF8"/>
+    <rect x="52" y="-4" width="4" height="4" fill="#38BDF8"/>
+    <rect x="16" y="0" width="20" height="4" fill="#FACC15"/>
+    <rect x="12" y="4" width="28" height="4" fill="#FDE047"/>
+    <rect x="8" y="8" width="36" height="16" fill="#FDE047"/>
+    <rect x="12" y="24" width="28" height="4" fill="#FACC15"/>
+    <rect x="16" y="28" width="20" height="6" fill="#EAB308"/>
+    <rect x="14" y="10" width="6" height="8" fill="#FFFFFF"/>
+    <rect x="20" y="10" width="4" height="4" fill="#FFFFFF"/>
+    <rect x="16" y="34" width="20" height="4" fill="#94A3B8"/>
+    <rect x="16" y="40" width="20" height="4" fill="#CBD5E1"/>
+    <rect x="20" y="46" width="12" height="4" fill="#64748B"/>
+  </g>
+
+  <!-- RIGHT PIXEL SPRITE: Launching Pixel Rocket -->
+  <g class="rocket" transform="translate(812, 82)">
+    <rect x="20" y="0" width="8" height="4" fill="#F43F5E"/>
+    <rect x="16" y="4" width="16" height="4" fill="#F43F5E"/>
+    <rect x="12" y="8" width="24" height="4" fill="#FB7185"/>
+    <rect x="12" y="12" width="24" height="28" fill="#F8FAFC"/>
+    <rect x="32" y="12" width="4" height="28" fill="#CBD5E1"/>
+    <rect x="18" y="18" width="12" height="12" fill="#0284C7"/>
+    <rect x="20" y="20" width="8" height="8" fill="#38BDF8"/>
+    <rect x="20" y="20" width="4" height="4" fill="#E0F2FE"/>
+    <rect x="4" y="28" width="8" height="16" fill="#6366F1"/>
+    <rect x="36" y="28" width="8" height="16" fill="#6366F1"/>
+    <rect x="4" y="40" width="4" height="8" fill="#4338CA"/>
+    <rect x="40" y="40" width="4" height="8" fill="#4338CA"/>
+    <rect x="16" y="40" width="16" height="6" fill="#475569"/>
+    <g class="flame">
+      <rect x="16" y="46" width="16" height="6" fill="#F59E0B"/>
+      <rect x="18" y="52" width="12" height="8" fill="#F97316"/>
+      <rect x="20" y="60" width="8" height="8" fill="#EF4444"/>
+      <rect x="22" y="46" width="4" height="10" fill="#FEF08A"/>
+    </g>
+  </g>
+
+  <!-- Top Live Status HUD -->
+  <rect x="318" y="26" width="324" height="26" fill="#1E1B4B"/>
+  <rect x="318" y="26" width="324" height="2" fill="#6366F1"/>
+  <rect x="318" y="50" width="324" height="2" fill="#6366F1"/>
+  <rect x="334" y="36" width="6" height="6" fill="#10B981" class="blink"/>
+  <text x="488" y="43" text-anchor="middle" fill="#C7D2FE" font-size="11" font-weight="700" letter-spacing="2" class="mono">PRODUCTION LIVE · BUILDER OS v2.0</text>
+
+  <!-- 3-Layer Pixel-Shadow Title -->
+  <text x="484" y="122" text-anchor="middle" fill="#312E81" font-size="56" font-weight="900" letter-spacing="6" class="mono">INNOVANTA 2.0</text>
+  <text x="482" y="120" text-anchor="middle" fill="#06B6D4" font-size="56" font-weight="900" letter-spacing="6" class="mono">INNOVANTA 2.0</text>
+  <text x="480" y="118" text-anchor="middle" fill="#FFFFFF" font-size="56" font-weight="900" letter-spacing="6" class="mono">INNOVANTA 2.0</text>
+
+  <!-- Tagline & Mission -->
+  <text x="480" y="152" text-anchor="middle" fill="#38BDF8" font-size="15" font-weight="700" letter-spacing="6" class="mono">MANIFEST  ·  BUILD  ·  IMPACT</text>
+  <text x="480" y="178" text-anchor="middle" fill="#94A3B8" font-size="12" letter-spacing="0.8" class="mono">Where raw ideas stop dying in notes apps and become real teams, live builds, and shipped impact.</text>
+
+  <!-- Sweeping Energy Rail -->
+  <rect x="200" y="198" width="560" height="4" fill="#1E293B"/>
+  <g clip-path="url(#heroBarClip)">
+    <rect class="sweep" x="0" y="198" width="160" height="4" fill="#38BDF8"/>
+  </g>
+
+  <!-- Floating Glass-Pixel Island Dock (5 Lifecycle Stages) -->
+  <rect x="132" y="224" width="696" height="54" fill="#0B1126"/>
+  <rect x="132" y="224" width="696" height="2" fill="#334155"/>
+  <rect x="132" y="276" width="696" height="2" fill="#334155"/>
+  <rect x="132" y="224" width="2" height="54" fill="#334155"/>
+  <rect x="826" y="224" width="2" height="54" fill="#334155"/>
+
+  <g class="st1">
+    <rect x="148" y="235" width="120" height="32" fill="#1E1B4B"/><rect x="148" y="235" width="120" height="2" fill="#6366F1"/>
+    <rect x="160" y="248" width="6" height="6" fill="#818CF8"/>
+    <text x="214" y="255" text-anchor="middle" fill="#E0E7FF" font-size="12" font-weight="700" letter-spacing="1" class="mono">01 IDEA</text>
+  </g>
+  <g class="st2">
+    <rect x="284" y="235" width="120" height="32" fill="#2E1065"/><rect x="284" y="235" width="120" height="2" fill="#A855F7"/>
+    <rect x="294" y="248" width="6" height="6" fill="#C084FC"/>
+    <text x="350" y="255" text-anchor="middle" fill="#F3E8FF" font-size="12" font-weight="700" letter-spacing="1" class="mono">02 CONNECT</text>
+  </g>
+  <g class="st3">
+    <rect x="420" y="235" width="120" height="32" fill="#082F49"/><rect x="420" y="235" width="120" height="2" fill="#0EA5E9"/>
+    <rect x="432" y="248" width="6" height="6" fill="#38BDF8"/>
+    <text x="486" y="255" text-anchor="middle" fill="#E0F2FE" font-size="12" font-weight="700" letter-spacing="1" class="mono">03 BUILD</text>
+  </g>
+  <g class="st4">
+    <rect x="556" y="235" width="120" height="32" fill="#064E3B"/><rect x="556" y="235" width="120" height="2" fill="#10B981"/>
+    <rect x="566" y="248" width="6" height="6" fill="#34D399"/>
+    <text x="622" y="255" text-anchor="middle" fill="#D1FAE5" font-size="12" font-weight="700" letter-spacing="1" class="mono">04 LAUNCH</text>
+  </g>
+  <g class="st5">
+    <rect x="692" y="235" width="120" height="32" fill="#451A03"/><rect x="692" y="235" width="120" height="2" fill="#F59E0B"/>
+    <rect x="704" y="248" width="6" height="6" fill="#FBBF24"/>
+    <text x="758" y="255" text-anchor="middle" fill="#FEF3C7" font-size="12" font-weight="700" letter-spacing="1" class="mono">05 GROW</text>
+  </g>
+
+  <!-- Press Start CTA -->
+  <text x="480" y="322" text-anchor="middle" fill="#34D399" font-size="13" font-weight="700" letter-spacing="2" class="mono blink">▶ PRESS START  —  INNOVANTA-2-0.VERCEL.APP</text>
+</svg>

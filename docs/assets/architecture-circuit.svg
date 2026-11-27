@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 248" width="100%" role="img" aria-label="INNOVANTA 2.0 Live Cloud Circuit Architecture" shape-rendering="crispEdges">
+  <defs>
+    <clipPath id="bus1"><rect x="226" y="114" width="84" height="12"/></clipPath>
+    <clipPath id="bus2"><rect x="518" y="114" width="84" height="12"/></clipPath>
+    <clipPath id="busDb"><rect x="652" y="66" width="56" height="12"/></clipPath>
+    <clipPath id="busRd"><rect x="652" y="162" width="56" height="12"/></clipPath>
+  </defs>
+  <style>
+    .pkt1 { animation: flowRight 1.8s linear infinite; }
+    .pkt2 { animation: flowRight 1.8s linear infinite 0.6s; }
+    .pkt3 { animation: flowShort 1.4s linear infinite 0.3s; }
+    .pkt4 { animation: flowShort 1.4s linear infinite 0.9s; }
+    .led { animation: ledBlink 1.6s steps(2, end) infinite; }
+    @keyframes flowRight { 0% { transform: translateX(-20px); } 100% { transform: translateX(96px); } }
+    @keyframes flowShort { 0% { transform: translateX(-16px); } 100% { transform: translateX(68px); } }
+    @keyframes ledBlink { 0%, 100% { opacity: 1; } 50% { opacity: 0.3; } }
+    .mono { font-family: 'Courier New', Consolas, 'Liberation Mono', monospace; }
+  </style>
+
+  <rect x="0" y="0" width="960" height="248" rx="12" fill="#070B19"/>
+  <rect x="2" y="2" width="956" height="244" rx="10" fill="#0B1124" stroke="#1E293B" stroke-width="2"/>
+  <text x="480" y="28" text-anchor="middle" fill="#94A3B8" font-size="11" font-weight="700" letter-spacing="3" class="mono">LIVE CLOUD CIRCUIT · ZERO-TRUST SAME-ORIGIN ARCHITECTURE</text>
+
+  <!-- Circuit rails -->
+  <rect x="226" y="118" width="84" height="4" fill="#1E293B"/>
+  <rect x="518" y="118" width="134" height="4" fill="#1E293B"/>
+  <rect x="650" y="70" width="4" height="98" fill="#1E293B"/>
+  <rect x="652" y="70" width="56" height="4" fill="#1E293B"/>
+  <rect x="652" y="166" width="56" height="4" fill="#1E293B"/>
+
+  <!-- Animated data packets -->
+  <g clip-path="url(#bus1)"><rect class="pkt1" x="226" y="116" width="18" height="8" fill="#38BDF8"/></g>
+  <g clip-path="url(#bus2)"><rect class="pkt2" x="518" y="116" width="18" height="8" fill="#A855F7"/></g>
+  <g clip-path="url(#busDb)"><rect class="pkt3" x="652" y="68" width="16" height="8" fill="#10B981"/></g>
+  <g clip-path="url(#busRd)"><rect class="pkt4" x="652" y="164" width="16" height="8" fill="#F59E0B"/></g>
+
+  <!-- NODE 1: VERCEL FRONTEND -->
+  <g transform="translate(28, 66)">
+    <rect x="0" y="0" width="198" height="114" fill="#111936"/><rect x="0" y="0" width="198" height="4" fill="#38BDF8"/>
+    <rect x="14" y="14" width="6" height="6" fill="#38BDF8" class="led"/>
+    <text x="28" y="21" fill="#E0F2FE" font-size="12" font-weight="700" class="mono">VERCEL EDGE</text>
+    <text x="14" y="44" fill="#94A3B8" font-size="11" class="mono">Next.js 15.5.29</text>
+    <text x="14" y="62" fill="#94A3B8" font-size="11" class="mono">Apple Glass UI</text>
+    <text x="14" y="82" fill="#38BDF8" font-size="10" class="mono">/api/v1 Same-Origin</text>
+    <text x="14" y="98" fill="#64748B" font-size="10" class="mono">HttpOnly Cookies</text>
+  </g>
+
+  <!-- NODE 2: RENDER NESTJS API -->
+  <g transform="translate(310, 66)">
+    <rect x="0" y="0" width="208" height="114" fill="#111936"/><rect x="0" y="0" width="208" height="4" fill="#A855F7"/>
+    <rect x="14" y="14" width="6" height="6" fill="#A855F7" class="led"/>
+    <text x="28" y="21" fill="#F3E8FF" font-size="12" font-weight="700" class="mono">RENDER DOCKER</text>
+    <text x="14" y="44" fill="#94A3B8" font-size="11" class="mono">NestJS Monolith API</text>
+    <text x="14" y="62" fill="#94A3B8" font-size="11" class="mono">Socket.IO + CSRF Guard</text>
+    <text x="14" y="82" fill="#C084FC" font-size="10" class="mono">Argon2id · Prisma 5.22</text>
+    <text x="14" y="98" fill="#64748B" font-size="10" class="mono">Node 22 Alpine + OpenSSL</text>
+  </g>
+
+  <!-- NODE 3A: NEON POSTGRESQL -->
+  <g transform="translate(708, 44)">
+    <rect x="0" y="0" width="224" height="66" fill="#111936"/><rect x="0" y="0" width="224" height="4" fill="#10B981"/>
+    <rect x="14" y="14" width="6" height="6" fill="#10B981" class="led"/>
+    <text x="28" y="21" fill="#D1FAE5" font-size="12" font-weight="700" class="mono">NEON POSTGRESQL 16</text>
+    <text x="14" y="42" fill="#94A3B8" font-size="10" class="mono">FTS + pg_trgm · Cursor Pages</text>
+    <text x="14" y="56" fill="#34D399" font-size="10" class="mono">Automated Prisma Migrations</text>
+  </g>
+
+  <!-- NODE 3B: UPSTASH REDIS + WORKER -->
+  <g transform="translate(708, 138)">
+    <rect x="0" y="0" width="224" height="66" fill="#111936"/><rect x="0" y="0" width="224" height="4" fill="#F59E0B"/>
+    <rect x="14" y="14" width="6" height="6" fill="#F59E0B" class="led"/>
+    <text x="28" y="21" fill="#FEF3C7" font-size="12" font-weight="700" class="mono">UPSTASH REDIS 7</text>
+    <text x="14" y="42" fill="#94A3B8" font-size="10" class="mono">TLS Sessions · Rate Limits</text>
+    <text x="14" y="56" fill="#FBBF24" font-size="10" class="mono">Cache-Aside + BullMQ Queue</text>
+  </g>
+
+  <!-- Labels on bus -->
+  <text x="268" y="106" text-anchor="middle" fill="#38BDF8" font-size="9" class="mono">HTTPS</text>
+  <text x="584" y="106" text-anchor="middle" fill="#C084FC" font-size="9" class="mono">TLS / SQL</text>
+  <text x="480" y="228" text-anchor="middle" fill="#64748B" font-size="10" class="mono">GitHub Actions CI/CD (Node 22) · Zero-Downtime Vercel UI Rollouts · Render buildFilter Backend Isolation</text>
+</svg>

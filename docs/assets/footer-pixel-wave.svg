@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 120" width="100%" role="img" aria-label="INNOVANTA 2.0 Footer" shape-rendering="crispEdges">
+  <style>
+    .cur { animation: curBlink 1.1s steps(2, end) infinite; }
+    .star { animation: stBlink 2.5s steps(2, end) infinite; }
+    @keyframes curBlink { 0%, 100% { opacity: 1; } 50% { opacity: 0; } }
+    @keyframes stBlink { 0%, 100% { opacity: 1; } 50% { opacity: 0.2; } }
+    .mono { font-family: 'Courier New', Consolas, 'Liberation Mono', monospace; }
+  </style>
+  <rect x="0" y="0" width="960" height="120" rx="12" fill="#070B19"/>
+  <rect x="2" y="2" width="956" height="116" rx="10" fill="#0B1124" stroke="#312E81" stroke-width="2"/>
+  <g fill="#E0F2FE" class="star">
+    <rect x="48" y="22" width="4" height="4"/><rect x="180" y="18" width="4" height="4"/>
+    <rect x="780" y="20" width="4" height="4"/><rect x="904" y="28" width="4" height="4"/>
+  </g>
+  <rect x="2" y="92" width="956" height="26" fill="#131D3F"/>
+  <text x="480" y="48" text-anchor="middle" fill="#FFFFFF" font-size="16" font-weight="700" letter-spacing="2" class="mono">READY TO MANIFEST YOUR NEXT BIG THING?</text>
+  <text x="468" y="74" text-anchor="middle" fill="#38BDF8" font-size="12" letter-spacing="1" class="mono">Built by Himanshu Bawane (Detox10) · Manifest. Build. Impact.</text>
+  <rect x="706" y="63" width="8" height="13" fill="#34D399" class="cur"/>
+  <text x="480" y="109" text-anchor="middle" fill="#94A3B8" font-size="10" letter-spacing="2" class="mono">STAR THIS REPO · JOIN LIVE AT INNOVANTA-2-0.VERCEL.APP</text>
+</svg>
