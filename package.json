@@ -5,7 +5,7 @@
   "description": "INNOVANTA 2.0 — Clean fresh-start modular-monolith workspace (TASK-002).",
   "packageManager": "pnpm@11.24.0",
   "engines": {
-    "node": ">=20.0.0"
+    "node": "22.x"
   },
   "scripts": {
     "dev": "turbo run dev",

@@ -1,5 +1,5 @@
-# Render Blueprint for INNOVANTA 2.0 (@innovanta/api + @innovanta/worker)
-# Set rootDir to innovanta-monorepo when connecting the repository in Render.
+# Render Blueprint for INNOVANTA 2.0 ($0 Free-Tier API)
+# Set rootDir to . (innovanta-monorepo) when connecting the repository in Render.
 services:
   - type: web
     name: innovanta-api
@@ -8,7 +8,6 @@ services:
     dockerContext: .
     plan: free
     healthCheckPath: /api/v1/health/live
-    preDeployCommand: pnpm --filter @innovanta/api exec prisma migrate deploy
     envVars:
       - key: NODE_ENV
         value: production
@@ -18,33 +17,22 @@ services:
         sync: false
       - key: REDIS_URL
         sync: false
-      - key: WEB_ORIGIN
-        sync: false
       - key: SESSION_SECRET
         generateValue: true
-      - key: JWT_SECRET
-        generateValue: true
-      - key: CSRF_SECRET
-        generateValue: true
-      - key: BODY_LIMIT
-        value: 1mb
-      - key: REQUEST_TIMEOUT_MS
-        value: "30000"
-      - key: OTEL_SERVICE_NAME
-        value: innovanta-api
+      - key: WEB_ORIGIN
+        sync: false
 
-  - type: worker
-    name: innovanta-worker
-    runtime: docker
-    dockerfilePath: apps/worker/Dockerfile
-    dockerContext: .
-    plan: starter
-    envVars:
-      - key: NODE_ENV
-        value: production
-      - key: DATABASE_URL
-        sync: false
-      - key: REDIS_URL
-        sync: false
-      - key: OTEL_SERVICE_NAME
-        value: innovanta-worker
+  # Background Worker (uncomment when upgrading to a paid Render plan; Render has no Free tier for workers)
+  # - type: worker
+  #   name: innovanta-worker
+  #   runtime: docker
+  #   dockerfilePath: apps/worker/Dockerfile
+  #   dockerContext: .
+  #   plan: starter
+  #   envVars:
+  #     - key: NODE_ENV
+  #       value: production
+  #     - key: DATABASE_URL
+  #       sync: false
+  #     - key: REDIS_URL
+  #       sync: false

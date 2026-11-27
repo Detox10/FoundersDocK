@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1.7
-FROM node:20-alpine AS base
+FROM node:22-alpine AS base
 ENV PNPM_HOME="/pnpm"
 ENV PATH="$PNPM_HOME:$PATH"
 RUN corepack enable && corepack prepare pnpm@11.24.0 --activate
@@ -18,7 +18,7 @@ COPY packages ./packages
 COPY apps/worker ./apps/worker
 RUN pnpm --filter @innovanta/worker build
 
-FROM node:20-alpine AS runner
+FROM node:22-alpine AS runner
 ENV NODE_ENV=production
 WORKDIR /app
 RUN addgroup -S innovanta && adduser -S innovanta -G innovanta
