@@ -8,6 +8,17 @@ services:
     dockerContext: .
     plan: free
     healthCheckPath: /api/v1/health/live
+    buildFilter:
+      paths:
+        - apps/api/**
+        - packages/config/**
+        - packages/types/**
+        - packages/validators/**
+        - package.json
+        - pnpm-lock.yaml
+        - pnpm-workspace.yaml
+        - tsconfig.base.json
+        - render.yaml
     envVars:
       - key: NODE_ENV
         value: production
