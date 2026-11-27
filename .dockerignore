@@ -1,0 +1,14 @@
+**/node_modules
+**/.next
+**/dist
+**/.turbo
+**/coverage
+.env
+.env.*
+!**/.env.example
+*.log
+npm-debug.log*
+pnpm-debug.log*
+.git
+.DS_Store
+scratch*

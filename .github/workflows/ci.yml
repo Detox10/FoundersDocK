@@ -1,0 +1,156 @@
+name: INNOVANTA 2.0 CI/CD
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality_and_tests:
+    name: Typecheck & Unit/Security Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.24.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+      - name: Install dependencies (frozen lockfile)
+        run: pnpm install --frozen-lockfile
+      - name: Generate Prisma Client
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/innovanta_ci?schema=public
+        run: pnpm --filter @innovanta/api exec prisma generate
+      - name: TypeScript check
+        run: pnpm typecheck
+      - name: UI tests
+        run: pnpm --filter @innovanta/ui test
+      - name: API tests (unit, workflow & OWASP security)
+        run: pnpm test:api
+      - name: Worker tests
+        run: pnpm test:worker
+
+  prisma_migration_check:
+    name: Prisma Validate & Migrate Deploy (PostgreSQL 16)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres_ci_password
+          POSTGRES_DB: innovanta_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.24.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+      - name: Install dependencies (frozen lockfile)
+        run: pnpm install --frozen-lockfile
+      - name: Validate Prisma schema & deploy migrations
+        env:
+          DATABASE_URL: postgresql://postgres:postgres_ci_password@127.0.0.1:5432/innovanta_ci?schema=public
+        run: |
+          pnpm --filter @innovanta/api exec prisma validate
+          pnpm --filter @innovanta/api exec prisma migrate deploy
+
+  build:
+    name: Production Builds (API, Web, Worker)
+    runs-on: ubuntu-latest
+    needs: [quality_and_tests]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.24.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+      - name: Install dependencies (frozen lockfile)
+        run: pnpm install --frozen-lockfile
+      - name: Generate Prisma Client & build all runtimes
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/innovanta_ci?schema=public
+          NODE_OPTIONS: --max-old-space-size=4096
+        run: |
+          pnpm --filter @innovanta/api exec prisma generate
+          pnpm build
+
+  security_audit:
+    name: Dependency Vulnerability Gate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.24.0
+      - name: Blocking check — fail on critical vulnerabilities
+        run: pnpm audit --audit-level=critical
+      - name: Advisory check — warn on high vulnerabilities
+        continue-on-error: true
+        run: pnpm audit --audit-level=high
+
+  deploy_render:
+    name: Trigger Render Deploy (Push to main)
+    runs-on: ubuntu-latest
+    needs: [quality_and_tests, prisma_migration_check, build, security_audit]
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    steps:
+      - name: Trigger Render deploy hook if configured
+        env:
+          RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+        run: |
+          if [ -n "$RENDER_DEPLOY_HOOK_URL" ]; then
+            curl -fsSL -X POST "$RENDER_DEPLOY_HOOK_URL"
+          else
+            echo "RENDER_DEPLOY_HOOK_URL not configured; skipping automated Render trigger."
+          fi
+
+  deploy_production:
+    name: Controlled Production Deploy (Manual Approval)
+    runs-on: ubuntu-latest
+    needs: [quality_and_tests, prisma_migration_check, build, security_audit]
+    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.24.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+      - name: Install dependencies (frozen lockfile)
+        run: pnpm install --frozen-lockfile
+      - name: Controlled Prisma migrate deploy
+        env:
+          DATABASE_URL: ${{ secrets.PROD_DATABASE_URL }}
+        run: pnpm --filter @innovanta/api exec prisma migrate deploy
+      - name: Trigger runtime rollout (placeholder for target registry/platform)
+        run: echo "Deploy API, Web, and Worker images after migration verification."

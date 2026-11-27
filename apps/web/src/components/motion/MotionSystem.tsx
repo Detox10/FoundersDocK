@@ -1,0 +1,210 @@
+'use client';
+
+import { motion, MotionConfig } from 'framer-motion';
+import type { ReactNode } from 'react';
+import type { JourneyStage } from '@innovanta/types';
+import { springs } from '@innovanta/ui';
+
+/**
+ * Root MotionConfig respecting OS prefers-reduced-motion across all animations.
+ */
+export function MotionProvider({ children }: { children: ReactNode }) {
+  return <MotionConfig reducedMotion="user">{children}</MotionConfig>;
+}
+
+/**
+ * Calm architectural reveal transition for sections and cards.
+ */
+export function CalmReveal({
+  children,
+  delay = 0,
+  className = '',
+}: {
+  children: ReactNode;
+  delay?: number;
+  className?: string;
+}) {
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 10 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ ...springs.taut, delay }}
+      className={className}
+    >
+      {children}
+    </motion.div>
+  );
+}
+
+/**
+ * Subtle tactile press/hover container for interactive cards.
+ */
+export function InteractiveSurface({
+  children,
+  className = '',
+}: {
+  children: ReactNode;
+  className?: string;
+}) {
+  return (
+    <motion.div
+      whileHover={{ y: -2 }}
+      whileTap={{ scale: 0.992 }}
+      transition={springs.snappy}
+      className={className}
+    >
+      {children}
+    </motion.div>
+  );
+}
+
+/**
+ * Staggered container & item primitives for crisp architectural list entrances.
+ */
+export function StaggerGroup({
+  children,
+  className = '',
+}: {
+  children: ReactNode;
+  className?: string;
+}) {
+  return (
+    <motion.div
+      initial="hidden"
+      animate="visible"
+      variants={{
+        hidden: {},
+        visible: { transition: { staggerChildren: 0.035 } },
+      }}
+      className={className}
+    >
+      {children}
+    </motion.div>
+  );
+}
+
+export function StaggerItem({
+  children,
+  className = '',
+}: {
+  children: ReactNode;
+  className?: string;
+}) {
+  return (
+    <motion.div
+      variants={{
+        hidden: { opacity: 0, y: 8 },
+        visible: { opacity: 1, y: 0, transition: springs.taut },
+      }}
+      className={className}
+    >
+      {children}
+    </motion.div>
+  );
+}
+
+/**
+ * Shared layoutId active pill indicator for tabs, filters, and floating dock navigation.
+ */
+export function SharedActivePill({
+  layoutId,
+  className = '',
+}: {
+  layoutId: string;
+  className?: string;
+}) {
+  return (
+    <motion.span
+      layoutId={layoutId}
+      transition={springs.taut}
+      className={`absolute inset-0 rounded-xl bg-gradient-to-r from-sky-500/12 via-blue-500/10 to-violet-500/12 ring-1 ring-sky-500/25 ${className}`.trim()}
+      aria-hidden="true"
+    />
+  );
+}
+
+const STAGES: JourneyStage[] = ['IDEA', 'CONNECT', 'BUILD', 'LAUNCH', 'GROW'];
+
+/**
+ * Animated vector motion graphic illustrating IDEA -> CONNECT -> BUILD -> LAUNCH -> GROW.
+ */
+export function JourneyStageRibbon({
+  activeStage,
+  compact = false,
+}: {
+  activeStage?: JourneyStage;
+  compact?: boolean;
+}) {
+  const activeIdx = activeStage ? STAGES.indexOf(activeStage) : -1;
+
+  return (
+    <div
+      className={`relative flex items-center ${compact ? 'gap-1.5' : 'w-full justify-between gap-2 rounded-2xl border border-slate-200/80 bg-white/85 px-4 py-3 backdrop-blur-md shadow-[0_1px_2px_rgba(15,23,42,0.03)]'}`}
+      aria-label="Innovation journey stage progression"
+    >
+      {!compact && (
+        <svg
+          className="pointer-events-none absolute inset-x-8 top-1/2 hidden h-1 -translate-y-1/2 sm:block"
+          viewBox="0 0 400 4"
+          preserveAspectRatio="none"
+          aria-hidden="true"
+        >
+          <line x1="0" y1="2" x2="400" y2="2" stroke="#E2E8F0" strokeWidth="2" strokeLinecap="round" />
+          <motion.line
+            x1="0"
+            y1="2"
+            x2="400"
+            y2="2"
+            stroke="url(#innovanta-ribbon-grad)"
+            strokeWidth="2.5"
+            strokeLinecap="round"
+            initial={{ pathLength: 0 }}
+            animate={{ pathLength: 1 }}
+            transition={{ duration: 0.9, ease: [0.22, 1, 0.36, 1] }}
+          />
+          <defs>
+            <linearGradient id="innovanta-ribbon-grad" x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stopColor="#0284C7" />
+              <stop offset="50%" stopColor="#7C3AED" />
+              <stop offset="100%" stopColor="#06B6D4" />
+            </linearGradient>
+          </defs>
+        </svg>
+      )}
+
+      {STAGES.map((stage, idx) => {
+        const isActive = activeStage === stage;
+        const isReached = activeIdx >= idx;
+        return (
+          <div key={stage} className="relative z-10 flex items-center gap-1.5">
+            <motion.span
+              initial={false}
+              animate={{
+                scale: isActive ? 1.05 : 1,
+              }}
+              transition={springs.snappy}
+              className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold tracking-wide transition-colors ${
+                isActive
+                  ? 'border-sky-300 bg-sky-50 text-sky-800 shadow-sm shadow-sky-500/10'
+                  : isReached
+                    ? 'border-violet-200/80 bg-violet-50/80 text-violet-700'
+                    : 'border-slate-200/80 bg-white text-slate-500'
+              }`}
+            >
+              <span
+                className={`h-1.5 w-1.5 rounded-full ${
+                  isActive
+                    ? 'bg-cyan-500'
+                    : isReached
+                      ? 'bg-sky-500'
+                      : 'bg-slate-300'
+                }`}
+              />
+              {stage}
+            </motion.span>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
