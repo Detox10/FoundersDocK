@@ -1,5 +1,6 @@
 # syntax=docker/dockerfile:1.7
 FROM node:22-alpine AS base
+RUN apk add --no-cache openssl libc6-compat
 ENV PNPM_HOME="/pnpm"
 ENV PATH="$PNPM_HOME:$PATH"
 RUN corepack enable && corepack prepare pnpm@11.24.0 --activate
@@ -21,6 +22,7 @@ COPY apps/api ./apps/api
 RUN pnpm --filter @innovanta/api exec prisma generate && pnpm --filter @innovanta/api build
 
 FROM node:22-alpine AS runner
+RUN apk add --no-cache openssl libc6-compat
 ENV NODE_ENV=production
 ENV PORT=4000
 WORKDIR /app

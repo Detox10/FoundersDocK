@@ -1,5 +1,6 @@
 # syntax=docker/dockerfile:1.7
 FROM node:22-alpine AS base
+RUN apk add --no-cache openssl libc6-compat
 ENV PNPM_HOME="/pnpm"
 ENV PATH="$PNPM_HOME:$PATH"
 RUN corepack enable && corepack prepare pnpm@11.24.0 --activate
@@ -19,6 +20,7 @@ COPY apps/worker ./apps/worker
 RUN pnpm --filter @innovanta/worker build
 
 FROM node:22-alpine AS runner
+RUN apk add --no-cache openssl libc6-compat
 ENV NODE_ENV=production
 WORKDIR /app
 RUN addgroup -S innovanta && adduser -S innovanta -G innovanta
