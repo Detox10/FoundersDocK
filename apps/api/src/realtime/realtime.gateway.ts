@@ -1,4 +1,4 @@
-import { Inject, Injectable, OnModuleDestroy } from '@nestjs/common';
+import { Inject, Injectable, OnModuleDestroy, Optional } from '@nestjs/common';
 import {
   ConnectedSocket,
   MessageBody,
@@ -25,6 +25,7 @@ import {
   type AuthenticatedUser,
 } from '../auth/auth.constants';
 import { AuthService } from '../auth/auth.service';
+import { RealtimeTicketService } from '../auth/realtime-ticket.service';
 import { PrismaService } from '../prisma/prisma.service';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -62,6 +63,7 @@ export class RealtimeGateway
   constructor(
     @Inject(AuthService) private readonly authService: AuthService,
     @Inject(PrismaService) private readonly prisma: PrismaService,
+    @Optional() @Inject(RealtimeTicketService) private readonly realtimeTickets?: RealtimeTicketService,
   ) {}
 
   afterInit(server: TypedServer): void {
@@ -91,7 +93,21 @@ export class RealtimeGateway
 
     const cookies = parseCookieHeader(client.handshake?.headers?.cookie);
     const token = extractSessionCookie(cookies);
-    const user = await this.authService.authenticateToken(token);
+    let user = await this.authService.authenticateToken(token);
+
+    // Cross-origin fallback: accept ONLY single-use handshake.auth.token (never query strings).
+    if (!user && this.realtimeTickets) {
+      const authPayload = client.handshake?.auth as { token?: unknown } | undefined;
+      const ticketToken =
+        typeof authPayload?.token === 'string' ? authPayload.token.trim() : undefined;
+      if (ticketToken) {
+        const ticket = await this.realtimeTickets.consumeRealtimeToken(ticketToken);
+        if (ticket) {
+          user = await this.authService.authenticateSessionById(ticket.sessionId, ticket.userId);
+        }
+      }
+    }
+
     if (!user) {
       client.disconnect(true);
       return;

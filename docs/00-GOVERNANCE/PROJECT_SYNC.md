@@ -1,6 +1,6 @@
 # INNOVANTA 2.0 — Project Sync & Master Governance Baseline
 
-> **Last Synchronized:** 2026-12-05 (Task `INNO-P0-003`, branch `release/v0.1.0-beta.1`)
+> **Last Synchronized:** 2026-12-05 (Task `INNO-P0-004`, branch `release/v0.1.0-beta.1`)
 > **Single Source of Truth:** All implementation agents and reviewers MUST read this file before starting work on `innovanta-monorepo/`.
 
 ## 1. Release Context
@@ -15,9 +15,9 @@
   - Tooling: `node@22.x` engine, `pnpm@11.24.0`, `typescript@5.7.2`, `turbo@2.3.3`, `vitest@3.2.6`, `@playwright/test@1.49.1`
 
 ## 2. Implemented vs. Deferred Inventory
-- **Implemented & Unit-Tested Domains:** Auth (register/login/logout/me/sessions/change-password + `/onboarding` redirect + honest beta password-recovery card), Guided `<90s` Onboarding (`/onboarding`), Profiles (`PUBLIC`/`CONNECTIONS`/`PRIVATE`), Ideas & Comments, Discover & Search (`contains` query fallback), Connections (canonical pair transactions), Projects / Tasks / Milestones (with `<UserPicker />` collaborator invite), Opportunities & Applications, Messaging (REST + `<UserPicker />` + Socket.IO + Outbox), Notifications, Showcase + Feedback, Organizations (`INNO-P0-002` froze beta nav to exclude `/mentors` & `/moderation` while preserving `v0.2.0` preview notices on direct visits).
-- **Remaining Beta P0 Gaps (`INNO-P0-004`):**
-  - Cross-origin Socket.IO session auth on Vercel (`/api/v1` proxy) → Render (`/realtime`), full authenticated E2E + live DB/production verification, and release evidence pack (`INNO-P0-004`).
+- **Implemented & Unit-Tested Domains:** Auth (register/login/logout/me/sessions/change-password + `/onboarding` redirect + honest beta password-recovery card + `POST /auth/realtime-token`), Guided `<90s` Onboarding (`/onboarding`), Profiles (`PUBLIC`/`CONNECTIONS`/`PRIVATE`), Ideas & Comments, Discover & Search (`contains` query fallback), Connections (canonical pair transactions), Projects / Tasks / Milestones (with `<UserPicker />` collaborator invite), Opportunities & Applications, Messaging (REST + `<UserPicker />` + cross-origin single-use ticket & cookie Socket.IO + Outbox), Notifications, Showcase + Feedback, Organizations (`INNO-P0-002` froze beta nav to exclude `/mentors` & `/moderation` while preserving `v0.2.0` preview notices on direct visits).
+- **Remaining Manual / External Verification Gates (Post-Commit):**
+  - Local Docker full-stack `live-db.spec.ts` & `app.e2e.spec.ts` (`NOT VERIFIED` here due to Docker daemon unavailable), live production Vercel + Render deployment rollout + `/api/v1` proxy/WebSocket smoke test, Neon DB password rotation confirmation, and CTO / Founder Go/No-Go sign-off.
 - **Explicitly Deferred (`v0.2.0+`):** Mentorship (`/mentors`) role flow, Moderation (`/moderation`) contextual reporting UI, Validation Lab & Proof-of-Impact models/UI, S3 file upload endpoints (`MATCHES=0` in `src/`), Render paid background worker (`innovanta-worker` commented out in `render.yaml`), automated password-reset email delivery (`StubEmailTransport`).
 
 ## 3. Mandatory Engineering Rules
@@ -27,7 +27,11 @@
 4. Never claim live production endpoints or GitHub Actions runs are verified unless directly queried without TLS/auth errors (`NOT VERIFIED` otherwise).
 
 ## 4. Current Verified Release Blockers
-- **`INNO-P0-004`:** Fix cross-origin Realtime (`Vercel` → `Render`) Socket.IO session handshake, run Playwright E2E (including authenticated `/onboarding`, `/messages`, `/workspace`) + live PG/Redis + live Vercel/Render probes on `release/v0.1.0-beta.1`, verify CI green & secret/DB password rotation hygiene, and assemble release evidence pack.
+- **Automated Code Gates (`INNO-P0-001..004`):** Resolved locally on `release/v0.1.0-beta.1` (`0` criticals, `7/7` typecheck, `4/4` UI, `62/62` API, `4/4` Worker, `3/3` production builds, `1/1` Playwright responsive smoke).
+- **Manual / Environment Verification Gates Remaining Before Production Cutover:**
+  1. Founder check confirming Neon PostgreSQL / Upstash Redis / Render `SESSION_SECRET` credential rotation & env alignment (`WEB_ORIGIN`, `API_INTERNAL_URL`, `NEXT_PUBLIC_REALTIME_URL`).
+  2. Deploy `release/v0.1.0-beta.1` (once merged/approved) and verify live Vercel + Render HTTP health, `/api/v1/auth/realtime-token`, cross-origin Socket.IO upgrade, and GitHub Actions CI green.
+  3. Final CTO & Founder Go/No-Go sign-off.
 
 ## 5. AI Session Protocol
 1. Check `git status --short --branch` and read `docs/00-GOVERNANCE/PROJECT_SYNC.md` + `TASKS.md`.

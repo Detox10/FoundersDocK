@@ -2,7 +2,14 @@
 
 ## [0.1.0-beta.1] - 2026-12-05
 
-### `INNO-P0-003` — Searchable User Pickers & `<90s` Post-Signup Onboarding
+### `INNO-P0-004` — Cross-Origin Realtime Handshake Tickets, E2E Suite & Release Archive
+- Implemented `RealtimeTicketService` (`apps/api/src/auth/realtime-ticket.service.ts`) generating 32-byte random tokens hashed with SHA-256 and stored in Redis (`realtime:ticket:<sha256>`, `30s` TTL) with atomic single-use `GETDEL`/`MULTI` consumption and bounded in-memory `Map` fallback (`MAX_MEMORY_TICKETS = 10_000`).
+- Added `POST /api/v1/auth/realtime-token` in `AuthController` (`SessionAuthGuard`, `CsrfGuard`, `@Throttle(30/60s)`), added `AuthService.authenticateSessionById` to verify non-revoked/unexpired `Session` rows without schema changes, and updated `RealtimeGateway.handleConnection` to authenticate cross-origin clients via `handshake.auth.token` ONLY (explicitly ignoring `handshake.query.token`) after strict `WEB_ORIGIN` verification.
+- Updated `apps/web/src/lib/realtime.ts` to request a fresh single-use ticket via `apiFetch('/auth/realtime-token', { method: 'POST' })` on Socket.IO `auth` callback and abort cleanly on `401`; updated status badges on `/messages` and `/notifications` (`Live` / `Auto-sync / Offline`).
+- Added 7 security/unit test assertions in `apps/api/src/realtime/realtime.spec.ts` (`62/62` API tests passing) and expanded `e2e/app.e2e.spec.ts` across onboarding, feed ideas, `UserPicker` workspace/DM flows, showcase, and discover (`live-db.spec.ts` & `app.e2e.spec.ts` noted `NOT VERIFIED` locally due to stopped Docker daemon).
+- Added `docs/06-DEPLOYMENT/RELEASE_NOTES.md`, synchronized all governance/audit docs, and produced clean credential-free source ZIP `..\INNOVANTA-2.0-v0.1.0-beta.1-source.zip` from `HEAD`.
+
+### `INNO-P0-003` — Searchable User Pickers & `<90s` Post-Signup Onboarding (`76e80cd`)
 - Built `apps/web/src/components/UserPicker.tsx` supporting `single` and `multiple` selection, 250ms debounced `/profiles` directory search + quick-pick accepted `/connections` suggestions, keyboard navigation (`ArrowUp`/`ArrowDown`/`Enter`/`Escape`), chip removal, and `User.id` resolution (`Profile.userId`, zero backend changes needed).
 - Replaced remaining raw UUID inputs on `/messages` (`mode="multiple"`) and `/workspace` (`mode="single"` + `CONTRIBUTOR`/`MAINTAINER` role selector) with `<UserPicker />`.
 - Created `<90s` guided onboarding flow at `apps/web/src/app/(shell)/onboarding/page.tsx` (focus presets, optional `@username`, quick skill chips + custom skills, `Location`/`Bio`, `PATCH /profiles/me`, `"Skip for now"`, and tailored first-action CTA) and updated `/auth` (`auth/page.tsx`) to redirect new registrations to `/onboarding` + surface `"Continue to Feed"` for logged-in sessions.

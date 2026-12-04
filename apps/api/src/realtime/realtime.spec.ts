@@ -6,6 +6,7 @@ import { io as ioClient, type Socket } from 'socket.io-client';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { AppModule } from '../app.module';
 import { AuthService } from '../auth/auth.service';
+import { REALTIME_TICKET_TTL_MS, RealtimeTicketService } from '../auth/realtime-ticket.service';
 import { MessagingService } from '../messaging/messaging.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
@@ -16,16 +17,55 @@ const CONV_ID = '11111111-1111-4111-8111-111111111111';
 const USER_A = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const USER_B = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 const USER_C = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+const SESSION_A = '11111111-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+const SESSION_REVOKED = '22222222-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 
-function connectSocket(url: string, cookie?: string): Promise<Socket> {
+function connectSocket(
+  url: string,
+  cookie?: string,
+  opts: {
+    auth?: Record<string, unknown>;
+    query?: Record<string, string>;
+    origin?: string;
+  } = {},
+): Promise<Socket> {
   return new Promise((resolve) => {
+    const extraHeaders: Record<string, string> = {};
+    if (cookie) extraHeaders.cookie = cookie;
+    if (opts.origin) extraHeaders.origin = opts.origin;
     const socket = ioClient(`${url}/realtime`, {
       transports: ['websocket'],
       reconnection: false,
-      extraHeaders: cookie ? { cookie } : {},
+      extraHeaders,
+      ...(opts.auth ? { auth: opts.auth } : {}),
+      ...(opts.query ? { query: opts.query } : {}),
     });
-    socket.on('connect', () => resolve(socket));
-    socket.on('connect_error', () => resolve(socket));
+    const timer = setTimeout(() => resolve(socket), 500);
+    socket.on('connect', () => {
+      clearTimeout(timer);
+      resolve(socket);
+    });
+    socket.on('connect_error', () => {
+      clearTimeout(timer);
+      resolve(socket);
+    });
+  });
+}
+
+function waitForDisconnect(socket: Socket): Promise<boolean> {
+  return new Promise((resolve) => {
+    if (!socket.connected) {
+      socket.once('connect', () => {
+        socket.once('disconnect', () => resolve(true));
+        setTimeout(() => resolve(!socket.connected), 350);
+      });
+      socket.once('connect_error', () => resolve(true));
+      socket.once('disconnect', () => resolve(true));
+      setTimeout(() => resolve(!socket.connected), 350);
+      return;
+    }
+    socket.once('disconnect', () => resolve(true));
+    setTimeout(() => resolve(!socket.connected), 350);
   });
 }
 
@@ -40,16 +80,48 @@ describe('RealtimeGateway, Persistence-First Messaging & OutboxService', () => {
 
     const auth = app.get(AuthService);
     auth.authenticateToken = vi.fn(async (token: string | undefined): Promise<any> => {
-      if (token === 'token-a') return { id: USER_A, email: 'a@test.local', role: 'MEMBER', sessionId: 's-a' };
+      if (token === 'token-a') return { id: USER_A, email: 'a@test.local', role: 'MEMBER', sessionId: SESSION_A };
       if (token === 'token-b') return { id: USER_B, email: 'b@test.local', role: 'MEMBER', sessionId: 's-b' };
       if (token === 'token-c') return { id: USER_C, email: 'c@test.local', role: 'MEMBER', sessionId: 's-c' };
+      if (token === 'token-revoked') {
+        return { id: USER_A, email: 'a@test.local', role: 'MEMBER', sessionId: SESSION_REVOKED };
+      }
       return null;
     });
+
+    const futureExpiry = new Date(Date.now() + 60 * 60 * 1000);
+    const activeSessionRow = {
+      id: SESSION_A,
+      userId: USER_A,
+      revokedAt: null,
+      expiresAt: futureExpiry,
+      lastSeenAt: new Date(),
+      user: {
+        id: USER_A,
+        email: 'a@test.local',
+        role: 'MEMBER',
+        isActive: true,
+        deletedAt: null,
+      },
+    };
+    const revokedSessionRow = {
+      ...activeSessionRow,
+      id: SESSION_REVOKED,
+      revokedAt: new Date(),
+    };
 
     const prisma = app.get(PrismaService);
     Object.assign(prisma, {
       $connect: vi.fn().mockResolvedValue(undefined),
       $disconnect: vi.fn().mockResolvedValue(undefined),
+      session: {
+        findUnique: vi.fn(async ({ where }: any) => {
+          if (where.id === SESSION_A) return { ...activeSessionRow, lastSeenAt: new Date() };
+          if (where.id === SESSION_REVOKED) return { ...revokedSessionRow, lastSeenAt: new Date() };
+          return null;
+        }),
+        updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+      },
       conversation: {
         findUnique: vi.fn().mockResolvedValue({ id: CONV_ID }),
         update: vi.fn().mockResolvedValue({ id: CONV_ID }),
@@ -257,5 +329,99 @@ describe('RealtimeGateway, Persistence-First Messaging & OutboxService', () => {
 
     const skipped = await outbox.processEvent(first.id, async () => undefined);
     expect(skipped).toBe('SKIPPED');
+  });
+
+  it('requires authenticated session on POST /api/v1/auth/realtime-token and enforces CSRF', async () => {
+    const unauth = await fetch(`${baseUrl}/api/v1/auth/realtime-token`, { method: 'POST' });
+    expect(unauth.status).toBe(401);
+
+    const csrfRes = await fetch(`${baseUrl}/api/v1/auth/csrf`);
+    const { csrfToken } = (await csrfRes.json()) as { csrfToken: string };
+
+    const missingCsrf = await fetch(`${baseUrl}/api/v1/auth/realtime-token`, {
+      method: 'POST',
+      headers: { cookie: `innovanta_session=token-a; innovanta_csrf=${csrfToken}` },
+    });
+    expect(missingCsrf.status).toBe(403);
+
+    const issued = await fetch(`${baseUrl}/api/v1/auth/realtime-token`, {
+      method: 'POST',
+      headers: {
+        cookie: `innovanta_session=token-a; innovanta_csrf=${csrfToken}`,
+        'x-csrf-token': csrfToken,
+      },
+    });
+    expect(issued.status).toBe(200);
+    const body = (await issued.json()) as { token: string; expiresInSeconds: number };
+    expect(body.expiresInSeconds).toBe(30);
+    expect(typeof body.token).toBe('string');
+    expect(body.token.length).toBe(64);
+  });
+
+  it('authenticates cross-origin Socket.IO via handshake.auth.token without cookies and blocks replay', async () => {
+    const csrfRes = await fetch(`${baseUrl}/api/v1/auth/csrf`);
+    const { csrfToken } = (await csrfRes.json()) as { csrfToken: string };
+    const issued = await fetch(`${baseUrl}/api/v1/auth/realtime-token`, {
+      method: 'POST',
+      headers: {
+        cookie: `innovanta_session=token-a; innovanta_csrf=${csrfToken}`,
+        'x-csrf-token': csrfToken,
+      },
+    });
+    const { token } = (await issued.json()) as { token: string };
+
+    // Valid cross-origin ticket (no session cookie sent) -> connects and joins authorized room
+    const sock = await connectSocket(baseUrl, undefined, { auth: { token } });
+    expect(sock.connected).toBe(true);
+    const joinRes = await new Promise<{ ok: boolean }>((resolve) => {
+      sock.emit('conversation:join', { conversationId: CONV_ID }, (res: { ok: boolean }) => resolve(res));
+    });
+    expect(joinRes.ok).toBe(true);
+    sock.close();
+
+    // Replay with the same single-use ticket -> rejected & disconnected
+    const replay = await connectSocket(baseUrl, undefined, { auth: { token } });
+    expect(await waitForDisconnect(replay)).toBe(true);
+    replay.close();
+  });
+
+  it('rejects expired tickets, revoked sessions, wrong origins, and query-string tickets', async () => {
+    const ticketService = app.get(RealtimeTicketService);
+
+    // 1. Expired ticket (>30s)
+    const nowSpy = vi.spyOn(Date, 'now').mockReturnValue(1_000_000);
+    const expiredIssued = await ticketService.issueRealtimeToken(USER_A, SESSION_A);
+    nowSpy.mockReturnValue(1_000_000 + REALTIME_TICKET_TTL_MS + 1000);
+    const expiredSock = await connectSocket(baseUrl, undefined, {
+      auth: { token: expiredIssued.token },
+    });
+    expect(await waitForDisconnect(expiredSock)).toBe(true);
+    expiredSock.close();
+    nowSpy.mockRestore();
+
+    // 2. Revoked session behind an otherwise fresh ticket
+    const revokedIssued = await ticketService.issueRealtimeToken(USER_A, SESSION_REVOKED);
+    const revokedSock = await connectSocket(baseUrl, undefined, {
+      auth: { token: revokedIssued.token },
+    });
+    expect(await waitForDisconnect(revokedSock)).toBe(true);
+    revokedSock.close();
+
+    // 3. Mismatched Origin header even with a valid ticket
+    const wrongOriginIssued = await ticketService.issueRealtimeToken(USER_A, SESSION_A);
+    const wrongOriginSock = await connectSocket(baseUrl, undefined, {
+      origin: 'https://evil.example',
+      auth: { token: wrongOriginIssued.token },
+    });
+    expect(await waitForDisconnect(wrongOriginSock)).toBe(true);
+    wrongOriginSock.close();
+
+    // 4. Token passed in handshake.query.token instead of handshake.auth.token -> rejected
+    const queryIssued = await ticketService.issueRealtimeToken(USER_A, SESSION_A);
+    const querySock = await connectSocket(baseUrl, undefined, {
+      query: { token: queryIssued.token },
+    });
+    expect(await waitForDisconnect(querySock)).toBe(true);
+    querySock.close();
   });
 });

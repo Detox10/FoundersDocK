@@ -114,6 +114,9 @@ export default function MessagesPage() {
       socket.on('disconnect', () => {
         if (active) setRealtimeStatus('disconnected');
       });
+      socket.on('connect_error', () => {
+        if (active) setRealtimeStatus('disconnected');
+      });
       socket.on('message:new', (evt) => {
         if (!active) return;
         if (selectedIdRef.current === evt.conversationId) {
@@ -230,7 +233,7 @@ export default function MessagesPage() {
         </div>
         <div className="flex items-center gap-2">
           <Badge tone={realtimeStatus === 'connected' ? 'success' : 'neutral'}>
-            {realtimeStatus === 'connected' ? 'Live' : 'Polling/Offline'}
+            {realtimeStatus === 'connected' ? 'Live' : 'Auto-sync / Offline'}
           </Badge>
           <Badge tone="blue">BUILD</Badge>
         </div>

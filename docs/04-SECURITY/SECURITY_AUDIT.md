@@ -28,8 +28,14 @@
 7. `vite@5.4.21` (`GHSA-587h-7wmj-h5pm`, patched `>=6.4.4` major, via `vitest`)
 
 ## 2. Application Security Controls & Open Operational Items
-- **Verified Controls:** Async Argon2id (`memoryCost: 65536`, `timeCost: 3`, `parallelism: 1`), SHA-256 session token hashes with 7d absolute / 24h idle TTLs, CSRF double-submit + `WEB_ORIGIN` guard (`csrf.guard.ts`), Helmet CSP in prod (`main.ts:14-18`), Redis/memory throttling (`120/60s` global, `10/60s` auth, `5/60s` reset), fail-closed `SessionAuthGuard`, `AdminRoleGuard` on `/health/metrics`, RBAC (`MODERATOR`/`ADMIN`) + `AuditLog`, BOLA ownership checks across private projects, conversations, profiles, ideas, opportunities, and organizations, HTTP/HTTPS URL allowlisting (`safeHttpUrlSchema`).
+- **Verified Controls:** Async Argon2id (`memoryCost: 65536`, `timeCost: 3`, `parallelism: 1`), SHA-256 session token hashes with 7d absolute / 24h idle TTLs, CSRF double-submit + `WEB_ORIGIN` guard (`csrf.guard.ts`), Helmet CSP in prod (`main.ts:14-18`), Redis/memory throttling (`120/60s` global, `10/60s` auth, `30/60s` `POST /auth/realtime-token`, `5/60s` reset), fail-closed `SessionAuthGuard`, `AdminRoleGuard` on `/health/metrics`, RBAC (`MODERATOR`/`ADMIN`) + `AuditLog`, BOLA ownership checks across private projects, conversations, profiles, ideas, opportunities, and organizations, HTTP/HTTPS URL allowlisting (`safeHttpUrlSchema`).
+- **Cross-Origin Realtime Ticket Security (`INNO-P0-004`):**
+  - 32 random bytes (`hex`), hashed with SHA-256 before storage (`realtime:ticket:<sha256>`, never plaintext at rest).
+  - Strict `30s` TTL (`REALTIME_TICKET_TTL_SECONDS = 30`) and atomic single-use consumption (`GETDEL` / `MULTI GET+DEL` in Redis; `delete` on read in bounded memory fallback).
+  - Validates the backing database `Session` (`revokedAt === null`, unexpired, active user) on WebSocket handshake (`AuthService.authenticateSessionById`).
+  - Accepted ONLY in Socket.IO `handshake.auth.token` (never query strings); `WEB_ORIGIN` check still executes first and disconnects mismatched origins even with a valid ticket.
+  - Verified by 7 security assertions in `apps/api/src/realtime/realtime.spec.ts`.
 - **Open Operational / Security Checks Before Public Beta:**
-  - Verify live production TLS, CORS, Helmet CSP, and `/api/v1` proxy headers against Render/Vercel (`NOT VERIFIED` locally due to sandbox cert chain).
+  - Verify live production TLS, CORS, Helmet CSP, `/api/v1` proxy headers, and cross-origin Socket.IO upgrade against deployed Render/Vercel (`NOT VERIFIED` locally due to sandbox cert chain).
   - Confirm `DATABASE_URL` / Neon PostgreSQL credentials, `REDIS_URL`, and `SESSION_SECRET` (`>= 32` chars) are rotated and scoped exclusively in Render/Vercel secret stores (`.env` files absent and ignored locally).
-  - Password reset email delivery (`requestPasswordReset`) and cross-origin Socket.IO session handshake remain open in `INNO-P0-002`.
+  - Automated password-reset email delivery (`requestPasswordReset` / `StubEmailTransport`) remains deferred to `v0.2.0`; `/auth` shows an honest beta manual-recovery notice.

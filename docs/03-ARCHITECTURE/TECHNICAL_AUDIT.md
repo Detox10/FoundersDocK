@@ -8,11 +8,15 @@
 
 ## 2. Critical Architectural Findings
 
-### A. Cross-Origin Socket.IO Cookie Auth Mismatch (P0 Blocker for Realtime on Vercel + Render)
+### A. Cross-Origin Socket.IO Auth (`Vercel` → `Render`) — Fixed via Single-Use Handshake Tickets (`INNO-P0-004`)
 - **Cookie Settings (`apps/api/src/auth/auth.constants.ts:1-69`):** In `NODE_ENV=production`, session cookie name is `__Host-innovanta_session` with `Path=/; HttpOnly; SameSite=Lax; Secure` and **no `Domain` attribute**.
-- **REST Path:** `apps/web` sets `NEXT_PUBLIC_API_URL="/api/v1"` + `API_INTERNAL_URL="https://innovanta-api.onrender.com"`, keeping REST calls same-origin on `innovanta-2-0.vercel.app`.
-- **WebSocket Path (`apps/web/src/lib/realtime.ts:12-26`, `apps/api/src/realtime/realtime.gateway.ts:82-102`):** `createRealtimeClient()` connects directly to `NEXT_PUBLIC_REALTIME_URL` (`https://innovanta-api.onrender.com/realtime`) because Next.js `rewrites()` do not proxy WebSockets. Since `__Host-innovanta_session` is host-locked to the Vercel domain (`SameSite=Lax`), browsers do **not** attach the Vercel session cookie on cross-origin requests to Render — causing `RealtimeGateway.handleConnection` to disconnect the socket (`client.disconnect(true)`).
-- **Impact:** Live chat (`message:new`) and live notifications (`notification:new`) degrade to manual refresh/polling in split-origin Vercel+Render deployments until fixed (e.g., short-lived signed/scoped realtime handshake token fetched via `/api/v1` or unified domain reverse proxy).
+- **REST Path:** `apps/web` uses `NEXT_PUBLIC_API_URL="/api/v1"` + `API_INTERNAL_URL="https://innovanta-api.onrender.com"`, keeping REST calls same-origin on `innovanta-2-0.vercel.app`.
+- **Cross-Origin WebSocket Handshake Flow (`INNO-P0-004`):**
+  1. `apps/web/src/lib/realtime.ts` runs Socket.IO's `auth` callback to call `POST /api/v1/auth/realtime-token` via `apiFetch` (same-origin cookie + `X-CSRF-Token`).
+  2. `RealtimeTicketService` (`apps/api/src/auth/realtime-ticket.service.ts`) generates a 32-byte random hex token, hashes it with SHA-256, and stores `{ userId, sessionId }` under `realtime:ticket:<sha256>` (`30s` TTL) in Redis (`ioredis`) with a bounded in-memory `Map` fallback (`MAX_MEMORY_TICKETS = 10_000`).
+  3. `apps/web` passes `{ token }` ONLY in `socket.handshake.auth.token` to `${NEXT_PUBLIC_REALTIME_URL}/realtime`; on `401` it disables reconnect and disconnects cleanly.
+  4. `RealtimeGateway.handleConnection` enforces strict `WEB_ORIGIN` first, supports same-origin cookies as Path 1, and otherwise atomically consumes `handshake.auth.token` (explicitly ignoring `handshake.query.token`) via `GETDEL`/`MULTI` + verifies the backing `Session` is active (`revokedAt === null`, unexpired) via `AuthService.authenticateSessionById`.
+- **Note:** Live cross-origin Vercel→Render WebSocket connectivity still awaits production deployment verification (`NOT VERIFIED` locally due to sandbox TLS cert chain).
 
 ### B. Full-Text & Trigram Index Utilization Gap (`SearchService`)
 - Migration `20261127030000_prod_005_fts_trgm_search/migration.sql` creates `pg_trgm` and GIN `to_tsvector` + `gin_trgm_ops` indexes on `Profile`, `Idea`, `Project`, `Opportunity`, `Organization`.

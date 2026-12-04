@@ -59,6 +59,11 @@ export interface ServerToClientEvents {
   'message:read': (payload: RealtimeMessageReadEvent) => void;
 }
 
+export interface RealtimeTokenResponse {
+  token: string;
+  expiresInSeconds: number;
+}
+
 export interface ClientToServerEvents {
   'conversation:join': (
     payload: { conversationId: string },
