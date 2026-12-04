@@ -31,6 +31,13 @@ test.describe('INNOVANTA 2.0 UI-004 Floating Glass Dock, Responsive & Reduced-Mo
     await expect(desktopPage.getByRole('dialog', { name: 'Search INNOVANTA 2.0' })).toBeVisible();
     await desktopPage.keyboard.press('Escape');
     await expect(desktopPage.getByRole('dialog', { name: 'Search INNOVANTA 2.0' })).toBeHidden();
+
+    await desktopPage.goto('/onboarding');
+    await expect(desktopPage.getByRole('heading', { level: 1, name: /Welcome/i })).toBeVisible();
+    const desktopOnboardingOverflow = await desktopPage.evaluate(
+      () => document.documentElement.scrollWidth > window.innerWidth,
+    );
+    expect(desktopOnboardingOverflow).toBe(false);
     await desktopCtx.close();
 
     const mobileCtx = await browser.newContext({
@@ -47,6 +54,13 @@ test.describe('INNOVANTA 2.0 UI-004 Floating Glass Dock, Responsive & Reduced-Mo
       () => document.documentElement.scrollWidth > window.innerWidth,
     );
     expect(mobileOverflow).toBe(false);
+
+    await mobilePage.goto('/onboarding');
+    await expect(mobilePage.getByRole('heading', { level: 1, name: /Welcome/i })).toBeVisible();
+    const mobileOnboardingOverflow = await mobilePage.evaluate(
+      () => document.documentElement.scrollWidth > window.innerWidth,
+    );
+    expect(mobileOnboardingOverflow).toBe(false);
     await mobileCtx.close();
   });
 });

@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type FormEvent } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { Avatar, Badge, Button, Card, ProfileHeaderSkeleton, StateNotice } from '@innovanta/ui';
 import { apiFetch, formatApiError } from '../../../lib/api';
 
@@ -27,6 +28,7 @@ interface SessionRecord {
 }
 
 export default function AuthPage() {
+  const router = useRouter();
   const [mode, setMode] = useState<'login' | 'register'>('login');
   const [user, setUser] = useState<AuthMeResponse['user'] | null>(null);
   const [sessions, setSessions] = useState<SessionRecord[]>([]);
@@ -80,12 +82,16 @@ export default function AuthPage() {
           body: JSON.stringify({ email, password, displayName }),
         });
         setUser(res.user);
+        setPassword('');
+        router.push('/onboarding');
+        return;
       } else {
         const res = await apiFetch<AuthMeResponse>('/auth/login', {
           method: 'POST',
           body: JSON.stringify({ email, password }),
         });
         setUser(res.user);
+        await loadSessions();
       }
       setPassword('');
     } catch (err) {
@@ -177,13 +183,16 @@ export default function AuthPage() {
               <Badge tone="success">Active Session</Badge>
             </div>
             <div className="flex flex-wrap gap-3">
+              <Link href="/feed">
+                <Button size="sm">Continue to Feed</Button>
+              </Link>
               <Link
                 href="/profile"
                 className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
               >
                 Edit Profile
               </Link>
-              <Button variant="secondary" onClick={handleLogout} disabled={submitting}>
+              <Button variant="secondary" size="sm" onClick={handleLogout} disabled={submitting}>
                 {submitting ? 'Signing out...' : 'Sign out'}
               </Button>
             </div>

@@ -53,11 +53,18 @@ describe('@innovanta/ui Design System & Skeleton Primitives (UI-001)', () => {
     const card = Card({ tone: 'glass', children: 'Content' });
     const badge = Badge({ tone: 'cyan', children: 'IDEA' });
     const notice = StateNotice({ kind: 'empty', title: 'Empty', description: 'No records.' });
+    const infoNotice = StateNotice({
+      kind: 'info',
+      title: 'Preview',
+      description: 'Preview route scheduled for v0.2.0.',
+    });
 
     expect(btn.props.children).toBe('Launch');
     expect(card.props.className).toContain('backdrop-blur-xl');
     expect(badge.props.children).toBe('IDEA');
     expect(notice.props.role).toBe('status');
+    expect(infoNotice.props.role).toBe('status');
+    expect(JSON.stringify(infoNotice.props.children)).toContain('Preview route scheduled for v0.2.0.');
     expect(typeof Modal).toBe('function');
 
     const more = LoadMoreBar({

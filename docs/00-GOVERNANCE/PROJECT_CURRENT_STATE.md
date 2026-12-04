@@ -7,7 +7,7 @@
 
 ## Frontend Route Inventory (`apps/web/src/app/`)
 - **Layouts (2):** `layout.tsx`, `(shell)/layout.tsx`
-- **Pages (14):** `/`, `/auth`, `/discover`, `/feed`, `/mentors`, `/messages`, `/moderation`, `/network`, `/notifications`, `/opportunities`, `/organizations`, `/profile`, `/showcase`, `/workspace`
+- **Pages (15):** `/`, `/auth`, `/discover`, `/feed`, `/mentors`, `/messages`, `/moderation`, `/network`, `/notifications`, `/onboarding`, `/opportunities`, `/organizations`, `/profile`, `/showcase`, `/workspace`
 - **API Route Handlers (`route.ts`):** `0` (REST proxying handled via `next.config.mjs` `rewrites()` when `API_INTERNAL_URL` is configured)
 
 ## Database & Migrations (`apps/api/prisma/`)

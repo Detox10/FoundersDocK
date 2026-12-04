@@ -32,7 +32,8 @@ test.describe('INNOVANTA 2.0 Two-User End-to-End Certification', () => {
       await page.locator('#email').fill(email);
       await page.locator('#password').fill('Password123!');
       await page.locator('form button[type="submit"]').first().click();
-      await expect(page.getByText('Active Session', { exact: true })).toBeVisible({ timeout: 15000 });
+      await page.waitForURL('**/onboarding', { timeout: 15000 });
+      await expect(page.getByRole('heading', { level: 1, name: /Welcome/i })).toBeVisible({ timeout: 15000 });
     }
 
     // User A updates profile with username

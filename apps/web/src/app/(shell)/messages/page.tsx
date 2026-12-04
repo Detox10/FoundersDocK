@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Avatar, Badge, Button, Card, LoadMoreBar, StateNotice, TableRowSkeleton } from '@innovanta/ui';
 import { CalmReveal } from '../../../components/motion/MotionSystem';
 import { ApiErrorBanner } from '../../../components/ApiErrorBanner';
+import { UserPicker, type PickerUser } from '../../../components/UserPicker';
 import { apiFetch, buildQueryPath, type CursorPage } from '../../../lib/api';
 import { createRealtimeClient, type RealtimeClient } from '../../../lib/realtime';
 
@@ -33,10 +34,13 @@ export default function MessagesPage() {
   const [messagesNextCursor, setMessagesNextCursor] = useState<string | null>(null);
   const [loadingMoreMessages, setLoadingMoreMessages] = useState(false);
   const [sendingMessage, setSendingMessage] = useState(false);
+  const [creatingConv, setCreatingConv] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<unknown>(null);
+  const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  const [currentUserId, setCurrentUserId] = useState<string | undefined>(undefined);
 
-  const [participantIdsRaw, setParticipantIdsRaw] = useState('');
+  const [selectedParticipants, setSelectedParticipants] = useState<PickerUser[]>([]);
   const [convTitle, setConvTitle] = useState('');
   const [messageBody, setMessageBody] = useState('');
   const [realtimeStatus, setRealtimeStatus] = useState<'disconnected' | 'connected'>('disconnected');
@@ -91,6 +95,11 @@ export default function MessagesPage() {
 
   useEffect(() => {
     let active = true;
+    apiFetch<{ user: { id: string } }>('/auth/me')
+      .then((res) => {
+        if (active) setCurrentUserId(res.user.id);
+      })
+      .catch(() => undefined);
     void loadConversations().then((authenticated) => {
       if (!active || !authenticated) return;
       const socket = createRealtimeClient();
@@ -152,12 +161,12 @@ export default function MessagesPage() {
 
   async function handleCreateConversation(e: FormEvent) {
     e.preventDefault();
+    if (creatingConv || selectedParticipants.length === 0) return;
+    setCreatingConv(true);
     setError(null);
+    setSuccessMessage(null);
     try {
-      const participantIds = participantIdsRaw
-        .split(',')
-        .map((s) => s.trim())
-        .filter(Boolean);
+      const participantIds = selectedParticipants.map((u) => u.id);
       const created = await apiFetch<{ id: string }>('/conversations', {
         method: 'POST',
         body: JSON.stringify({
@@ -165,12 +174,15 @@ export default function MessagesPage() {
           participantIds,
         }),
       });
-      setParticipantIdsRaw('');
+      setSelectedParticipants([]);
       setConvTitle('');
+      setSuccessMessage('Conversation started.');
       await loadConversations();
       await openConversation(created.id);
     } catch (err) {
       setError(err);
+    } finally {
+      setCreatingConv(false);
     }
   }
 
@@ -225,27 +237,45 @@ export default function MessagesPage() {
       </div>
 
       <ApiErrorBanner error={error} title="Messaging notice" />
+      {successMessage && (
+        <StateNotice kind="success" title="Messaging updated" description={successMessage} />
+      )}
 
       <Card className="space-y-3">
         <h2 className="text-base font-semibold text-slate-900">Start a conversation</h2>
-        <form onSubmit={handleCreateConversation} className="grid gap-3 sm:grid-cols-3">
-          <input
-            type="text"
-            placeholder="Optional conversation title"
-            value={convTitle}
-            onChange={(e) => setConvTitle(e.target.value)}
-            className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
-          />
-          <input
-            type="text"
-            required
-            placeholder="Participant User UUID(s), comma-separated"
-            value={participantIdsRaw}
-            onChange={(e) => setParticipantIdsRaw(e.target.value)}
-            className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
-          />
-          <Button type="submit" size="sm">
-            Create conversation
+        <form onSubmit={handleCreateConversation} className="space-y-3">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <UserPicker
+              mode="multiple"
+              id="msg-participants"
+              label="Participants"
+              placeholder="Search builders by name or @username..."
+              value={selectedParticipants}
+              onChange={setSelectedParticipants}
+              excludeUserId={currentUserId}
+              disabled={creatingConv}
+            />
+            <div className="space-y-2">
+              <label htmlFor="msg-conv-title" className="block text-xs font-medium text-slate-700">
+                Conversation title (optional)
+              </label>
+              <input
+                id="msg-conv-title"
+                type="text"
+                disabled={creatingConv}
+                placeholder="e.g. Beta launch sync"
+                value={convTitle}
+                onChange={(e) => setConvTitle(e.target.value)}
+                className="w-full min-w-0 rounded-lg border border-slate-300 px-3 py-2 text-sm disabled:opacity-60"
+              />
+            </div>
+          </div>
+          <Button
+            type="submit"
+            size="sm"
+            disabled={creatingConv || selectedParticipants.length === 0}
+          >
+            {creatingConv ? 'Creating...' : 'Create conversation'}
           </Button>
         </form>
       </Card>
@@ -260,7 +290,7 @@ export default function MessagesPage() {
         <StateNotice
           kind="empty"
           title="No conversations yet"
-          description="Sign in at /auth and start a conversation with a collaborator UUID."
+          description="Sign in at /auth and search for a builder above to start a conversation."
         />
       ) : (
         <div className="grid gap-4 lg:grid-cols-3">
