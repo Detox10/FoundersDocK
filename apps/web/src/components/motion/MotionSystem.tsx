@@ -139,7 +139,7 @@ export function JourneyStageRibbon({
 
   return (
     <div
-      className={`relative flex items-center ${compact ? 'gap-1.5' : 'w-full justify-between gap-2 rounded-2xl border border-slate-200/80 bg-white/85 px-4 py-3 backdrop-blur-md shadow-[0_1px_2px_rgba(15,23,42,0.03)]'}`}
+      className={`relative flex items-center ${compact ? 'gap-1.5' : 'w-full flex-wrap justify-center gap-2 rounded-2xl border border-slate-200/80 bg-white/85 px-4 py-3 backdrop-blur-md shadow-[0_1px_2px_rgba(15,23,42,0.03)] sm:justify-between'}`}
       aria-label="Innovation journey stage progression"
     >
       {!compact && (

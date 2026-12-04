@@ -191,7 +191,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 setSearchOpen(true);
               }}
               aria-label="Open global search"
-              className="inline-flex h-9 items-center gap-2 rounded-xl border border-slate-200/80 bg-white/85 px-3 text-xs font-medium text-slate-600 shadow-sm transition-colors hover:border-slate-300 hover:bg-white hover:text-slate-900"
+              className="inline-flex min-h-[36px] min-w-[36px] items-center gap-2 rounded-xl border border-slate-200/80 bg-white/85 px-3 text-xs font-medium text-slate-600 shadow-sm transition-colors hover:border-slate-300 hover:bg-white hover:text-slate-900"
             >
               <Search className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
               <span className="hidden sm:inline">Search...</span>
@@ -214,7 +214,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             <Link
               href="/notifications"
               aria-label="Notifications"
-              className="relative inline-flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200/80 bg-white/85 text-slate-700 shadow-sm transition-colors hover:bg-white"
+              className="relative inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-xl border border-slate-200/80 bg-white/85 text-slate-700 shadow-sm transition-colors hover:bg-white"
             >
               <Bell className="h-4 w-4" aria-hidden="true" />
               {unreadCount > 0 ? (
@@ -227,7 +227,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             <Link
               href="/auth"
               aria-label="Account"
-              className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-slate-200/80 bg-white/85 px-2.5 text-xs font-medium text-slate-700 shadow-sm transition-colors hover:bg-white"
+              className="inline-flex min-h-[36px] min-w-[36px] items-center gap-1.5 rounded-xl border border-slate-200/80 bg-white/85 px-2.5 text-xs font-medium text-slate-700 shadow-sm transition-colors hover:bg-white"
             >
               <User className="h-3.5 w-3.5" aria-hidden="true" />
               <span className="hidden md:inline">Account</span>
@@ -262,7 +262,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                   type="button"
                   aria-label="Close all destinations"
                   onClick={() => setMoreOpen(false)}
-                  className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                  className="inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
                 >
                   <X className="h-3.5 w-3.5" aria-hidden="true" />
                 </button>
@@ -275,7 +275,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                       key={href}
                       href={href}
                       aria-current={active ? 'page' : undefined}
-                      className={`flex items-center justify-between rounded-xl px-2.5 py-2 text-xs font-medium transition-colors ${
+                      className={`flex min-h-[36px] items-center justify-between rounded-xl px-2.5 py-2 text-xs font-medium transition-colors ${
                         active
                           ? 'bg-sky-50/90 text-sky-800 ring-1 ring-sky-200/80'
                           : 'text-slate-700 hover:bg-slate-100/80 hover:text-slate-900'
@@ -307,7 +307,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 key={href}
                 href={href}
                 aria-current={active ? 'page' : undefined}
-                className={`relative items-center gap-1.5 rounded-xl px-2.5 py-2 text-xs font-medium transition-colors sm:px-3 ${
+                className={`relative min-h-[36px] min-w-[36px] items-center justify-center gap-1.5 rounded-xl px-2.5 py-2 text-xs font-medium transition-colors sm:px-3 ${
                   primaryMobile ? 'flex' : 'hidden md:flex'
                 } ${active ? 'text-sky-800' : 'text-slate-600 hover:text-slate-900'}`}
               >
@@ -326,7 +326,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             aria-expanded={moreOpen}
             aria-controls="dock-more-popover"
             onClick={() => setMoreOpen((prev) => !prev)}
-            className={`relative flex items-center gap-1.5 rounded-xl px-2.5 py-2 text-xs font-medium transition-colors sm:px-3 ${
+            className={`relative flex min-h-[36px] min-w-[36px] items-center justify-center gap-1.5 rounded-xl px-2.5 py-2 text-xs font-medium transition-colors sm:px-3 ${
               moreOpen
                 ? 'bg-sky-50 text-sky-800 ring-1 ring-sky-200/80'
                 : 'text-slate-600 hover:bg-slate-100/70 hover:text-slate-900'

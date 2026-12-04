@@ -1,5 +1,13 @@
 # INNOVANTA 2.0 — Release Changelog (`innovanta-monorepo/`)
 
+## [0.2.0-dev] - `feat/v0.2-ui-validation-mvp`
+
+### `INNO-UPG-001` — Design System Accessibility, Landing Page & Feed Positioning
+- Upgraded WCAG 2.2 AA navigation ergonomics across `apps/web/src/app/globals.css` (`scroll-padding-top: 5.5rem`, `scroll-padding-bottom: 7.5rem`), `packages/ui/src/components/Button.tsx` (`min-h-[36px] min-w-[36px]` minimum pointer target on `sm` and up), `apps/web/src/components/AppShell.tsx` (`min-h-[36px] min-w-[36px]` dock, popover, close, and header buttons), and `apps/web/src/components/motion/MotionSystem.tsx` (`flex-wrap` on `JourneyStageRibbon` to prevent `390px` mobile horizontal overflow).
+- Redesigned Landing Page (`apps/web/src/app/page.tsx`) around `"Build something that matters."`, the `BUILD · VALIDATE · PROVE` loop (explicitly marking `Validation Lab · Coming in v0.2` with zero dead `/validate` links), a clickable 5-stage ecosystem strip (`IDEA -> CONNECT -> BUILD -> LAUNCH -> GROW`), a subtle pure-SVG pixel accent, and zero synthetic metrics.
+- Redesigned Home/Feed (`apps/web/src/app/(shell)/feed/page.tsx`) with `+ Publish Idea` drawer toggle + `New Project` (`/workspace`) header actions, segmented tabs (`Ideas`, `Active Projects`, `All Activity` clearly badged `Idea` vs `Project` backed by live `GET /ideas` and `GET /projects`), and a responsive `Community Pulse & Quick Start` rail powered strictly by live public projects with honest empty states.
+- Expanded `e2e/ui-responsive.spec.ts` to cover `/` hero/pillars and `/feed` tabs at `1280x800` and `390x844` with zero horizontal overflow.
+
 ## [0.1.0-beta.1] - 2026-12-05
 
 ### `INNO-P0-004` — Cross-Origin Realtime Handshake Tickets, E2E Suite & Release Archive

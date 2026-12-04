@@ -11,14 +11,27 @@ test.describe('INNOVANTA 2.0 UI-004 Floating Glass Dock, Responsive & Reduced-Mo
     const desktopPage = await desktopCtx.newPage();
 
     await desktopPage.goto('/');
-    await expect(desktopPage.getByRole('heading', { level: 1 })).toBeVisible();
+    await expect(
+      desktopPage.getByRole('heading', { level: 1, name: 'Build something that matters.' }),
+    ).toBeVisible();
+    await expect(desktopPage.getByText('BUILD · VALIDATE · PROVE')).toBeVisible();
     const desktopLandingOverflow = await desktopPage.evaluate(
       () => document.documentElement.scrollWidth > window.innerWidth,
     );
     expect(desktopLandingOverflow).toBe(false);
 
     await desktopPage.goto('/feed');
-    await expect(desktopPage.getByRole('heading', { level: 1, name: 'Ideas Feed' })).toBeVisible();
+    await expect(desktopPage.getByRole('heading', { level: 1, name: 'Ecosystem Feed' })).toBeVisible();
+    await expect(desktopPage.getByRole('tab', { name: 'Ideas' })).toBeVisible();
+    await expect(desktopPage.getByRole('tab', { name: 'Active Projects' })).toBeVisible();
+    await expect(desktopPage.getByRole('tab', { name: 'All Activity' })).toBeVisible();
+    await desktopPage.getByRole('tab', { name: 'Active Projects' }).click();
+    await desktopPage.getByRole('tab', { name: 'All Activity' }).click();
+    await desktopPage.getByRole('tab', { name: 'Ideas' }).click();
+    const desktopFeedOverflow = await desktopPage.evaluate(
+      () => document.documentElement.scrollWidth > window.innerWidth,
+    );
+    expect(desktopFeedOverflow).toBe(false);
     const dock = desktopPage.getByRole('navigation', { name: 'Floating dock navigation' });
     await expect(dock).toBeVisible();
 
@@ -45,6 +58,23 @@ test.describe('INNOVANTA 2.0 UI-004 Floating Glass Dock, Responsive & Reduced-Mo
       reducedMotion: 'reduce',
     });
     const mobilePage = await mobileCtx.newPage();
+    await mobilePage.goto('/');
+    await expect(
+      mobilePage.getByRole('heading', { level: 1, name: 'Build something that matters.' }),
+    ).toBeVisible();
+    const mobileLandingOverflow = await mobilePage.evaluate(
+      () => document.documentElement.scrollWidth > window.innerWidth,
+    );
+    expect(mobileLandingOverflow).toBe(false);
+
+    await mobilePage.goto('/feed');
+    await expect(mobilePage.getByRole('heading', { level: 1, name: 'Ecosystem Feed' })).toBeVisible();
+    await expect(mobilePage.getByRole('tab', { name: 'Ideas' })).toBeVisible();
+    const mobileFeedOverflow = await mobilePage.evaluate(
+      () => document.documentElement.scrollWidth > window.innerWidth,
+    );
+    expect(mobileFeedOverflow).toBe(false);
+
     await mobilePage.goto('/messages');
     await expect(mobilePage.getByRole('heading', { level: 1, name: 'Messages' })).toBeVisible();
     await expect(

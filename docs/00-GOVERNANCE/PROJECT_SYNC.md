@@ -1,12 +1,12 @@
 # INNOVANTA 2.0 — Project Sync & Master Governance Baseline
 
-> **Last Synchronized:** 2026-12-05 (Task `INNO-P0-004`, branch `release/v0.1.0-beta.1`)
+> **Last Synchronized:** 2026-12-05 (Task `INNO-UPG-001`, branch `feat/v0.2-ui-validation-mvp`)
 > **Single Source of Truth:** All implementation agents and reviewers MUST read this file before starting work on `innovanta-monorepo/`.
 
 ## 1. Release Context
-- **Target Release:** `v0.1.0-beta.1` (Launch Gate: Controlled Public Beta)
+- **Target Release:** `v0.1.0-beta.1` (Launch Gate: Controlled Public Beta; Wave 1 v0.2 UI upgrades staged on `feat/v0.2-ui-validation-mvp`)
 - **Repository:** `https://github.com/Detox10/innovanta-2.0.git`
-- **Active Branch:** `release/v0.1.0-beta.1` (branched cleanly from `main` @ `c41eef8`)
+- **Active Branch:** `feat/v0.2-ui-validation-mvp` (branched cleanly from `release/v0.1.0-beta.1` @ `f0a4394`)
 - **Primary Runtimes & Verified Manifest Versions:**
   - Frontend (`apps/web`): `next@15.5.29`, `react@19.0.0`, `react-dom@19.0.0`, `tailwindcss@3.4.17`, `framer-motion@14.14.0`, `lucide-react@0.468.0`, `socket.io-client@4.8.1`
   - API (`apps/api`): `@nestjs/core@10.4.15`, `@nestjs/platform-express@10.4.15`, `@nestjs/websockets@10.4.15`, `@nestjs/throttler@6.2.1`, `prisma@5.22.0` / `@prisma/client@5.22.0`, `argon2@0.41.1`, `helmet@8.0.0`, `socket.io@4.8.1`, `@socket.io/redis-adapter@8.3.0`, `ioredis@5.4.2`, `bullmq@5.34.3`
