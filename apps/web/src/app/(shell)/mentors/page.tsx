@@ -92,6 +92,12 @@ export default function MentorsPage() {
         <Badge tone="lavender">GROW</Badge>
       </div>
 
+      <StateNotice
+        kind="info"
+        title="Post-Beta Preview (v0.2.0)"
+        description="Preview route — scheduled for post-beta release (v0.2.0)."
+      />
+
       <ApiErrorBanner error={notice} title="Mentorship notice" />
 
       <Card className="space-y-3">

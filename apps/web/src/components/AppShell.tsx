@@ -14,7 +14,6 @@ import {
   MessageSquare,
   Plus,
   Search,
-  Shield,
   Sparkles,
   User,
   Users,
@@ -53,9 +52,7 @@ const NAV_ITEMS: NavItem[] = [
   { href: '/showcase', label: 'Showcase', shortLabel: 'Showcase', stage: 'LAUNCH', icon: Sparkles, primaryDesktop: true },
   { href: '/profile', label: 'Profile', shortLabel: 'Profile', stage: 'GROW', icon: User, primaryDesktop: true },
   { href: '/opportunities', label: 'Opportunities', shortLabel: 'Jobs', stage: 'LAUNCH', icon: Briefcase },
-  { href: '/mentors', label: 'Mentors', shortLabel: 'Mentors', stage: 'GROW', icon: Users },
   { href: '/organizations', label: 'Organizations', shortLabel: 'Orgs', stage: 'GROW', icon: Building2 },
-  { href: '/moderation', label: 'Moderation', shortLabel: 'Safety', stage: 'GROW', icon: Shield },
   { href: '/auth', label: 'Account', shortLabel: 'Account', stage: 'GROW', icon: User },
 ];
 

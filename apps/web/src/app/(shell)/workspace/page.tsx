@@ -219,10 +219,10 @@ export default function WorkspacePage() {
         <div className="grid gap-3 sm:grid-cols-2">
           {projects.map((p, idx) => (
             <CalmReveal key={p.id} delay={Math.min(idx * 0.03, 0.12)}>
-              <Card className="flex items-center justify-between gap-3">
-                <div>
-                  <h3 className="font-semibold text-slate-900">{p.name}</h3>
-                  <p className="font-mono text-xs text-slate-500">/{p.slug}</p>
+              <Card className="flex flex-wrap items-center justify-between gap-3">
+                <div className="min-w-0 flex-1">
+                  <h3 className="break-words font-semibold text-slate-900">{p.name}</h3>
+                  <p className="break-all font-mono text-xs text-slate-500">/{p.slug}</p>
                 </div>
                 <Button size="sm" variant="secondary" onClick={() => void openProject(p.id)}>
                   Open
@@ -289,14 +289,14 @@ export default function WorkspacePage() {
                   setError(err);
                 }
               }}
-              className="flex gap-2"
+              className="flex flex-col gap-2 sm:flex-row"
             >
               <input
                 type="text"
                 placeholder="Add collaborator UUID..."
                 value={memberUserId}
                 onChange={(e) => setMemberUserId(e.target.value)}
-                className="flex-1 rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
+                className="w-full min-w-0 rounded-lg border border-slate-300 px-3 py-1.5 text-sm sm:flex-1"
               />
               <Button type="submit" size="sm" variant="secondary">
                 Add member
@@ -306,14 +306,14 @@ export default function WorkspacePage() {
 
           <div className="space-y-3">
             <h3 className="text-sm font-semibold text-slate-800">Tasks</h3>
-            <form onSubmit={handleCreateTask} className="flex gap-2">
+            <form onSubmit={handleCreateTask} className="flex flex-col gap-2 sm:flex-row">
               <input
                 type="text"
                 required
                 placeholder="New task title..."
                 value={taskTitle}
                 onChange={(e) => setTaskTitle(e.target.value)}
-                className="flex-1 rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
+                className="w-full min-w-0 rounded-lg border border-slate-300 px-3 py-1.5 text-sm sm:flex-1"
               />
               <Button type="submit" size="sm">
                 Add task
@@ -324,7 +324,7 @@ export default function WorkspacePage() {
                 key={task.id}
                 className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm"
               >
-                <span className="font-medium text-slate-800">{task.title}</span>
+                <span className="min-w-0 break-words font-medium text-slate-800">{task.title}</span>
                 <select
                   aria-label={`Status for ${task.title}`}
                   value={task.status}
@@ -347,14 +347,14 @@ export default function WorkspacePage() {
 
           <div className="space-y-3">
             <h3 className="text-sm font-semibold text-slate-800">Milestones</h3>
-            <form onSubmit={handleCreateMilestone} className="flex gap-2">
+            <form onSubmit={handleCreateMilestone} className="flex flex-col gap-2 sm:flex-row">
               <input
                 type="text"
                 required
                 placeholder="New milestone..."
                 value={milestoneTitle}
                 onChange={(e) => setMilestoneTitle(e.target.value)}
-                className="flex-1 rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
+                className="w-full min-w-0 rounded-lg border border-slate-300 px-3 py-1.5 text-sm sm:flex-1"
               />
               <Button type="submit" size="sm">
                 Add milestone
@@ -363,9 +363,9 @@ export default function WorkspacePage() {
             {selected.milestones.map((m) => (
               <div
                 key={m.id}
-                className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm"
+                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm"
               >
-                <span className={m.completedAt ? 'line-through text-slate-400' : 'text-slate-800'}>
+                <span className={`min-w-0 break-words ${m.completedAt ? 'line-through text-slate-400' : 'text-slate-800'}`}>
                   {m.title}
                 </span>
                 <Button

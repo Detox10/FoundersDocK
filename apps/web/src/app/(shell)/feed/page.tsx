@@ -4,7 +4,8 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { Avatar, Badge, Button, Card, FeedCardSkeleton, FilterToolbar, LoadMoreBar, PageHeader, StateNotice } from '@innovanta/ui';
 import type { JourneyStage } from '@innovanta/types';
 import { CalmReveal } from '../../../components/motion/MotionSystem';
-import { apiFetch, buildQueryPath, formatApiError, type CursorPage } from '../../../lib/api';
+import { ApiErrorBanner } from '../../../components/ApiErrorBanner';
+import { apiFetch, buildQueryPath, type CursorPage } from '../../../lib/api';
 
 interface IdeaItem {
   id: string;
@@ -38,7 +39,8 @@ export default function FeedPage() {
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
+  const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [stageFilter, setStageFilter] = useState<JourneyStage | ''>('');
 
@@ -73,7 +75,7 @@ export default function FeedPage() {
       setNextCursor(data.nextCursor ?? null);
       setError(null);
     } catch (err) {
-      setError(formatApiError(err));
+      setError(err);
     } finally {
       setLoading(false);
       setLoadingMore(false);
@@ -88,6 +90,7 @@ export default function FeedPage() {
     e.preventDefault();
     setPublishing(true);
     setError(null);
+    setSuccessMessage(null);
     try {
       const tags = tagsRaw
         .split(',')
@@ -100,20 +103,22 @@ export default function FeedPage() {
       setTitle('');
       setSummary('');
       setTagsRaw('');
+      setSuccessMessage('Idea published.');
       await loadIdeas();
     } catch (err) {
-      setError(formatApiError(err));
+      setError(err);
     } finally {
       setPublishing(false);
     }
   }
 
   async function handleInspect(id: string) {
+    setError(null);
     try {
       const detail = await apiFetch<IdeaDetail>(`/ideas/${id}`);
       setSelectedIdea(detail);
     } catch (err) {
-      setError(formatApiError(err));
+      setError(err);
     }
   }
 
@@ -121,16 +126,19 @@ export default function FeedPage() {
     e.preventDefault();
     if (!selectedIdea || !commentBody.trim()) return;
     setCommenting(true);
+    setError(null);
+    setSuccessMessage(null);
     try {
       await apiFetch(`/ideas/${selectedIdea.id}/comments`, {
         method: 'POST',
         body: JSON.stringify({ body: commentBody }),
       });
       setCommentBody('');
+      setSuccessMessage('Comment posted.');
       await handleInspect(selectedIdea.id);
       await loadIdeas();
     } catch (err) {
-      setError(formatApiError(err));
+      setError(err);
     } finally {
       setCommenting(false);
     }
@@ -144,7 +152,8 @@ export default function FeedPage() {
         badge={<Badge tone="lavender">IDEA</Badge>}
       />
 
-      {error && <StateNotice kind="error" title="Feed notice" description={error} />}
+      <ApiErrorBanner error={error} title="Feed notice" />
+      {successMessage && <StateNotice kind="success" title="Feed updated" description={successMessage} />}
 
       <Card className="space-y-4">
         <h2 className="text-base font-semibold text-slate-900">Publish an idea</h2>
@@ -181,13 +190,13 @@ export default function FeedPage() {
             onChange={(e) => setSummary(e.target.value)}
             className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
           />
-          <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <input
               type="text"
               placeholder="Tags (comma-separated, e.g. climate, ai)"
               value={tagsRaw}
               onChange={(e) => setTagsRaw(e.target.value)}
-              className="flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              className="w-full min-w-0 rounded-lg border border-slate-300 px-3 py-2 text-sm sm:flex-1"
             />
             <Button type="submit" disabled={publishing}>
               {publishing ? 'Publishing...' : 'Publish idea'}
@@ -242,10 +251,10 @@ export default function FeedPage() {
             <CalmReveal key={idea.id} delay={Math.min(idx * 0.03, 0.15)}>
               <Card className="space-y-3">
                 <div className="flex flex-wrap items-start justify-between gap-2">
-                  <div className="flex items-center gap-3">
+                  <div className="flex min-w-0 items-center gap-3">
                     <Avatar name={idea.author.profile?.displayName ?? 'Member'} size="sm" />
-                    <div>
-                      <h3 className="text-base font-semibold text-slate-900">{idea.title}</h3>
+                    <div className="min-w-0">
+                      <h3 className="break-words text-base font-semibold text-slate-900">{idea.title}</h3>
                       <p className="text-xs tabular-nums text-slate-500">
                         By {idea.author.profile?.displayName ?? 'Member'} ·{' '}
                         {new Date(idea.createdAt).toLocaleDateString()}
@@ -308,14 +317,15 @@ export default function FeedPage() {
               ))
             )}
           </div>
-          <form onSubmit={handleAddComment} className="flex gap-2">
+          <form onSubmit={handleAddComment} className="flex flex-col gap-2 sm:flex-row">
             <input
               type="text"
               required
+              disabled={commenting}
               placeholder="Add a comment..."
               value={commentBody}
               onChange={(e) => setCommentBody(e.target.value)}
-              className="flex-1 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+              className="w-full min-w-0 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm disabled:opacity-60 sm:flex-1"
             />
             <Button type="submit" size="sm" disabled={commenting}>
               {commenting ? 'Posting...' : 'Comment'}

@@ -3,7 +3,8 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Avatar, Badge, Button, Card, FeedCardSkeleton, StateNotice } from '@innovanta/ui';
 import { CalmReveal } from '../../../components/motion/MotionSystem';
-import { apiFetch, formatApiError } from '../../../lib/api';
+import { ApiErrorBanner } from '../../../components/ApiErrorBanner';
+import { apiFetch } from '../../../lib/api';
 
 interface ShowcaseItem {
   id: string;
@@ -28,7 +29,10 @@ export default function ShowcasePage() {
   const [items, setItems] = useState<ShowcaseItem[]>([]);
   const [selected, setSelected] = useState<ShowcaseDetail | null>(null);
   const [loading, setLoading] = useState(true);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [publishing, setPublishing] = useState(false);
+  const [commenting, setCommenting] = useState(false);
+  const [error, setError] = useState<unknown>(null);
+  const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
   const [title, setTitle] = useState('');
   const [summary, setSummary] = useState('');
@@ -41,20 +45,21 @@ export default function ShowcasePage() {
     try {
       const res = await apiFetch<{ items: ShowcaseItem[] }>('/showcases');
       setItems(res.items);
-      setNotice(null);
+      setError(null);
     } catch (err) {
-      setNotice(formatApiError(err));
+      setError(err);
     } finally {
       setLoading(false);
     }
   }
 
   async function inspectShowcase(id: string) {
+    setError(null);
     try {
       const detail = await apiFetch<ShowcaseDetail>(`/showcases/${id}`);
       setSelected(detail);
     } catch (err) {
-      setNotice(formatApiError(err));
+      setError(err);
     }
   }
 
@@ -64,7 +69,9 @@ export default function ShowcasePage() {
 
   async function handlePublish(e: FormEvent) {
     e.preventDefault();
-    setNotice(null);
+    setPublishing(true);
+    setError(null);
+    setSuccessMessage(null);
     try {
       await apiFetch('/showcases', {
         method: 'POST',
@@ -74,25 +81,34 @@ export default function ShowcasePage() {
       setSummary('');
       setImpactNote('');
       setEvidenceUrl('');
+      setSuccessMessage('Showcase published.');
       await loadShowcases();
     } catch (err) {
-      setNotice(formatApiError(err));
+      setError(err);
+    } finally {
+      setPublishing(false);
     }
   }
 
   async function handleFeedback(e: FormEvent) {
     e.preventDefault();
-    if (!selected || !comment.trim()) return;
+    if (!selected || !comment.trim() || commenting) return;
+    setCommenting(true);
+    setError(null);
+    setSuccessMessage(null);
     try {
       await apiFetch(`/showcases/${selected.id}/feedback`, {
         method: 'POST',
         body: JSON.stringify({ comment }),
       });
       setComment('');
+      setSuccessMessage('Feedback submitted.');
       await inspectShowcase(selected.id);
       await loadShowcases();
     } catch (err) {
-      setNotice(formatApiError(err));
+      setError(err);
+    } finally {
+      setCommenting(false);
     }
   }
 
@@ -110,7 +126,10 @@ export default function ShowcasePage() {
         <Badge tone="success">LAUNCH</Badge>
       </div>
 
-      {notice && <StateNotice kind="error" title="Showcase notice" description={notice} />}
+      <ApiErrorBanner error={error} title="Showcase notice" />
+      {successMessage && (
+        <StateNotice kind="success" title="Showcase updated" description={successMessage} />
+      )}
 
       <Card className="space-y-4">
         <h2 className="text-base font-semibold text-slate-900">Publish a showcase</h2>
@@ -151,8 +170,8 @@ export default function ShowcasePage() {
             onChange={(e) => setImpactNote(e.target.value)}
             className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
           />
-          <Button type="submit" size="sm">
-            Publish showcase
+          <Button type="submit" size="sm" disabled={publishing}>
+            {publishing ? 'Publishing...' : 'Publish showcase'}
           </Button>
         </form>
       </Card>
@@ -170,15 +189,15 @@ export default function ShowcasePage() {
           {items.map((item, idx) => (
             <CalmReveal key={item.id} delay={Math.min(idx * 0.03, 0.12)}>
               <Card className="space-y-2">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex min-w-0 items-center gap-2.5">
                     <Avatar name={item.author.profile?.displayName ?? 'Member'} size="sm" />
-                    <h3 className="text-base font-semibold text-slate-900">{item.title}</h3>
+                    <h3 className="break-words text-base font-semibold text-slate-900">{item.title}</h3>
                   </div>
                   <Badge tone="cyan">{item._count?.feedback ?? 0} feedback</Badge>
                 </div>
-                <p className="text-sm text-slate-700">{item.summary}</p>
-                <p className="text-xs font-medium text-emerald-700">Impact: {item.impactNote}</p>
+                <p className="break-words text-sm text-slate-700">{item.summary}</p>
+                <p className="break-words text-xs font-medium text-emerald-700">Impact: {item.impactNote}</p>
                 <div className="flex items-center justify-between gap-2 pt-1">
                   <span className="text-xs text-slate-500">
                     By {item.author.profile?.displayName ?? 'Member'}
@@ -211,17 +230,18 @@ export default function ShowcasePage() {
               </div>
             ))}
           </div>
-          <form onSubmit={handleFeedback} className="flex gap-2">
+          <form onSubmit={handleFeedback} className="flex flex-col gap-2 sm:flex-row">
             <input
               type="text"
               required
+              disabled={commenting}
               placeholder="Submit constructive feedback..."
               value={comment}
               onChange={(e) => setComment(e.target.value)}
-              className="flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              className="w-full min-w-0 rounded-lg border border-slate-300 px-3 py-2 text-sm disabled:opacity-60 sm:flex-1"
             />
-            <Button type="submit" size="sm">
-              Submit
+            <Button type="submit" size="sm" disabled={commenting}>
+              {commenting ? 'Submitting...' : 'Submit'}
             </Button>
           </form>
         </Card>

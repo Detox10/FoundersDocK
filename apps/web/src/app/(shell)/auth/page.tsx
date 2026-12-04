@@ -40,9 +40,6 @@ export default function AuthPage() {
   const [displayName, setDisplayName] = useState('');
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
-  const [resetEmail, setResetEmail] = useState('');
-  const [resetToken, setResetToken] = useState('');
-  const [resetNewPassword, setResetNewPassword] = useState('');
 
   async function loadSessions() {
     try {
@@ -143,38 +140,6 @@ export default function AuthPage() {
       setError(formatApiError(err));
     } finally {
       setSubmitting(false);
-    }
-  }
-
-  async function handleResetRequest(e: FormEvent) {
-    e.preventDefault();
-    setError(null);
-    setNotice(null);
-    try {
-      await apiFetch('/auth/password-reset/request', {
-        method: 'POST',
-        body: JSON.stringify({ email: resetEmail }),
-      });
-      setNotice('If an account exists for that email, a reset token has been issued.');
-    } catch (err) {
-      setError(formatApiError(err));
-    }
-  }
-
-  async function handleResetConfirm(e: FormEvent) {
-    e.preventDefault();
-    setError(null);
-    setNotice(null);
-    try {
-      await apiFetch('/auth/password-reset/confirm', {
-        method: 'POST',
-        body: JSON.stringify({ token: resetToken, newPassword: resetNewPassword }),
-      });
-      setResetToken('');
-      setResetNewPassword('');
-      setNotice('Password reset complete. You can now sign in with your new password.');
-    } catch (err) {
-      setError(formatApiError(err));
     }
   }
 
@@ -355,43 +320,14 @@ export default function AuthPage() {
             </Button>
           </form>
 
-          <div className="space-y-4 border-t border-slate-200 pt-4">
-            <h2 className="text-sm font-semibold text-slate-900">Reset forgotten password</h2>
-            <form onSubmit={handleResetRequest} className="flex gap-2">
-              <input
-                type="email"
-                required
-                placeholder="Account email"
-                value={resetEmail}
-                onChange={(e) => setResetEmail(e.target.value)}
-                className="flex-1 rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
-              />
-              <Button type="submit" size="sm" variant="secondary">
-                Request reset
-              </Button>
-            </form>
-            <form onSubmit={handleResetConfirm} className="grid gap-2 sm:grid-cols-3">
-              <input
-                type="text"
-                required
-                placeholder="Reset token"
-                value={resetToken}
-                onChange={(e) => setResetToken(e.target.value)}
-                className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
-              />
-              <input
-                type="password"
-                required
-                minLength={8}
-                placeholder="New password"
-                value={resetNewPassword}
-                onChange={(e) => setResetNewPassword(e.target.value)}
-                className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
-              />
-              <Button type="submit" size="sm">
-                Confirm reset
-              </Button>
-            </form>
+          <div className="space-y-2 border-t border-slate-200 pt-4">
+            <h2 className="text-sm font-semibold text-slate-900">Password Recovery (Beta)</h2>
+            <p className="text-xs leading-relaxed text-slate-600">
+              Signed-in users can change their password directly in Account settings above.
+              Automated password-reset email delivery is scheduled for post-beta; during
+              Controlled Beta (v0.1.0-beta.1), locked-out testers should contact the Innovanta beta
+              team for manual recovery.
+            </p>
           </div>
         </Card>
       )}

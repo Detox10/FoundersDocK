@@ -3,7 +3,8 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Avatar, Badge, Button, Card, FeedCardSkeleton, PageHeader, StateNotice } from '@innovanta/ui';
 import { CalmReveal } from '../../../components/motion/MotionSystem';
-import { apiFetch, formatApiError } from '../../../lib/api';
+import { ApiErrorBanner } from '../../../components/ApiErrorBanner';
+import { apiFetch } from '../../../lib/api';
 
 type OpportunityType = 'COLLABORATION' | 'FUNDING' | 'MENTORSHIP' | 'GRANT' | 'HIRING';
 type ApplicationReviewStatus = 'UNDER_REVIEW' | 'SHORTLISTED' | 'ACCEPTED' | 'REJECTED';
@@ -32,7 +33,11 @@ interface ApplicationItem {
 export default function OpportunitiesPage() {
   const [opportunities, setOpportunities] = useState<OpportunityItem[]>([]);
   const [loading, setLoading] = useState(true);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [creating, setCreating] = useState(false);
+  const [applyingId, setApplyingId] = useState<string | null>(null);
+  const [updatingAppId, setUpdatingAppId] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
+  const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
@@ -47,9 +52,9 @@ export default function OpportunitiesPage() {
     try {
       const res = await apiFetch<{ items: OpportunityItem[] }>('/opportunities');
       setOpportunities(res.items);
-      setNotice(null);
+      setError(null);
     } catch (err) {
-      setNotice(formatApiError(err));
+      setError(err);
     } finally {
       setLoading(false);
     }
@@ -61,7 +66,10 @@ export default function OpportunitiesPage() {
 
   async function handleCreate(e: FormEvent) {
     e.preventDefault();
-    setNotice(null);
+    if (creating) return;
+    setCreating(true);
+    setError(null);
+    setSuccessMessage(null);
     try {
       await apiFetch('/opportunities', {
         method: 'POST',
@@ -69,35 +77,43 @@ export default function OpportunitiesPage() {
       });
       setTitle('');
       setDescription('');
+      setSuccessMessage('Opportunity published.');
       await loadOpportunities();
     } catch (err) {
-      setNotice(formatApiError(err));
+      setError(err);
+    } finally {
+      setCreating(false);
     }
   }
 
   async function handleApply(opportunityId: string) {
-    setNotice(null);
+    if (applyingId) return;
+    setApplyingId(opportunityId);
+    setError(null);
+    setSuccessMessage(null);
     try {
       await apiFetch(`/opportunities/${opportunityId}/applications`, {
         method: 'POST',
         body: JSON.stringify({ coverNote: coverNotes[opportunityId] || undefined }),
       });
-      setNotice('Application submitted.');
+      setSuccessMessage('Application submitted.');
       await loadOpportunities();
     } catch (err) {
-      setNotice(formatApiError(err));
+      setError(err);
+    } finally {
+      setApplyingId(null);
     }
   }
 
   async function loadApplications(opportunityId: string) {
     setReviewingId(opportunityId);
-    setNotice(null);
+    setError(null);
     try {
       const res = await apiFetch<ApplicationItem[]>(`/opportunities/${opportunityId}/applications`);
       setApplications(res);
     } catch (err) {
       setApplications([]);
-      setNotice(formatApiError(err));
+      setError(err);
     }
   }
 
@@ -106,14 +122,21 @@ export default function OpportunitiesPage() {
     applicationId: string,
     status: ApplicationReviewStatus,
   ) {
+    if (updatingAppId) return;
+    setUpdatingAppId(applicationId);
+    setError(null);
+    setSuccessMessage(null);
     try {
       await apiFetch(`/opportunities/${opportunityId}/applications/${applicationId}`, {
         method: 'PATCH',
         body: JSON.stringify({ status }),
       });
+      setSuccessMessage(`Application marked ${status}.`);
       await loadApplications(opportunityId);
     } catch (err) {
-      setNotice(formatApiError(err));
+      setError(err);
+    } finally {
+      setUpdatingAppId(null);
     }
   }
 
@@ -125,7 +148,10 @@ export default function OpportunitiesPage() {
         badge={<Badge tone="cyan">LAUNCH</Badge>}
       />
 
-      {notice && <StateNotice kind="success" title="Opportunities status" description={notice} />}
+      <ApiErrorBanner error={error} title="Opportunities notice" />
+      {successMessage && (
+        <StateNotice kind="success" title="Opportunities status" description={successMessage} />
+      )}
 
       <Card className="space-y-4">
         <h2 className="text-base font-semibold text-slate-900">Publish an opportunity</h2>
@@ -162,8 +188,8 @@ export default function OpportunitiesPage() {
             onChange={(e) => setDescription(e.target.value)}
             className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
           />
-          <Button type="submit" size="sm">
-            Publish opportunity
+          <Button type="submit" size="sm" disabled={creating}>
+            {creating ? 'Publishing...' : 'Publish opportunity'}
           </Button>
         </form>
       </Card>
@@ -194,8 +220,8 @@ export default function OpportunitiesPage() {
                   </div>
                   <Badge tone="blue">{opp.type}</Badge>
                 </div>
-                <p className="text-sm text-slate-700">{opp.description}</p>
-                <div className="flex flex-wrap gap-2">
+                <p className="break-words text-sm text-slate-700">{opp.description}</p>
+                <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
                   <input
                     type="text"
                     placeholder="Optional cover note..."
@@ -203,14 +229,20 @@ export default function OpportunitiesPage() {
                     onChange={(e) =>
                       setCoverNotes((prev) => ({ ...prev, [opp.id]: e.target.value }))
                     }
-                    className="flex-1 rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
+                    className="w-full min-w-0 rounded-lg border border-slate-300 px-3 py-1.5 text-sm sm:flex-1"
                   />
-                  <Button size="sm" onClick={() => void handleApply(opp.id)}>
-                    Apply
-                  </Button>
-                  <Button size="sm" variant="secondary" onClick={() => void loadApplications(opp.id)}>
-                    Review applicants
-                  </Button>
+                  <div className="flex flex-wrap gap-2">
+                    <Button
+                      size="sm"
+                      disabled={applyingId === opp.id}
+                      onClick={() => void handleApply(opp.id)}
+                    >
+                      {applyingId === opp.id ? 'Applying...' : 'Apply'}
+                    </Button>
+                    <Button size="sm" variant="secondary" onClick={() => void loadApplications(opp.id)}>
+                      Review applicants
+                    </Button>
+                  </div>
                 </div>
               </Card>
             </CalmReveal>
@@ -248,6 +280,7 @@ export default function OpportunitiesPage() {
                         key={st}
                         size="sm"
                         variant="secondary"
+                        disabled={updatingAppId === app.id}
                         onClick={() => void updateStatus(reviewingId, app.id, st)}
                       >
                         {st}

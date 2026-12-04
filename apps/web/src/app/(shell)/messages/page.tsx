@@ -322,7 +322,7 @@ export default function MessagesPage() {
                             <span className="text-[11px] font-medium text-sky-700">Sending...</span>
                           ) : null}
                         </div>
-                        <p className="text-slate-900">{m.body}</p>
+                        <p className="break-words text-slate-900">{m.body}</p>
                       </div>
                     ))
                   )}
@@ -337,7 +337,7 @@ export default function MessagesPage() {
                   label="Load more messages"
                   endLabel="End of thread"
                 />
-                <form onSubmit={handleSendMessage} className="flex gap-2">
+                <form onSubmit={handleSendMessage} className="flex flex-col gap-2 sm:flex-row">
                   <input
                     type="text"
                     required
@@ -345,7 +345,7 @@ export default function MessagesPage() {
                     placeholder="Write a message..."
                     value={messageBody}
                     onChange={(e) => setMessageBody(e.target.value)}
-                    className="flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm disabled:opacity-60"
+                    className="w-full min-w-0 rounded-lg border border-slate-300 px-3 py-2 text-sm disabled:opacity-60 sm:flex-1"
                   />
                   <Button type="submit" size="sm" disabled={sendingMessage}>
                     {sendingMessage ? 'Sending...' : 'Send'}

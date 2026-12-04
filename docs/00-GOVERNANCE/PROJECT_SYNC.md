@@ -1,6 +1,6 @@
 # INNOVANTA 2.0 — Project Sync & Master Governance Baseline
 
-> **Last Synchronized:** 2026-12-05 (Task `INNO-P0-001`, branch `release/v0.1.0-beta.1`)
+> **Last Synchronized:** 2026-12-05 (Task `INNO-P0-002`, branch `release/v0.1.0-beta.1`)
 > **Single Source of Truth:** All implementation agents and reviewers MUST read this file before starting work on `innovanta-monorepo/`.
 
 ## 1. Release Context
@@ -15,14 +15,11 @@
   - Tooling: `node@22.x` engine, `pnpm@11.24.0`, `typescript@5.7.2`, `turbo@2.3.3`, `vitest@3.2.6`, `@playwright/test@1.49.1`
 
 ## 2. Implemented vs. Deferred Inventory
-- **Implemented & Unit-Tested Domains:** Auth (register/login/logout/me/sessions/change-password), Profiles (`PUBLIC`/`CONNECTIONS`/`PRIVATE`), Ideas & Comments, Discover & Search (`contains` query fallback), Connections (canonical pair transactions), Projects / Tasks / Milestones, Opportunities & Applications, Messaging (REST + Socket.IO + Outbox), Notifications, Showcase + Feedback, Mentorship, Organizations, Moderation Reports + AuditLog.
-- **Incomplete / Friction Gaps (Beta P0 Target):**
-  - Cross-origin Socket.IO cookie mismatch on Vercel (`/api/v1` proxy) → Render (`/realtime`).
-  - Manual raw UUID inputs in `/mentors`, `/messages`, `/workspace`, and `/moderation` (plus missing UI flow to grant `MENTOR` role).
-  - `/auth` post-signup performs zero onboarding redirect or first-action guidance; `requestPasswordReset` issues DB token with no email delivery transport wired.
-  - `/opportunities` renders errors inside `StateNotice kind="success"`; `/feed`, `/discover`, `/showcase`, `/opportunities` omit `<ApiErrorBanner />`.
-  - Mobile `390px` form row wrapping risks & unused `ShellPlaceholderView.tsx` legacy component.
-- **Explicitly Deferred (`v0.2.0+`):** Validation Lab & Proof-of-Impact models/UI, S3 file upload endpoints (`MATCHES=0` in `src/`), Render paid background worker (`innovanta-worker` commented out in `render.yaml`).
+- **Implemented & Unit-Tested Domains:** Auth (register/login/logout/me/sessions/change-password + honest beta password-recovery card), Profiles (`PUBLIC`/`CONNECTIONS`/`PRIVATE`), Ideas & Comments, Discover & Search (`contains` query fallback), Connections (canonical pair transactions), Projects / Tasks / Milestones, Opportunities & Applications, Messaging (REST + Socket.IO + Outbox), Notifications, Showcase + Feedback, Organizations (`INNO-P0-002` also froze beta nav to exclude `/mentors` & `/moderation` while preserving `v0.2.0` preview notices on direct visits).
+- **Remaining Beta P0 Gaps (`INNO-P0-003` & `INNO-P0-004`):**
+  - Searchable user pickers on `/messages` and `/workspace` (replacing manual UUID inputs) + `<90s` guided post-signup onboarding flow on `/auth` (`INNO-P0-003`).
+  - Cross-origin Socket.IO session auth on Vercel (`/api/v1` proxy) → Render (`/realtime`), full authenticated E2E + live DB/production verification, and release evidence pack (`INNO-P0-004`).
+- **Explicitly Deferred (`v0.2.0+`):** Mentorship (`/mentors`) role flow, Moderation (`/moderation`) contextual reporting UI, Validation Lab & Proof-of-Impact models/UI, S3 file upload endpoints (`MATCHES=0` in `src/`), Render paid background worker (`innovanta-worker` commented out in `render.yaml`), automated password-reset email delivery (`StubEmailTransport`).
 
 ## 3. Mandatory Engineering Rules
 1. Zero fake/synthetic data, zero silent error swallowing, zero leaked secrets in code, logs, or docs.
@@ -31,9 +28,8 @@
 4. Never claim live production endpoints or GitHub Actions runs are verified unless directly queried without TLS/auth errors (`NOT VERIFIED` otherwise).
 
 ## 4. Current Verified Release Blockers
-- **`INNO-P0-002`:** Fix cross-origin Realtime auth (`Vercel` → `Render` WebSocket session handshake) or disable unauthenticated realtime degradation UX cleanly, plus fix `requestPasswordReset` communication/UX.
-- **`INNO-P0-003`:** Remove raw UUID inputs in `/mentors`, `/messages`, `/workspace`, `/moderation`, fix `/opportunities` `StateNotice` severity bug + `<ApiErrorBanner />` coverage, add `/auth` post-signup onboarding guidance, remove dead `ShellPlaceholderView.tsx`, and fix `390px` mobile flex wrapping.
-- **`INNO-P0-004`:** Live production verification against `https://innovanta-2-0.vercel.app` and `https://innovanta-api.onrender.com` (health, proxy `/api/v1/health/ready`, CORS, cookie/auth flow, CI workflow green on `release/v0.1.0-beta.1`, Neon DB password rotation confirmation if shared).
+- **`INNO-P0-003`:** Implement searchable people/collaborator selectors for `/messages` and `/workspace` (removing manual UUID entry) and add `<90s` guided post-signup onboarding on `/auth`.
+- **`INNO-P0-004`:** Fix cross-origin Realtime (`Vercel` → `Render`) Socket.IO session handshake, run Playwright E2E + live PG/Redis + live Vercel/Render probes on `release/v0.1.0-beta.1`, verify CI green & secret/DB password rotation hygiene, and assemble release evidence pack.
 
 ## 5. AI Session Protocol
 1. Check `git status --short --branch` and read `docs/00-GOVERNANCE/PROJECT_SYNC.md` + `TASKS.md`.

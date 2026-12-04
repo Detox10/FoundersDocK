@@ -91,6 +91,12 @@ export default function ModerationPage() {
         <Badge tone="warning">Moderation</Badge>
       </div>
 
+      <StateNotice
+        kind="info"
+        title="Post-Beta Preview (v0.2.0)"
+        description="Preview route — scheduled for post-beta release (v0.2.0)."
+      />
+
       {notice && <StateNotice kind="success" title="Report status" description={notice} />}
 
       <Card className="space-y-4">
@@ -158,15 +164,15 @@ export default function ModerationPage() {
           reports.map((rep, idx) => (
             <CalmReveal key={rep.id} delay={Math.min(idx * 0.02, 0.1)}>
               <Card className="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <p className="font-medium text-slate-900">
+                <div className="min-w-0 flex-1">
+                  <p className="break-words font-medium text-slate-900">
                     {rep.targetType} · {rep.reason}
                   </p>
-                  <p className="font-mono text-xs text-slate-500">
+                  <p className="break-all font-mono text-xs text-slate-500">
                     Target: {rep.targetId} · Status: {rep.status}
                   </p>
                 </div>
-                <div className="flex gap-2">
+                <div className="flex flex-wrap gap-2">
                   <Button
                     size="sm"
                     variant="secondary"

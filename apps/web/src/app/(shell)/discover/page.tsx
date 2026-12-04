@@ -3,7 +3,8 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Avatar, Badge, Button, Card, FilterToolbar, LoadMoreBar, PageHeader, ProfileHeaderSkeleton, StateNotice } from '@innovanta/ui';
 import { SharedActivePill } from '../../../components/motion/MotionSystem';
-import { apiFetch, buildQueryPath, formatApiError, type CursorPage } from '../../../lib/api';
+import { ApiErrorBanner } from '../../../components/ApiErrorBanner';
+import { apiFetch, buildQueryPath, type CursorPage } from '../../../lib/api';
 
 type DiscoverTab = 'people' | 'ideas' | 'projects' | 'opportunities';
 
@@ -35,7 +36,8 @@ export default function DiscoverPage() {
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [connectingId, setConnectingId] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
+  const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
   async function loadTab(activeTab = tab, query = q, cursor?: string) {
     if (cursor) {
@@ -43,7 +45,8 @@ export default function DiscoverPage() {
     } else {
       setLoading(true);
     }
-    setNotice(null);
+    setError(null);
+    if (!cursor) setSuccessMessage(null);
     const endpoint =
       activeTab === 'people'
         ? '/profiles'
@@ -72,7 +75,7 @@ export default function DiscoverPage() {
         setNextCursor(res.nextCursor ?? null);
       }
     } catch (err) {
-      setNotice(formatApiError(err));
+      setError(err);
     } finally {
       setLoading(false);
       setLoadingMore(false);
@@ -84,16 +87,17 @@ export default function DiscoverPage() {
   }, [tab]);
 
   async function handleConnect(recipientId: string) {
-    setNotice(null);
+    setError(null);
+    setSuccessMessage(null);
     setConnectingId(recipientId);
     try {
       await apiFetch('/connections', {
         method: 'POST',
         body: JSON.stringify({ recipientId }),
       });
-      setNotice('Connection request sent.');
+      setSuccessMessage('Connection request sent.');
     } catch (err) {
-      setNotice(formatApiError(err));
+      setError(err);
     } finally {
       setConnectingId(null);
     }
@@ -129,13 +133,13 @@ export default function DiscoverPage() {
           ))}
         </div>
 
-        <form onSubmit={handleSearch} className="flex w-full gap-2 sm:w-auto">
+        <form onSubmit={handleSearch} className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
           <input
             type="search"
             placeholder={`Search ${tab}...`}
             value={q}
             onChange={(e) => setQ(e.target.value)}
-            className="w-full rounded-xl border border-slate-200/90 bg-white px-3 py-1.5 text-sm sm:w-60"
+            className="w-full min-w-0 rounded-xl border border-slate-200/90 bg-white px-3 py-1.5 text-sm sm:w-60"
           />
           <Button type="submit" size="sm" variant="secondary">
             Search
@@ -143,7 +147,10 @@ export default function DiscoverPage() {
         </form>
       </FilterToolbar>
 
-      {notice && <StateNotice kind="success" title="Discovery update" description={notice} />}
+      <ApiErrorBanner error={error} title="Discovery notice" />
+      {successMessage && (
+        <StateNotice kind="success" title="Discovery update" description={successMessage} />
+      )}
 
       {loading ? (
         <div className="grid gap-4 sm:grid-cols-2" aria-label={`Loading ${tab}`}>
