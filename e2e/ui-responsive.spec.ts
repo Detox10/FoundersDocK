@@ -51,6 +51,25 @@ test.describe('INNOVANTA 2.0 UI-004 Floating Glass Dock, Responsive & Reduced-Mo
       () => document.documentElement.scrollWidth > window.innerWidth,
     );
     expect(desktopOnboardingOverflow).toBe(false);
+
+    for (const [route, heading] of [
+      ['/discover', 'Discover'],
+      ['/workspace', 'Project Workspace'],
+      ['/showcase', 'Product & Impact Showcase'],
+      ['/profile', 'Builder Profile'],
+    ] as const) {
+      await desktopPage.goto(route);
+      await expect(desktopPage.getByRole('heading', { level: 1, name: heading })).toBeVisible();
+      const overflow = await desktopPage.evaluate(
+        () => document.documentElement.scrollWidth > window.innerWidth,
+      );
+      expect(overflow).toBe(false);
+    }
+
+    await desktopPage.goto('/discover');
+    await expect(desktopPage.getByRole('tab', { name: 'Builders' })).toBeVisible();
+    await expect(desktopPage.getByRole('tab', { name: 'Projects' })).toBeVisible();
+    await expect(desktopPage.getByRole('tab', { name: 'Opportunities' })).toBeVisible();
     await desktopCtx.close();
 
     const mobileCtx = await browser.newContext({
@@ -91,6 +110,20 @@ test.describe('INNOVANTA 2.0 UI-004 Floating Glass Dock, Responsive & Reduced-Mo
       () => document.documentElement.scrollWidth > window.innerWidth,
     );
     expect(mobileOnboardingOverflow).toBe(false);
+
+    for (const [route, heading] of [
+      ['/discover', 'Discover'],
+      ['/workspace', 'Project Workspace'],
+      ['/showcase', 'Product & Impact Showcase'],
+      ['/profile', 'Builder Profile'],
+    ] as const) {
+      await mobilePage.goto(route);
+      await expect(mobilePage.getByRole('heading', { level: 1, name: heading })).toBeVisible();
+      const overflow = await mobilePage.evaluate(
+        () => document.documentElement.scrollWidth > window.innerWidth,
+      );
+      expect(overflow).toBe(false);
+    }
     await mobileCtx.close();
   });
 });

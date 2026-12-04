@@ -1,45 +1,148 @@
 'use client';
 
-import { useEffect, useState, type FormEvent } from 'react';
-import { Avatar, Badge, Button, Card, FilterToolbar, LoadMoreBar, PageHeader, ProfileHeaderSkeleton, StateNotice } from '@innovanta/ui';
+import Link from 'next/link';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { ArrowRight, Briefcase, ExternalLink, FolderKanban, MapPin, Sparkles, UserPlus, Users } from 'lucide-react';
+import {
+  Avatar,
+  Badge,
+  Button,
+  Card,
+  FilterToolbar,
+  LoadMoreBar,
+  PageHeader,
+  ProfileHeaderSkeleton,
+  StateNotice,
+} from '@innovanta/ui';
+import type { JourneyStage } from '@innovanta/types';
 import { SharedActivePill } from '../../../components/motion/MotionSystem';
 import { ApiErrorBanner } from '../../../components/ApiErrorBanner';
 import { apiFetch, buildQueryPath, type CursorPage } from '../../../lib/api';
+import { safeExternalUrl } from '../../../lib/url';
 
-type DiscoverTab = 'people' | 'ideas' | 'projects' | 'opportunities';
+type DiscoverTab = 'builders' | 'projects' | 'opportunities';
+type OpportunityType = 'COLLABORATION' | 'FUNDING' | 'MENTORSHIP' | 'GRANT' | 'HIRING';
 
-interface ProfileCard {
-  id: string;
+interface ViewerProfile {
   userId: string;
-  displayName: string;
-  headline?: string | null;
   skills: string[];
+  interests: string[];
   location?: string | null;
 }
 
-interface SimpleItem {
+interface BuilderCard {
   id: string;
-  title?: string;
-  name?: string;
-  summary?: string;
-  description?: string;
-  stage?: string;
-  type?: string;
+  userId: string;
+  username?: string | null;
+  displayName: string;
+  headline?: string | null;
+  bio?: string | null;
+  skills: string[];
+  interests: string[];
+  location?: string | null;
+  websiteUrl?: string | null;
+  portfolioUrl?: string | null;
+  visibility: 'PUBLIC' | 'CONNECTIONS' | 'PRIVATE';
+  user?: { id: string; role: string };
+}
+
+interface ProjectDiscoveryCard {
+  id: string;
+  name: string;
+  slug: string;
+  description: string;
+  stage: JourneyStage;
+  status: string;
+  isPrivate: boolean;
+  requiredRoles: string[];
+  updatedAt: string;
+  members?: Array<{
+    id: string;
+    userId: string;
+    role: string;
+    user?: { id: string; profile?: { displayName: string } | null };
+  }>;
+  _count?: { tasks: number; milestones: number };
+}
+
+interface OpportunityDiscoveryCard {
+  id: string;
+  posterId: string;
+  title: string;
+  description: string;
+  type: OpportunityType;
+  status: string;
+  closesAt?: string | null;
+  createdAt: string;
+  poster?: { id: string; profile?: { displayName: string } | null };
+  _count?: { applications: number };
+}
+
+const OPPORTUNITY_TYPES: OpportunityType[] = [
+  'COLLABORATION',
+  'FUNDING',
+  'MENTORSHIP',
+  'GRANT',
+  'HIRING',
+];
+
+const PROJECT_STAGES: JourneyStage[] = ['IDEA', 'CONNECT', 'BUILD', 'LAUNCH', 'GROW'];
+
+function normalizeSet(values: string[] | undefined): Map<string, string> {
+  const map = new Map<string, string>();
+  for (const raw of values ?? []) {
+    const clean = raw.trim();
+    if (clean) {
+      map.set(clean.toLowerCase(), clean);
+    }
+  }
+  return map;
 }
 
 export default function DiscoverPage() {
-  const [tab, setTab] = useState<DiscoverTab>('people');
+  const [tab, setTab] = useState<DiscoverTab>('builders');
   const [q, setQ] = useState('');
-  const [people, setPeople] = useState<ProfileCard[]>([]);
-  const [items, setItems] = useState<SimpleItem[]>([]);
+  const [skillFilter, setSkillFilter] = useState('');
+  const [roleFilter, setRoleFilter] = useState('');
+  const [locationFilter, setLocationFilter] = useState('');
+  const [stageFilter, setStageFilter] = useState<JourneyStage | ''>('');
+  const [opportunityTypeFilter, setOpportunityTypeFilter] = useState<OpportunityType | ''>('');
+
+  const [viewer, setViewer] = useState<ViewerProfile | null>(null);
+  const [builders, setBuilders] = useState<BuilderCard[]>([]);
+  const [projects, setProjects] = useState<ProjectDiscoveryCard[]>([]);
+  const [opportunities, setOpportunities] = useState<OpportunityDiscoveryCard[]>([]);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
+
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [connectingId, setConnectingId] = useState<string | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
-  async function loadTab(activeTab = tab, query = q, cursor?: string) {
+  useEffect(() => {
+    let active = true;
+    async function loadViewer() {
+      try {
+        const profile = await apiFetch<ViewerProfile>('/profiles/me');
+        if (active) setViewer(profile);
+      } catch {
+        // Signed-out visitors or 401 should degrade silently to neutral badges
+        if (active) setViewer(null);
+      }
+    }
+    void loadViewer();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  async function loadTab(
+    activeTab = tab,
+    query = q,
+    stageVal = stageFilter,
+    cursor?: string,
+  ) {
     if (cursor) {
       setLoadingMore(true);
     } else {
@@ -47,32 +150,35 @@ export default function DiscoverPage() {
     }
     setError(null);
     if (!cursor) setSuccessMessage(null);
-    const endpoint =
-      activeTab === 'people'
-        ? '/profiles'
-        : activeTab === 'ideas'
-          ? '/ideas'
-          : activeTab === 'projects'
-            ? '/projects'
-            : '/opportunities';
-    const path = buildQueryPath(endpoint, { q: query.trim() || undefined, cursor });
+
     try {
-      if (activeTab === 'people') {
-        const res = await apiFetch<CursorPage<ProfileCard>>(path);
-        setPeople((prev) =>
+      if (activeTab === 'builders') {
+        const path = buildQueryPath('/profiles', {
+          q: query.trim() || undefined,
+          cursor,
+        });
+        const res = await apiFetch<CursorPage<BuilderCard>>(path);
+        setBuilders((prev) =>
           cursor
             ? [...prev, ...res.items.filter((item) => !prev.some((p) => p.id === item.id))]
             : res.items,
         );
         setNextCursor(res.nextCursor ?? null);
+      } else if (activeTab === 'projects') {
+        const path = buildQueryPath('/projects', {
+          q: query.trim() || undefined,
+          stage: stageVal || undefined,
+        });
+        const res = await apiFetch<{ items: ProjectDiscoveryCard[] }>(path);
+        setProjects(res.items);
+        setNextCursor(null);
       } else {
-        const res = await apiFetch<CursorPage<SimpleItem>>(path);
-        setItems((prev) =>
-          cursor
-            ? [...prev, ...res.items.filter((item) => !prev.some((p) => p.id === item.id))]
-            : res.items,
-        );
-        setNextCursor(res.nextCursor ?? null);
+        const path = buildQueryPath('/opportunities', {
+          q: query.trim() || undefined,
+        });
+        const res = await apiFetch<{ items: OpportunityDiscoveryCard[] }>(path);
+        setOpportunities(res.items);
+        setNextCursor(null);
       }
     } catch (err) {
       setError(err);
@@ -83,7 +189,7 @@ export default function DiscoverPage() {
   }
 
   useEffect(() => {
-    void loadTab(tab, q);
+    void loadTab(tab, q, stageFilter);
   }, [tab]);
 
   async function handleConnect(recipientId: string) {
@@ -105,52 +211,345 @@ export default function DiscoverPage() {
 
   function handleSearch(e: FormEvent) {
     e.preventDefault();
-    void loadTab(tab, q);
+    void loadTab(tab, q, stageFilter);
   }
+
+  function clearFilters() {
+    setSkillFilter('');
+    setRoleFilter('');
+    setLocationFilter('');
+    setStageFilter('');
+    setOpportunityTypeFilter('');
+  }
+
+  const viewerSkills = useMemo(() => normalizeSet(viewer?.skills), [viewer?.skills]);
+  const viewerInterests = useMemo(() => normalizeSet(viewer?.interests), [viewer?.interests]);
+  const viewerLocationLower = viewer?.location?.trim().toLowerCase() ?? '';
+
+  const quickSkillChips = useMemo(() => {
+    const counts = new Map<string, number>();
+    if (tab === 'builders') {
+      for (const person of builders) {
+        for (const s of person.skills) {
+          const clean = s.trim();
+          if (clean) counts.set(clean, (counts.get(clean) ?? 0) + 1);
+        }
+      }
+    } else if (tab === 'projects') {
+      for (const proj of projects) {
+        for (const role of proj.requiredRoles) {
+          const clean = role.trim();
+          if (clean) counts.set(clean, (counts.get(clean) ?? 0) + 1);
+        }
+      }
+    }
+    return [...counts.entries()]
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 6)
+      .map(([name]) => name);
+  }, [tab, builders, projects]);
+
+  const filteredBuilders = useMemo(() => {
+    const sk = skillFilter.trim().toLowerCase();
+    const rl = roleFilter.trim().toLowerCase();
+    const lc = locationFilter.trim().toLowerCase();
+
+    return builders.filter((person) => {
+      if (
+        sk &&
+        !person.skills.some((s) => s.toLowerCase().includes(sk)) &&
+        !person.interests.some((i) => i.toLowerCase().includes(sk))
+      ) {
+        return false;
+      }
+      if (
+        rl &&
+        !(person.headline ?? '').toLowerCase().includes(rl) &&
+        !(person.bio ?? '').toLowerCase().includes(rl) &&
+        !(person.user?.role ?? '').toLowerCase().includes(rl)
+      ) {
+        return false;
+      }
+      if (lc && !(person.location ?? '').toLowerCase().includes(lc)) {
+        return false;
+      }
+      return true;
+    });
+  }, [builders, skillFilter, roleFilter, locationFilter]);
+
+  const filteredProjects = useMemo(() => {
+    const sk = skillFilter.trim().toLowerCase();
+    const rl = roleFilter.trim().toLowerCase();
+
+    return projects.filter((proj) => {
+      if (stageFilter && proj.stage !== stageFilter) return false;
+      if (
+        sk &&
+        !proj.requiredRoles.some((r) => r.toLowerCase().includes(sk)) &&
+        !proj.description.toLowerCase().includes(sk) &&
+        !proj.name.toLowerCase().includes(sk)
+      ) {
+        return false;
+      }
+      if (
+        rl &&
+        !proj.requiredRoles.some((r) => r.toLowerCase().includes(rl)) &&
+        !proj.description.toLowerCase().includes(rl)
+      ) {
+        return false;
+      }
+      return true;
+    });
+  }, [projects, stageFilter, skillFilter, roleFilter]);
+
+  const filteredOpportunities = useMemo(() => {
+    const sk = skillFilter.trim().toLowerCase();
+    return opportunities.filter((opp) => {
+      if (opportunityTypeFilter && opp.type !== opportunityTypeFilter) return false;
+      if (
+        sk &&
+        !opp.title.toLowerCase().includes(sk) &&
+        !opp.description.toLowerCase().includes(sk)
+      ) {
+        return false;
+      }
+      return true;
+    });
+  }, [opportunities, opportunityTypeFilter, skillFilter]);
+
+  function getBuilderMatchReasons(person: BuilderCard): string[] {
+    if (!viewer || person.userId === viewer.userId) return [];
+    const reasons: string[] = [];
+    for (const s of person.skills) {
+      const key = s.trim().toLowerCase();
+      if (key && viewerSkills.has(key)) {
+        reasons.push(`Shared skill: ${s.trim()}`);
+        break;
+      }
+    }
+    if (
+      reasons.length === 0 &&
+      person.interests.some((i) => viewerInterests.has(i.trim().toLowerCase()))
+    ) {
+      const matched = person.interests.find((i) => viewerInterests.has(i.trim().toLowerCase()));
+      if (matched) reasons.push(`Shared interest: ${matched.trim()}`);
+    }
+    if (
+      viewerLocationLower &&
+      person.location &&
+      person.location.trim().toLowerCase() === viewerLocationLower
+    ) {
+      reasons.push(`Same location: ${person.location.trim()}`);
+    }
+    return reasons;
+  }
+
+  function getProjectMatchReasons(proj: ProjectDiscoveryCard): string[] {
+    if (!viewer) return [];
+    const reasons: string[] = [];
+    for (const role of proj.requiredRoles) {
+      const low = role.trim().toLowerCase();
+      if (!low) continue;
+      const skillHit = [...viewerSkills.values()].find(
+        (s) => s.toLowerCase().includes(low) || low.includes(s.toLowerCase()),
+      );
+      if (skillHit) {
+        reasons.push(`Matches needed role: ${role.trim()}`);
+        break;
+      }
+    }
+    if (reasons.length === 0) {
+      const descLower = proj.description.toLowerCase();
+      const skillMatch = [...viewerSkills.values()].find((s) =>
+        descLower.includes(s.toLowerCase()),
+      );
+      if (skillMatch) {
+        reasons.push(`Shared skill: ${skillMatch}`);
+      }
+    }
+    return reasons;
+  }
+
+  function getOpportunityMatchReasons(opp: OpportunityDiscoveryCard): string[] {
+    if (!viewer) return [];
+    const text = `${opp.title} ${opp.description}`.toLowerCase();
+    const skillMatch = [...viewerSkills.values()].find((s) => text.includes(s.toLowerCase()));
+    return skillMatch ? [`Shared skill: ${skillMatch}`] : [];
+  }
+
+  const hasActiveLocalFilters = Boolean(
+    skillFilter || roleFilter || locationFilter || stageFilter || opportunityTypeFilter,
+  );
 
   return (
     <div className="space-y-6">
       <PageHeader
         title="Discover"
-        description="Search people, published ideas, active projects, and open opportunities."
+        description="Find builders, active project teams, and open opportunities with explainable matching based on real skills and location."
         badge={<Badge tone="blue">CONNECT</Badge>}
+        actions={
+          <Link href="/workspace">
+            <Button size="sm" variant="outline">
+              Launch Workspace
+            </Button>
+          </Link>
+        }
       />
 
-      <FilterToolbar>
-        <div className="flex flex-wrap gap-1.5 rounded-xl border border-slate-200/80 bg-slate-50/70 p-1">
-          {(['people', 'ideas', 'projects', 'opportunities'] as DiscoverTab[]).map((t) => (
-            <button
-              key={t}
-              type="button"
-              onClick={() => setTab(t)}
-              className={`relative rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${
-                tab === t ? 'text-sky-800' : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              {tab === t ? <SharedActivePill layoutId="discover-tab-pill" /> : null}
-              <span className="relative z-10">{t.charAt(0).toUpperCase() + t.slice(1)}</span>
-            </button>
-          ))}
+      <FilterToolbar className="flex-col items-stretch gap-3">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div
+            role="tablist"
+            aria-label="Discovery categories"
+            className="flex flex-wrap gap-1.5 rounded-xl border border-slate-200/80 bg-slate-50/70 p-1"
+          >
+            {(
+              [
+                { id: 'builders', label: 'Builders' },
+                { id: 'projects', label: 'Projects' },
+                { id: 'opportunities', label: 'Opportunities' },
+              ] as const
+            ).map(({ id, label }) => {
+              const selected = tab === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  role="tab"
+                  aria-selected={selected}
+                  onClick={() => setTab(id)}
+                  className={`relative min-h-[36px] rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${
+                    selected ? 'text-sky-800' : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  {selected ? <SharedActivePill layoutId="discover-tab-pill" /> : null}
+                  <span className="relative z-10">{label}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          <form onSubmit={handleSearch} className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
+            <input
+              type="search"
+              placeholder={`Search ${tab}...`}
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              className="w-full min-w-0 rounded-xl border border-slate-200/90 bg-white px-3 py-1.5 text-sm sm:w-64"
+            />
+            <Button type="submit" size="sm" variant="secondary">
+              Search
+            </Button>
+          </form>
         </div>
 
-        <form onSubmit={handleSearch} className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
+        <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
           <input
-            type="search"
-            placeholder={`Search ${tab}...`}
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            className="w-full min-w-0 rounded-xl border border-slate-200/90 bg-white px-3 py-1.5 text-sm sm:w-60"
+            type="text"
+            aria-label="Filter by skill or tag"
+            placeholder={
+              tab === 'projects'
+                ? 'Filter by skill or needed role...'
+                : 'Filter by skill or topic...'
+            }
+            value={skillFilter}
+            onChange={(e) => setSkillFilter(e.target.value)}
+            className="min-h-[36px] w-full min-w-0 rounded-xl border border-slate-200/90 bg-white px-3 py-1.5 text-xs"
           />
-          <Button type="submit" size="sm" variant="secondary">
-            Search
-          </Button>
-        </form>
+
+          {tab !== 'opportunities' ? (
+            <input
+              type="text"
+              aria-label="Filter by role or focus"
+              placeholder={
+                tab === 'builders'
+                  ? 'Filter by role / headline focus...'
+                  : 'Filter by required team role...'
+              }
+              value={roleFilter}
+              onChange={(e) => setRoleFilter(e.target.value)}
+              className="min-h-[36px] w-full min-w-0 rounded-xl border border-slate-200/90 bg-white px-3 py-1.5 text-xs"
+            />
+          ) : null}
+
+          {tab === 'builders' ? (
+            <input
+              type="text"
+              aria-label="Filter by location"
+              placeholder="Filter by location (e.g. Bengaluru, Remote)..."
+              value={locationFilter}
+              onChange={(e) => setLocationFilter(e.target.value)}
+              className="min-h-[36px] w-full min-w-0 rounded-xl border border-slate-200/90 bg-white px-3 py-1.5 text-xs"
+            />
+          ) : null}
+
+          {tab === 'projects' ? (
+            <select
+              aria-label="Filter projects by stage"
+              value={stageFilter}
+              onChange={(e) => setStageFilter(e.target.value as JourneyStage | '')}
+              className="min-h-[36px] rounded-xl border border-slate-200/90 bg-white px-3 py-1.5 text-xs"
+            >
+              <option value="">All stages</option>
+              {PROJECT_STAGES.map((st) => (
+                <option key={st} value={st}>
+                  {st}
+                </option>
+              ))}
+            </select>
+          ) : null}
+
+          {tab === 'opportunities' ? (
+            <select
+              aria-label="Filter opportunities by type"
+              value={opportunityTypeFilter}
+              onChange={(e) => setOpportunityTypeFilter(e.target.value as OpportunityType | '')}
+              className="min-h-[36px] rounded-xl border border-slate-200/90 bg-white px-3 py-1.5 text-xs"
+            >
+              <option value="">All opportunity types</option>
+              {OPPORTUNITY_TYPES.map((type) => (
+                <option key={type} value={type}>
+                  {type}
+                </option>
+              ))}
+            </select>
+          ) : null}
+
+          {hasActiveLocalFilters ? (
+            <Button size="sm" variant="ghost" onClick={clearFilters} className="justify-self-start">
+              Clear filters
+            </Button>
+          ) : null}
+        </div>
+
+        {quickSkillChips.length > 0 ? (
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-[11px] font-medium text-slate-500">Quick skills:</span>
+            {quickSkillChips.map((chip) => {
+              const active = skillFilter.trim().toLowerCase() === chip.toLowerCase();
+              return (
+                <button
+                  key={chip}
+                  type="button"
+                  onClick={() => setSkillFilter(active ? '' : chip)}
+                  className={`min-h-[36px] rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
+                    active
+                      ? 'border-sky-300 bg-sky-50 text-sky-800'
+                      : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:text-slate-900'
+                  }`}
+                >
+                  {chip}
+                </button>
+              );
+            })}
+          </div>
+        ) : null}
       </FilterToolbar>
 
       <ApiErrorBanner error={error} title="Discovery notice" />
-      {successMessage && (
+      {successMessage ? (
         <StateNotice kind="success" title="Discovery update" description={successMessage} />
-      )}
+      ) : null}
 
       {loading ? (
         <div className="grid gap-4 sm:grid-cols-2" aria-label={`Loading ${tab}`}>
@@ -159,73 +558,266 @@ export default function DiscoverPage() {
           <ProfileHeaderSkeleton />
           <ProfileHeaderSkeleton />
         </div>
-      ) : tab === 'people' ? (
-        people.length === 0 ? (
-          <StateNotice kind="empty" title="No public profiles found" description="Try another search query." />
+      ) : tab === 'builders' ? (
+        filteredBuilders.length === 0 ? (
+          <StateNotice
+            kind="empty"
+            title="No matching builders found"
+            description="Try adjusting your skill, role, location, or search filter."
+          />
         ) : (
           <div className="grid gap-4 sm:grid-cols-2">
-            {people.map((person) => (
-              <Card key={person.id} className="flex flex-col justify-between gap-3">
-                <div>
-                  <div className="flex items-start gap-3">
-                    <Avatar name={person.displayName} size="md" />
+            {filteredBuilders.map((person) => {
+              const reasons = getBuilderMatchReasons(person);
+              const safeWeb = safeExternalUrl(person.portfolioUrl ?? person.websiteUrl);
+              return (
+                <Card key={person.id} className="flex flex-col justify-between gap-4">
+                  <div className="space-y-3">
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div className="flex min-w-0 items-start gap-3">
+                        <Avatar name={person.displayName} size="md" />
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <h2 className="truncate text-base font-semibold text-slate-900">
+                              {person.displayName}
+                            </h2>
+                            {person.username ? (
+                              <Link
+                                href={`/u/${encodeURIComponent(person.username)}`}
+                                className="text-xs font-medium text-sky-700 hover:underline"
+                              >
+                                @{person.username}
+                              </Link>
+                            ) : null}
+                          </div>
+                          <p className="break-words text-sm text-slate-600">
+                            {person.headline ?? 'Builder'}
+                          </p>
+                          {person.location ? (
+                            <p className="mt-1 inline-flex items-center gap-1 text-xs text-slate-500">
+                              <MapPin className="h-3 w-3 shrink-0" aria-hidden="true" />
+                              <span>{person.location}</span>
+                            </p>
+                          ) : null}
+                        </div>
+                      </div>
+
+                      {reasons.length > 0 ? (
+                        <Badge tone="cyan" className="max-w-full">
+                          <Sparkles className="h-3 w-3 shrink-0" aria-hidden="true" />
+                          <span className="truncate">{reasons[0]}</span>
+                        </Badge>
+                      ) : (
+                        <Badge tone="neutral">{person.user?.role ?? 'MEMBER'}</Badge>
+                      )}
+                    </div>
+
+                    {reasons.length > 1 ? (
+                      <div className="flex flex-wrap gap-1.5">
+                        {reasons.slice(1).map((reason) => (
+                          <Badge key={reason} tone="blue">
+                            {reason}
+                          </Badge>
+                        ))}
+                      </div>
+                    ) : null}
+
+                    {person.skills.length > 0 ? (
+                      <div className="flex flex-wrap gap-1.5">
+                        {person.skills.map((skill) => (
+                          <Badge key={skill} tone="neutral">
+                            {skill}
+                          </Badge>
+                        ))}
+                      </div>
+                    ) : null}
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
+                    <div className="flex flex-wrap items-center gap-2">
+                      {person.username ? (
+                        <Link
+                          href={`/u/${encodeURIComponent(person.username)}`}
+                          className="inline-flex min-h-[36px] items-center gap-1 rounded-lg px-2 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-100 hover:text-slate-900"
+                        >
+                          <span>View profile</span>
+                          <ArrowRight className="h-3 w-3" aria-hidden="true" />
+                        </Link>
+                      ) : null}
+                      {safeWeb ? (
+                        <a
+                          href={safeWeb}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex min-h-[36px] items-center gap-1 rounded-lg px-2 text-xs font-medium text-sky-700 hover:bg-sky-50"
+                        >
+                          <span>Website</span>
+                          <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                        </a>
+                      ) : null}
+                    </div>
+
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      disabled={connectingId === person.userId || viewer?.userId === person.userId}
+                      onClick={() => void handleConnect(person.userId)}
+                    >
+                      <UserPlus className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>
+                        {viewer?.userId === person.userId
+                          ? 'You'
+                          : connectingId === person.userId
+                            ? 'Sending...'
+                            : 'Connect'}
+                      </span>
+                    </Button>
+                  </div>
+                </Card>
+              );
+            })}
+          </div>
+        )
+      ) : tab === 'projects' ? (
+        filteredProjects.length === 0 ? (
+          <StateNotice
+            kind="empty"
+            title="No matching public projects found"
+            description="Try widening your stage/role filters or create a project in Workspace."
+          />
+        ) : (
+          <div className="grid gap-4 sm:grid-cols-2">
+            {filteredProjects.map((proj) => {
+              const reasons = getProjectMatchReasons(proj);
+              return (
+                <Card key={proj.id} className="flex flex-col justify-between gap-4">
+                  <div className="space-y-3">
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <FolderKanban className="h-4 w-4 shrink-0 text-sky-600" aria-hidden="true" />
+                          <h2 className="break-words text-base font-semibold text-slate-900">
+                            {proj.name}
+                          </h2>
+                        </div>
+                        <p className="mt-0.5 break-all font-mono text-xs text-slate-500">
+                          /{proj.slug}
+                        </p>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <Badge tone="blue">{proj.stage}</Badge>
+                        {reasons[0] ? (
+                          <Badge tone="cyan">{reasons[0]}</Badge>
+                        ) : (
+                          <Badge tone="neutral">{proj.status}</Badge>
+                        )}
+                      </div>
+                    </div>
+
+                    <p className="break-words text-sm leading-relaxed text-slate-600">
+                      {proj.description}
+                    </p>
+
+                    {proj.requiredRoles.length > 0 ? (
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="text-[11px] font-medium text-slate-500">Needed roles:</span>
+                        {proj.requiredRoles.map((role) => (
+                          <Badge key={role} tone="lavender">
+                            {role}
+                          </Badge>
+                        ))}
+                      </div>
+                    ) : null}
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
+                    <span className="inline-flex items-center gap-1 text-xs text-slate-500">
+                      <Users className="h-3.5 w-3.5" aria-hidden="true" />
+                      {proj.members?.length ?? 0} members
+                      {proj._count ? ` · ${proj._count.tasks} tasks` : ''}
+                    </span>
+                    <Link
+                      href="/workspace"
+                      className="inline-flex min-h-[36px] items-center gap-1 rounded-lg px-2.5 text-xs font-semibold text-sky-700 hover:bg-sky-50"
+                    >
+                      <span>Open in Workspace</span>
+                      <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                    </Link>
+                  </div>
+                </Card>
+              );
+            })}
+          </div>
+        )
+      ) : filteredOpportunities.length === 0 ? (
+        <StateNotice
+          kind="empty"
+          title="No matching opportunities found"
+          description="Try selecting another opportunity type or adjusting your search query."
+        />
+      ) : (
+        <div className="grid gap-4 sm:grid-cols-2">
+          {filteredOpportunities.map((opp) => {
+            const reasons = getOpportunityMatchReasons(opp);
+            return (
+              <Card key={opp.id} className="flex flex-col justify-between gap-4">
+                <div className="space-y-2.5">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
                     <div className="min-w-0">
-                      <h2 className="truncate text-base font-semibold text-slate-900">{person.displayName}</h2>
-                      <p className="text-sm text-slate-600">{person.headline ?? 'Innovator'}</p>
-                      {person.location && (
-                        <p className="mt-1 text-xs text-slate-500">{person.location}</p>
+                      <div className="flex items-center gap-2">
+                        <Briefcase className="h-4 w-4 shrink-0 text-violet-600" aria-hidden="true" />
+                        <h2 className="break-words text-base font-semibold text-slate-900">
+                          {opp.title}
+                        </h2>
+                      </div>
+                      <p className="mt-0.5 text-xs text-slate-500">
+                        Posted by {opp.poster?.profile?.displayName ?? 'Member'} ·{' '}
+                        {new Date(opp.createdAt).toLocaleDateString()}
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <Badge tone="blue">{opp.type}</Badge>
+                      {reasons[0] ? (
+                        <Badge tone="cyan">{reasons[0]}</Badge>
+                      ) : (
+                        <Badge tone="neutral">{opp.status}</Badge>
                       )}
                     </div>
                   </div>
-                  <div className="mt-3 flex flex-wrap gap-1">
-                    {person.skills.map((skill) => (
-                      <Badge key={skill} tone="neutral">
-                        {skill}
-                      </Badge>
-                    ))}
-                  </div>
+                  <p className="break-words text-sm leading-relaxed text-slate-600">
+                    {opp.description}
+                  </p>
                 </div>
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  disabled={connectingId === person.userId}
-                  onClick={() => void handleConnect(person.userId)}
-                >
-                  {connectingId === person.userId ? 'Sending...' : 'Connect'}
-                </Button>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
+                  <span className="text-xs text-slate-500">
+                    {opp._count?.applications ?? 0} applications
+                  </span>
+                  <Link
+                    href="/opportunities"
+                    className="inline-flex min-h-[36px] items-center gap-1 rounded-lg px-2.5 text-xs font-semibold text-sky-700 hover:bg-sky-50"
+                  >
+                    <span>View & apply</span>
+                    <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                  </Link>
+                </div>
               </Card>
-            ))}
-          </div>
-        )
-      ) : items.length === 0 ? (
-        <StateNotice kind="empty" title={`No ${tab} found`} description="Try another search query." />
-      ) : (
-        <div className="grid gap-4">
-          {items.map((item) => (
-            <Card key={item.id} className="space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <h2 className="text-base font-semibold text-slate-900">
-                  {item.title ?? item.name}
-                </h2>
-                <Badge tone="blue">{item.stage ?? item.type ?? 'OPEN'}</Badge>
-              </div>
-              <p className="text-sm text-slate-600">{item.summary ?? item.description}</p>
-            </Card>
-          ))}
+            );
+          })}
         </div>
       )}
 
-      {!loading && (
+      {!loading && tab === 'builders' ? (
         <LoadMoreBar
           nextCursor={nextCursor}
           loadingMore={loadingMore}
-          itemCount={tab === 'people' ? people.length : items.length}
-          onLoadMore={() => void loadTab(tab, q, nextCursor ?? undefined)}
-          label={`Load more ${tab}`}
-          endLabel={`All ${tab} loaded`}
+          itemCount={builders.length}
+          onLoadMore={() => void loadTab('builders', q, stageFilter, nextCursor ?? undefined)}
+          label="Load more builders"
+          endLabel="All builders loaded"
           skeleton={<ProfileHeaderSkeleton />}
         />
-      )}
+      ) : null}
     </div>
   );
 }

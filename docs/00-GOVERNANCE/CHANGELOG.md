@@ -1,5 +1,14 @@
 # INNOVANTA 2.0 — Release Changelog (`innovanta-monorepo/`)
 
+## [Unreleased / v0.2.0-upgrade] - `feat/v0.2-ui-validation-mvp`
+
+### `INNO-UPG-002` — Discover, Workspace, Showcase, Profile & Public `/u/[username]` Redesign
+- **Discover (`apps/web/src/app/(shell)/discover/page.tsx`):** Upgraded to **Builders**, **Projects**, and **Opportunities** tabs backed by `/profiles`, `/projects`, and `/opportunities` with search, skill/tag/role/location/stage/type filters, quick skill chips from loaded items, and explainable match badges comparing real viewer `skills` / `interests` / `location` (silently ignoring `401` when signed out; zero fake match scores).
+- **Workspace (`apps/web/src/app/(shell)/workspace/page.tsx`):** Upgraded with Project Overview header, `<select>` + card workspace switcher, `+ New Project` toggle (auto-expanded when empty), Team Roster preserving `<UserPicker mode="single" />` with zero raw UUIDs, real milestone progress bar (`completed / total`), structured 4-status Task Board (`TODO`, `IN_PROGRESS`, `IN_REVIEW`, `DONE`) with mobile status tabs, and real chronological Contribution History derived from tasks, milestones, and member joins.
+- **Showcase (`apps/web/src/app/(shell)/showcase/page.tsx`):** Upgraded to portfolio cards highlighting `Actual Impact & Results`, protocol-validated (`^https?://` via `apps/web/src/lib/url.ts`) external `Repository / Evidence` links, `Self-Reported · Proof-of-Impact v0.2` verification badges, and expandable Community Feedback submission.
+- **Builder Profile & Public View (`apps/web/src/app/(shell)/profile/page.tsx`, `apps/web/src/app/(shell)/u/[username]/page.tsx`):** Upgraded `/profile` with a Builder Credibility Overview (real projects, ideas, showcases, activity timeline, honest v0.2 Validation Lab preview, and working `"Copy Profile Link"` button) plus full Edit Profile form preserving `#prof-*` inputs, and created public `/u/[username]` powered by `GET /profiles/:identifier` with graceful `403`/`404` notices.
+- **Responsive E2E (`e2e/ui-responsive.spec.ts`):** Expanded `1280x800` desktop and `390x844` mobile overflow & rendering assertions to cover `/discover`, `/workspace`, `/showcase`, and `/profile`.
+
 ## [0.2.0-dev] - `feat/v0.2-ui-validation-mvp`
 
 ### `INNO-UPG-001` — Design System Accessibility, Landing Page & Feed Positioning
