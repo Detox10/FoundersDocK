@@ -11,6 +11,7 @@ services:
     buildFilter:
       paths:
         - apps/api/**
+        - packages/api-contracts/**
         - packages/config/**
         - packages/types/**
         - packages/validators/**

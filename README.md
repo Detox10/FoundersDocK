@@ -24,7 +24,8 @@
   <img src="https://img.shields.io/badge/PostgreSQL-16-336791?style=flat-square&logo=postgresql&logoColor=white" alt="PostgreSQL 16" />
   <img src="https://img.shields.io/badge/Redis-7-DC382D?style=flat-square&logo=redis&logoColor=white" alt="Redis 7" />
   <img src="https://img.shields.io/badge/Prisma-5.22.0-2D3748?style=flat-square&logo=prisma&logoColor=white" alt="Prisma 5.22.0" />
-  <img src="https://img.shields.io/badge/pnpm%20audit-0%20critical%20advisories-10B981?style=flat-square&logo=securityscorecard&logoColor=white" alt="0 Critical Advisories" />
+  <img src="https://img.shields.io/badge/Release-v0.1.0--beta.1-0284C7?style=flat-square" alt="Beta Release v0.1.0-beta.1" />
+  <img src="https://img.shields.io/badge/Audit-CI%20Gated-10B981?style=flat-square&logo=securityscorecard&logoColor=white" alt="CI Gated Security Audit" />
   <img src="https://img.shields.io/badge/Node.js-22.x-339933?style=flat-square&logo=nodedotjs&logoColor=white" alt="Node 22" />
 </p>
 
