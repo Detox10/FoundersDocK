@@ -39,3 +39,11 @@
   - Verify live production TLS, CORS, Helmet CSP, `/api/v1` proxy headers, and cross-origin Socket.IO upgrade against deployed Render/Vercel (`NOT VERIFIED` locally due to sandbox cert chain).
   - Confirm `DATABASE_URL` / Neon PostgreSQL credentials, `REDIS_URL`, and `SESSION_SECRET` (`>= 32` chars) are rotated and scoped exclusively in Render/Vercel secret stores (`.env` files absent and ignored locally).
   - Automated password-reset email delivery (`requestPasswordReset` / `StubEmailTransport`) remains deferred to `v0.2.0`; `/auth` shows an honest beta manual-recovery notice.
+
+## 3. Validation Lab & Proof-of-Impact Security Controls (`INNO-UPG-003`)
+- **Authorization & Anti-Abuse (`apps/api/src/validation/validation.service.ts`):**
+  - Campaign creation, mission authoring, publishing (`>= 1` mission required), closing, submission review, and improvement logging enforce server-side `OWNER` or `MAINTAINER` membership checks on `projectId` (`403` otherwise).
+  - Campaign creators and project `OWNER`/`MAINTAINER` members are blocked from self-testing (`403 SELF_TEST_FORBIDDEN`), self-reviewing (`403 SELF_REVIEW_FORBIDDEN`), and self-retesting (`403 SELF_RETEST_FORBIDDEN`).
+  - Unverified `TestSubmission` records award `0` points; atomic `ReputationEvent` awards (`+10 VERIFIED_FEEDBACK`, `+5 IMPROVEMENT_RETESTED`) execute inside Prisma `$transaction` blocks backed by DB unique constraints (`@@unique([submissionId, type])`, `@@unique([improvementId, type])`) so repeated reviews or retests cannot double-award points.
+  - Submissions endpoint is throttled at `20/60s`, user URLs (`targetUrl`, `evidenceUrl`, `releaseUrl`) enforce `http:`/`https:` via `optionalSafeHttpUrlSchema` + `safeExternalUrl`, and `GET /validation/impact/:identifier` reuses `UsersService.getPublicProfile` to enforce `PRIVATE` and `CONNECTIONS` visibility without exposing emails.
+  - Verified by `6` security & anti-abuse tests in `apps/api/src/validation/validation.service.spec.ts`.

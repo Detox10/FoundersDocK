@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { ArrowLeft, ExternalLink, MapPin, ShieldCheck, UserPlus } from 'lucide-react';
+import type { ProofOfImpactResponse } from '@innovanta/api-contracts';
 import {
   Avatar,
   Badge,
@@ -39,6 +40,7 @@ export default function PublicProfilePage() {
   const identifier = typeof params?.username === 'string' ? decodeURIComponent(params.username) : '';
 
   const [profile, setProfile] = useState<PublicProfile | null>(null);
+  const [impact, setImpact] = useState<ProofOfImpactResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [connecting, setConnecting] = useState(false);
   const [connectMessage, setConnectMessage] = useState<string | null>(null);
@@ -55,8 +57,22 @@ export default function PublicProfilePage() {
       setLoading(true);
       setError(null);
       try {
-        const res = await apiFetch<PublicProfile>(`/profiles/${encodeURIComponent(identifier)}`);
-        if (active) setProfile(res);
+        const [profileRes, impactRes] = await Promise.allSettled([
+          apiFetch<PublicProfile>(`/profiles/${encodeURIComponent(identifier)}`),
+          apiFetch<ProofOfImpactResponse>(`/validation/impact/${encodeURIComponent(identifier)}`),
+        ]);
+        if (!active) return;
+        if (profileRes.status === 'fulfilled') {
+          setProfile(profileRes.value);
+        } else {
+          setProfile(null);
+          setError(profileRes.reason);
+        }
+        if (impactRes.status === 'fulfilled') {
+          setImpact(impactRes.value);
+        } else {
+          setImpact(null);
+        }
       } catch (err) {
         if (active) {
           setProfile(null);
@@ -226,17 +242,56 @@ export default function PublicProfilePage() {
               )}
             </Card>
 
-            <Card tone="subtle" className="space-y-3">
+            <Card tone="subtle" className="space-y-4">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <ShieldCheck className="h-4 w-4 text-sky-600" aria-hidden="true" />
-                  <h3 className="text-base font-semibold text-slate-900">Verification Status</h3>
+                  <h3 className="text-base font-semibold text-slate-900">Proof-of-Impact Graph</h3>
                 </div>
-                <Badge tone="neutral">v0.2 Preview</Badge>
+                <Badge tone="cyan" className="tabular-nums">
+                  {impact?.totalReputationPoints ?? 0} Rep
+                </Badge>
               </div>
-              <p className="text-xs leading-relaxed text-slate-600">
-                Verified Proof-of-Impact & tester reputation unlock in v0.2 Validation Lab.
-              </p>
+              <div className="grid grid-cols-2 gap-2 text-center sm:grid-cols-3">
+                <div className="rounded-xl border border-slate-200/80 bg-white p-2.5">
+                  <p className="text-base font-semibold tabular-nums text-slate-900">
+                    {impact?.verifiedFeedbackCount ?? 0}
+                  </p>
+                  <p className="text-[11px] text-slate-500">Verified Findings</p>
+                </div>
+                <div className="rounded-xl border border-slate-200/80 bg-white p-2.5">
+                  <p className="text-base font-semibold tabular-nums text-slate-900">
+                    {impact?.shippedImprovementsLinkedCount ?? 0}
+                  </p>
+                  <p className="text-[11px] text-slate-500">Fixes Influenced</p>
+                </div>
+                <div className="rounded-xl border border-slate-200/80 bg-white p-2.5">
+                  <p className="text-base font-semibold tabular-nums text-slate-900">
+                    {impact?.retestedImprovementsCount ?? 0}
+                  </p>
+                  <p className="text-[11px] text-slate-500">Retests</p>
+                </div>
+              </div>
+              {impact && impact.events.length > 0 ? (
+                <ul className="space-y-1.5">
+                  {impact.events.slice(0, 5).map((ev) => (
+                    <li
+                      key={ev.id}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200/80 bg-white px-2.5 py-1.5 text-xs"
+                    >
+                      <span className="min-w-0 truncate text-slate-700">
+                        <strong className="text-slate-900">{ev.project.name}</strong> ·{' '}
+                        {ev.submission?.mission.title ?? ev.improvement?.title ?? ev.campaign.title}
+                      </span>
+                      <Badge tone="success">+{ev.points}</Badge>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-xs leading-relaxed text-slate-600">
+                  No verified Validation Lab proof events recorded yet.
+                </p>
+              )}
             </Card>
           </div>
         </div>

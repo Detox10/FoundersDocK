@@ -24,6 +24,7 @@ import {
   ProfileHeaderSkeleton,
   StateNotice,
 } from '@innovanta/ui';
+import type { ProofOfImpactResponse } from '@innovanta/api-contracts';
 import type { JourneyStage } from '@innovanta/types';
 import { ApiErrorBanner } from '../../../components/ApiErrorBanner';
 import { apiFetch, formatApiError, isAuthRequiredError, type CursorPage } from '../../../lib/api';
@@ -101,6 +102,7 @@ export default function ProfilePage() {
   const [myIdeas, setMyIdeas] = useState<IdeaSummary[]>([]);
   const [myProjects, setMyProjects] = useState<ProjectSummary[]>([]);
   const [myShowcases, setMyShowcases] = useState<ShowcaseSummary[]>([]);
+  const [impact, setImpact] = useState<ProofOfImpactResponse | null>(null);
 
   const usernameInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -123,10 +125,13 @@ export default function ProfilePage() {
         setPortfolioUrl(profile.portfolioUrl ?? '');
         setVisibility(profile.visibility);
 
-        const [ideasRes, projectsRes, showcasesRes] = await Promise.allSettled([
+        const [ideasRes, projectsRes, showcasesRes, impactRes] = await Promise.allSettled([
           apiFetch<CursorPage<IdeaSummary>>('/ideas'),
           apiFetch<{ items: ProjectSummary[] }>('/projects'),
           apiFetch<{ items: ShowcaseSummary[] }>('/showcases'),
+          apiFetch<ProofOfImpactResponse>(
+            `/validation/impact/${encodeURIComponent(profile.username ?? profile.userId)}`,
+          ),
         ]);
 
         if (ideasRes.status === 'fulfilled') {
@@ -141,6 +146,9 @@ export default function ProfilePage() {
         }
         if (showcasesRes.status === 'fulfilled') {
           setMyShowcases(showcasesRes.value.items.filter((s) => s.author.id === profile.userId));
+        }
+        if (impactRes.status === 'fulfilled') {
+          setImpact(impactRes.value);
         }
       } catch (err) {
         setAuthenticated(false);
@@ -433,39 +441,75 @@ export default function ProfilePage() {
               </div>
             </Card>
 
-            {/* Verified Achievements (Honest v0.2 Preview) */}
+            {/* Verified Proof-of-Impact & Builder Output */}
             <Card className="space-y-4">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <ShieldCheck className="h-4 w-4 text-sky-600" aria-hidden="true" />
                   <h3 className="text-base font-semibold text-slate-900">
-                    Builder Output & Achievements
+                    Proof-of-Impact Graph
                   </h3>
                 </div>
-                <Badge tone="neutral">v0.2 Preview</Badge>
+                <Badge tone="cyan" className="tabular-nums">
+                  {impact?.totalReputationPoints ?? 0} Rep
+                </Badge>
               </div>
-              <div className="grid grid-cols-3 gap-2.5 text-center">
-                <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-3">
+              <div className="grid grid-cols-2 gap-2.5 text-center sm:grid-cols-4">
+                <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-2.5">
                   <p className="text-lg font-semibold tabular-nums text-slate-900">
-                    {myIdeas.length}
+                    {impact?.totalReputationPoints ?? 0}
                   </p>
-                  <p className="text-[11px] text-slate-500">Ideas</p>
+                  <p className="text-[11px] text-slate-500">Reputation</p>
                 </div>
-                <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-3">
+                <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-2.5">
                   <p className="text-lg font-semibold tabular-nums text-slate-900">
-                    {myProjects.length}
+                    {impact?.verifiedFeedbackCount ?? 0}
                   </p>
-                  <p className="text-[11px] text-slate-500">Workspaces</p>
+                  <p className="text-[11px] text-slate-500">Verified Findings</p>
                 </div>
-                <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-3">
+                <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-2.5">
                   <p className="text-lg font-semibold tabular-nums text-slate-900">
-                    {myShowcases.length}
+                    {impact?.shippedImprovementsLinkedCount ?? 0}
                   </p>
-                  <p className="text-[11px] text-slate-500">Showcases</p>
+                  <p className="text-[11px] text-slate-500">Fixes Influenced</p>
+                </div>
+                <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-2.5">
+                  <p className="text-lg font-semibold tabular-nums text-slate-900">
+                    {impact?.retestedImprovementsCount ?? 0}
+                  </p>
+                  <p className="text-[11px] text-slate-500">Retests</p>
                 </div>
               </div>
-              <p className="text-xs leading-relaxed text-slate-600">
-                Verified Proof-of-Impact & tester reputation unlock in v0.2 Validation Lab.
+              {impact && impact.events.length > 0 ? (
+                <ul className="space-y-1.5">
+                  {impact.events.slice(0, 4).map((ev) => (
+                    <li
+                      key={ev.id}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200/80 bg-white px-2.5 py-1.5 text-xs"
+                    >
+                      <span className="min-w-0 truncate text-slate-700">
+                        <strong className="text-slate-900">{ev.project.name}</strong> ·{' '}
+                        {ev.submission?.mission.title ?? ev.improvement?.title ?? ev.campaign.title}
+                      </span>
+                      <Badge tone="success">+{ev.points}</Badge>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-dashed border-slate-200 bg-slate-50/60 p-3">
+                  <p className="text-xs text-slate-600">
+                    0 verified impact events yet — complete a Validation Lab mission to earn proof.
+                  </p>
+                  <Link href="/validate">
+                    <Button size="sm" variant="outline">
+                      Open Validation Lab
+                    </Button>
+                  </Link>
+                </div>
+              )}
+              <p className="text-[11px] text-slate-500">
+                Builder output: {myIdeas.length} ideas · {myProjects.length} workspaces ·{' '}
+                {myShowcases.length} showcases
               </p>
             </Card>
           </div>

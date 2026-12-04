@@ -34,6 +34,7 @@ test.describe('INNOVANTA 2.0 UI-004 Floating Glass Dock, Responsive & Reduced-Mo
     expect(desktopFeedOverflow).toBe(false);
     const dock = desktopPage.getByRole('navigation', { name: 'Floating dock navigation' });
     await expect(dock).toBeVisible();
+    await expect(dock.getByRole('link', { name: /Validate/i })).toBeVisible();
 
     await desktopPage.getByRole('button', { name: 'More routes' }).click();
     await expect(desktopPage.getByRole('region', { name: 'All ecosystem routes' })).toBeVisible();
@@ -54,6 +55,7 @@ test.describe('INNOVANTA 2.0 UI-004 Floating Glass Dock, Responsive & Reduced-Mo
 
     for (const [route, heading] of [
       ['/discover', 'Discover'],
+      ['/validate', 'Validation Lab'],
       ['/workspace', 'Project Workspace'],
       ['/showcase', 'Product & Impact Showcase'],
       ['/profile', 'Builder Profile'],
@@ -113,6 +115,7 @@ test.describe('INNOVANTA 2.0 UI-004 Floating Glass Dock, Responsive & Reduced-Mo
 
     for (const [route, heading] of [
       ['/discover', 'Discover'],
+      ['/validate', 'Validation Lab'],
       ['/workspace', 'Project Workspace'],
       ['/showcase', 'Product & Impact Showcase'],
       ['/profile', 'Builder Profile'],

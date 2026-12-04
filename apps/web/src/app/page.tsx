@@ -33,10 +33,10 @@ const VALUE_PILLARS = [
     eyebrow: '02 · VALIDATE',
     title: 'Stress-test with honest users',
     description:
-      'Publish early ideas for structured peer critique today. Dedicated Validation Lab cohorts and signal scoring arrive in v0.2.',
-    ctaLabel: 'Explore Ideas Feed',
-    href: '/feed',
-    statusLabel: 'Validation Lab · Coming in v0.2',
+      'Launch structured user testing campaigns with concrete missions, earn verified reputation on helpful findings, and trace shipped fixes.',
+    ctaLabel: 'Open Validation Lab',
+    href: '/validate',
+    statusLabel: 'Live in Validation Lab',
     icon: FlaskConical,
   },
   {
@@ -141,6 +141,12 @@ export default function HomePage() {
               className="inline-flex min-h-[36px] items-center text-sm font-medium text-slate-600 transition-colors hover:text-slate-900"
             >
               Workspace
+            </Link>
+            <Link
+              href="/validate"
+              className="inline-flex min-h-[36px] items-center text-sm font-medium text-slate-600 transition-colors hover:text-slate-900"
+            >
+              Validate
             </Link>
             <Link
               href="/showcase"

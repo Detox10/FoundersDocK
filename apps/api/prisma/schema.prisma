@@ -150,6 +150,13 @@ model User {
   menteeSessions       MentorshipSession[]      @relation("MenteeSessions")
   ownedOrganizations   Organization[]
   orgMemberships       OrganizationMember[]
+  createdCampaigns     TestCampaign[]           @relation("CreatedCampaigns")
+  testSubmissions      TestSubmission[]         @relation("TesterSubmissions")
+  reviewedSubmissions  TestSubmission[]         @relation("ReviewedSubmissions")
+  authoredImprovements ImprovementRecord[]      @relation("AuthoredImprovements")
+  retestedImprovements ImprovementRecord[]      @relation("RetestedImprovements")
+  reputationEvents     ReputationEvent[]        @relation("ReputationRecipient")
+  verifiedReputation   ReputationEvent[]        @relation("ReputationVerifier")
 }
 
 model Session {
@@ -273,6 +280,9 @@ model Project {
   tasks      Task[]
   milestones Milestone[]
   showcases  Showcase[]
+  testCampaigns    TestCampaign[]
+  improvements     ImprovementRecord[]
+  reputationEvents ReputationEvent[]
 
   @@index([status, stage])
 }
@@ -539,4 +549,148 @@ model OutboxEvent {
 
   @@index([status, nextRetryAt, createdAt])
   @@index([aggregateType, aggregateId])
+}
+
+enum CampaignStatus {
+  DRAFT
+  PUBLISHED
+  CLOSED
+}
+
+enum FeedbackSeverity {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum SubmissionStatus {
+  SUBMITTED
+  HELPFUL
+  NEEDS_CLARIFICATION
+  REJECTED
+}
+
+enum ReputationEventType {
+  VERIFIED_FEEDBACK
+  IMPROVEMENT_RETESTED
+}
+
+model TestCampaign {
+  id          String         @id @default(uuid()) @db.Uuid
+  projectId   String         @db.Uuid
+  creatorId   String         @db.Uuid
+  title       String
+  summary     String
+  targetUrl   String?
+  status      CampaignStatus @default(DRAFT)
+  publishedAt DateTime?      @db.Timestamptz(6)
+  closedAt    DateTime?      @db.Timestamptz(6)
+  createdAt   DateTime       @default(now()) @db.Timestamptz(6)
+  updatedAt   DateTime       @updatedAt @db.Timestamptz(6)
+
+  project          Project             @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  creator          User                @relation("CreatedCampaigns", fields: [creatorId], references: [id], onDelete: Cascade)
+  missions         TestMission[]
+  submissions      TestSubmission[]
+  improvements     ImprovementRecord[]
+  reputationEvents ReputationEvent[]
+
+  @@index([status, createdAt])
+  @@index([projectId, status])
+}
+
+model TestMission {
+  id              String   @id @default(uuid()) @db.Uuid
+  campaignId      String   @db.Uuid
+  title           String
+  instructions    String
+  expectedOutcome String
+  orderIndex      Int      @default(0)
+  createdAt       DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt       DateTime @updatedAt @db.Timestamptz(6)
+
+  campaign    TestCampaign     @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  submissions TestSubmission[]
+
+  @@index([campaignId, orderIndex])
+}
+
+model TestSubmission {
+  id           String           @id @default(uuid()) @db.Uuid
+  campaignId   String           @db.Uuid
+  missionId    String           @db.Uuid
+  testerId     String           @db.Uuid
+  findings     String
+  severity     FeedbackSeverity @default(MEDIUM)
+  evidenceUrl  String?
+  status       SubmissionStatus @default(SUBMITTED)
+  reviewedById String?          @db.Uuid
+  reviewedAt   DateTime?        @db.Timestamptz(6)
+  reviewNote   String?
+  createdAt    DateTime         @default(now()) @db.Timestamptz(6)
+  updatedAt    DateTime         @updatedAt @db.Timestamptz(6)
+
+  campaign         TestCampaign        @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  mission          TestMission         @relation(fields: [missionId], references: [id], onDelete: Cascade)
+  tester           User                @relation("TesterSubmissions", fields: [testerId], references: [id], onDelete: Cascade)
+  reviewedBy       User?               @relation("ReviewedSubmissions", fields: [reviewedById], references: [id], onDelete: SetNull)
+  improvements     ImprovementRecord[]
+  reputationEvents ReputationEvent[]
+
+  @@unique([missionId, testerId])
+  @@index([campaignId, status, createdAt])
+  @@index([testerId, status])
+}
+
+model ImprovementRecord {
+  id           String    @id @default(uuid()) @db.Uuid
+  campaignId   String    @db.Uuid
+  projectId    String    @db.Uuid
+  submissionId String?   @db.Uuid
+  authorId     String    @db.Uuid
+  title        String
+  description  String
+  releaseUrl   String?
+  shippedAt    DateTime  @default(now()) @db.Timestamptz(6)
+  retestedById String?   @db.Uuid
+  retestedAt   DateTime? @db.Timestamptz(6)
+  retestNote   String?
+  createdAt    DateTime  @default(now()) @db.Timestamptz(6)
+  updatedAt    DateTime  @updatedAt @db.Timestamptz(6)
+
+  campaign         TestCampaign      @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  project          Project           @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  submission       TestSubmission?   @relation(fields: [submissionId], references: [id], onDelete: SetNull)
+  author           User              @relation("AuthoredImprovements", fields: [authorId], references: [id], onDelete: Cascade)
+  retestedBy       User?             @relation("RetestedImprovements", fields: [retestedById], references: [id], onDelete: SetNull)
+  reputationEvents ReputationEvent[]
+
+  @@index([campaignId, shippedAt])
+  @@index([projectId, shippedAt])
+}
+
+model ReputationEvent {
+  id            String              @id @default(uuid()) @db.Uuid
+  userId        String              @db.Uuid
+  projectId     String              @db.Uuid
+  campaignId    String              @db.Uuid
+  submissionId  String?             @db.Uuid
+  improvementId String?             @db.Uuid
+  type          ReputationEventType
+  points        Int
+  reason        String
+  verifiedById  String              @db.Uuid
+  createdAt     DateTime            @default(now()) @db.Timestamptz(6)
+
+  user        User               @relation("ReputationRecipient", fields: [userId], references: [id], onDelete: Cascade)
+  project     Project            @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  campaign    TestCampaign       @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  submission  TestSubmission?    @relation(fields: [submissionId], references: [id], onDelete: SetNull)
+  improvement ImprovementRecord? @relation(fields: [improvementId], references: [id], onDelete: SetNull)
+  verifiedBy  User               @relation("ReputationVerifier", fields: [verifiedById], references: [id], onDelete: Cascade)
+
+  @@unique([submissionId, type])
+  @@unique([improvementId, type])
+  @@index([userId, createdAt])
 }

@@ -22,6 +22,7 @@ import { RealtimeModule } from './realtime/realtime.module';
 import { SearchModule } from './search/search.module';
 import { ShowcaseModule } from './showcase/showcase.module';
 import { UsersModule } from './users/users.module';
+import { ValidationModule } from './validation/validation.module';
 
 @Module({
   imports: [
@@ -50,6 +51,7 @@ import { UsersModule } from './users/users.module';
     OrganizationsModule,
     SearchModule,
     RealtimeModule,
+    ValidationModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: ThrottlerGuard },

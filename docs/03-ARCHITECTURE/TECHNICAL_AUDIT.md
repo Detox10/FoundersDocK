@@ -2,8 +2,8 @@
 
 ## 1. Runtime & Package Architecture
 - **Web (`apps/web`):** Next.js `15.5.29` App Router, React `19.0.0`, 14 page routes, 0 Next.js API routes. Optional same-origin API rewrite `/api/v1/:path*` → `${API_INTERNAL_URL}/api/v1/:path*` (`apps/web/next.config.mjs:10-18`).
-- **API (`apps/api`):** NestJS `10.4.15` modular monolith (`AppModule` importing 18 modules), `/api/v1` global prefix (`main.ts:21`), Zod validation via `ZodValidationPipe`, standardized error envelopes via `ApiExceptionFilter`.
-- **Database (`apps/api/prisma/schema.prisma`):** PostgreSQL 16 + Prisma `5.22.0` (`binaryTargets = ["native", "linux-musl-openssl-3.0.x"]`), 25 models, 5 migrations cleanly structured.
+- **API (`apps/api`):** NestJS `10.4.15` modular monolith (`AppModule` importing 19 modules, adding `ValidationModule`), `/api/v1` global prefix (`main.ts:21`), Zod validation via `ZodValidationPipe`, standardized error envelopes via `ApiExceptionFilter`.
+- **Database (`apps/api/prisma/schema.prisma`):** PostgreSQL 16 + Prisma `5.22.0` (`binaryTargets = ["native", "linux-musl-openssl-3.0.x"]`), `30` models across `6` additive migrations (`20261205000000_v020_validation_lab_proof_of_impact` adds `TestCampaign`, `TestMission`, `TestSubmission`, `ImprovementRecord`, and `ReputationEvent`).
 - **Worker (`apps/worker`):** BullMQ `5.34.3` + `ioredis@5.4.2` (`outbox-relay`, `maintenance`, `email-delivery` with `StubEmailTransport`), currently **commented out** in `render.yaml:36-49` due to Render `$0` Free tier constraints (no free background worker instances).
 
 ## 2. Critical Architectural Findings
@@ -25,3 +25,7 @@
 ### C. `render.yaml` Build Filter Fix (Applied in `INNO-P0-001`)
 - Updated `render.yaml:11-21` to include `packages/api-contracts/**` alongside `apps/api/**`, `packages/config/**`, `packages/types/**`, and `packages/validators/**` so shared contract changes trigger Render backend rebuilds cleanly. Validated with Python `pyyaml`.
 - Remaining Render note: `apps/api/Dockerfile:41` runs `prisma migrate deploy` on container startup before `node apps/api/dist/main.js` (necessary because Render Free services prohibit `preDeployCommand`).
+
+### D. Validation Lab & Proof-of-Impact Graph Architecture (`INNO-UPG-003`)
+- Cleanly isolated from `Project` / `Task` via 5 dedicated relational models (`TestCampaign` -> `TestMission` -> `TestSubmission` -> `ImprovementRecord` -> `ReputationEvent`) tracing `PROJECT -> CAMPAIGN -> MISSION -> SUBMISSION -> VERIFIED REVIEW / SHIPPED IMPROVEMENT`.
+- Database-level uniqueness guards (`@@unique([missionId, testerId])`, `@@unique([submissionId, type])`, `@@unique([improvementId, type])`) enforce duplicate-submission and reputation double-award protection at the PostgreSQL index layer.
