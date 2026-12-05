@@ -28,6 +28,7 @@ ENV PORT=4000
 WORKDIR /app
 RUN addgroup -S innovanta && adduser -S innovanta -G innovanta
 COPY --from=builder --chown=innovanta:innovanta /app/package.json ./package.json
+COPY --from=builder --chown=innovanta:innovanta /app/pnpm-workspace.yaml ./pnpm-workspace.yaml
 COPY --from=builder --chown=innovanta:innovanta /app/node_modules ./node_modules
 COPY --from=builder --chown=innovanta:innovanta /app/packages ./packages
 COPY --from=builder --chown=innovanta:innovanta /app/apps/api/package.json ./apps/api/package.json

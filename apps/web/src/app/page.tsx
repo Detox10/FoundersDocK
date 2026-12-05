@@ -103,7 +103,7 @@ export default function HomePage() {
                 <rect x="10" y="2" width="4" height="4" fill="#C8F352" />
               </svg>
             </span>
-            <span>INNOVANTA 2.0</span>
+            <span>FoundersDocK</span>
           </Link>
 
           <nav aria-label="Primary landing navigation" className="hidden items-center gap-1 md:flex">
@@ -149,7 +149,7 @@ export default function HomePage() {
             <Card className="flex flex-col justify-between gap-8 rounded-[28px] p-7 sm:p-10 lg:col-span-7">
               <div className="space-y-5">
                 <Badge tone="lime" dot>
-                  INNOVANTA 2.0 · Builder Ecosystem
+                  FoundersDocK · Builder Ecosystem
                 </Badge>
                 <h1 className="text-3xl font-semibold tracking-tight text-[#111318] sm:text-5xl sm:leading-[1.06]">
                   Build something that matters.

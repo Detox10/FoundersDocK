@@ -1,5 +1,5 @@
 /**
- * INNOVANTA 2.0 Design Tokens — Modern Bento SaaS Aesthetic:
+ * FoundersDocK Design Tokens — Modern Bento SaaS Aesthetic:
  * crisp off-white canvas (#F5F6F8), pure-white rounded-[24px] cards (#FFFFFF),
  * deep obsidian primary pills/panels (#111318), electric lime hero accent (#C8F352),
  * and restrained pastel KPI surfaces paired with high-contrast #111318 ink.

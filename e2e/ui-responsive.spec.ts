@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-test.describe('INNOVANTA 2.0 UI-004 Floating Glass Dock, Responsive & Reduced-Motion Smoke', () => {
+test.describe('FoundersDocK UI-004 Floating Glass Dock, Responsive & Reduced-Motion Smoke', () => {
   test('renders floating bottom-center glass island dock without horizontal overflow on desktop and mobile', async ({
     browser,
   }) => {
@@ -42,9 +42,9 @@ test.describe('INNOVANTA 2.0 UI-004 Floating Glass Dock, Responsive & Reduced-Mo
     await expect(desktopPage.getByRole('region', { name: 'All ecosystem routes' })).toBeHidden();
 
     await desktopPage.getByRole('button', { name: 'Open global search' }).click();
-    await expect(desktopPage.getByRole('dialog', { name: 'Search INNOVANTA 2.0' })).toBeVisible();
+    await expect(desktopPage.getByRole('dialog', { name: 'Search FoundersDocK' })).toBeVisible();
     await desktopPage.keyboard.press('Escape');
-    await expect(desktopPage.getByRole('dialog', { name: 'Search INNOVANTA 2.0' })).toBeHidden();
+    await expect(desktopPage.getByRole('dialog', { name: 'Search FoundersDocK' })).toBeHidden();
 
     await desktopPage.goto('/onboarding');
     await expect(desktopPage.getByRole('heading', { level: 1, name: /Welcome/i })).toBeVisible();

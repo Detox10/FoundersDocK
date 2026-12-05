@@ -1,26 +1,28 @@
-# INNOVANTA 2.0 — Release Notes (`v0.1.0-beta.1`)
+# FoundersDocK — Release Notes (`v0.2.0` & `v0.1.0-beta.1` Rollback)
 
-- **Release Tag / Branch:** `v0.1.0-beta.1` (`release/v0.1.0-beta.1`)
-- **Date:** 2026-12-05
-- **Audience:** Controlled Public Beta Builders, Designers & Testers
+- **Current Production Release (`main`):** `v0.2.0` — **FoundersDocK** (`2026-12-05`)
+- **Rollback Snapshot Branch:** `release/v0.1.0-beta.1` (`f0a4394`, preserved on `origin`)
 
-## Included in `v0.1.0-beta.1`
-- **Core Workflows:** Account auth & multi-device session management (`/auth`), `<90s` guided onboarding (`/onboarding`), profile & visibility controls (`/profile`), Ideas feed & nested comments (`/feed`), People/Ideas/Projects/Opportunities discovery + `Ctrl/Cmd+K` global search (`/discover`), two-way collaborator connections (`/network`), project workspaces with tasks & milestones (`/workspace`), direct/team conversations & notifications (`/messages`, `/notifications`), product showcases + feedback (`/showcase`), opportunity posting & applicant review (`/opportunities`), and organizations (`/organizations`).
-- **Beta Hardening Completed (`INNO-P0-001`..`INNO-P0-004`):**
-  - Dependency security overrides (`0` critical advisories via `pnpm audit --audit-level=critical`).
-  - Searchable `<UserPicker />` replacing manual UUID fields in `/messages` and `/workspace`.
-  - Standardized `<ApiErrorBanner />` (`<AuthPromptCard />` on HTTP `401`) across public routes.
-  - Cross-origin Socket.IO single-use handshake tickets (`POST /api/v1/auth/realtime-token`, `30s` TTL, SHA-256 hashed, single-use) enabling Vercel → Render WebSocket authentication without weakening `HttpOnly` `__Host-innovanta_session` cookies.
+---
 
-## Excluded / Preview Routes (`v0.2.0+`)
-- `/mentors` and `/moderation` remain hidden from primary navigation during Controlled Beta and display explicit `"Preview route — scheduled for post-beta release (v0.2.0)."` notices on direct access.
-- Automated password-reset email delivery (`StubEmailTransport`), background worker scaling (`innovanta-worker` commented out in `render.yaml` on Render Free tier), S3 file uploads, direct PostgreSQL GIN FTS SQL integration, and Validation Lab / Proof-of-Impact models are deferred to `v0.2.0`.
+## What's New in `v0.2.0` (**FoundersDocK**)
+- **User-Facing Rebrand to FoundersDocK:** Updated all web page titles/metadata, `AppShell`, landing hero, auth/onboarding notices, public builder profiles (`/u/[username]`), OpenAPI title (`FoundersDocK API`), `README.md`, and 5 XML-validated pixel-art SVGs while keeping `@innovanta/*` workspace packages and Render/Vercel service identifiers stable.
+- **Modern Bento SaaS Experience & Interactive Micro-UX:** Redesigned `/` Hero, `/feed`, `/discover`, `/workspace`, `/validate`, `/showcase`, `/profile`, `/u/[username]`, `/messages`, and `<UserPicker />` with Framer Motion `InteractiveTabs`, global obsidian/lime `ToastProvider`, `InteractiveBentoCard` hover/press motion, 1-click task progression, and pulsing realtime `Live` status indicators.
+- **Validation Lab & Proof-of-Impact (`BUILD -> VALIDATE -> PROVE`):**
+  - Additive Prisma migration `20261205000000_v020_validation_lab_proof_of_impact` (`30` total models) with anti-abuse protections (`no self-test`, `no self-review`, `no duplicate submission/retest`, atomic `+10`/`+5` reputation awards).
+  - **Live Verified Testers Leaderboard (`GET /api/v1/validation/leaderboard`):** Public rank list strictly filtering `Profile.visibility === 'PUBLIC'` with zero exposed emails.
+  - **Earned Proof-of-Work Milestone Badges (`ProofMilestoneBadges`):** `First Verified Impact`, `Shipped Catalyst`, `Retest Verifier`, and `Trusted Validator` computed strictly from verified validation events.
+- **Production Operations & Hardening (`INNO-REL-001`):** Added Express `trust proxy` + explicit `0.0.0.0` binding in `apps/api/src/main.ts`, copied `pnpm-workspace.yaml` in `apps/api/Dockerfile`, aligned `apps/web/Dockerfile` ARGs (`NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_REALTIME_URL`), and certified full clean PostgreSQL 16 + Redis 7 E2E (`live-db` `2/2`, Playwright `2/2`, `0` criticals).
+
+---
+
+## Previous Release (`v0.1.0-beta.1` — `release/v0.1.0-beta.1`)
+- **Core Beta Workflows:** Auth & sessions (`/auth`), `<90s` onboarding (`/onboarding`), profiles (`/profile`), Ideas feed (`/feed`), search/discover (`/discover`), connections (`/network`), project workspaces (`/workspace`), Socket.IO messaging (`/messages`, single-use `POST /api/v1/auth/realtime-token` tickets), notifications, showcases, opportunities, and organizations.
 
 ## Known Limitations
-- Password recovery during Controlled Beta is manual (signed-in users change passwords in `/auth` Account settings; locked-out testers contact the beta team).
-- Global search (`Ctrl/Cmd+K`) routes to filtered domain list pages rather than individual record detail modals.
-- Full-stack PostgreSQL integration (`live-db.spec.ts`), two-user Chromium E2E (`app.e2e.spec.ts`), and live Vercel/Render endpoint checks must be executed on a Docker-enabled / direct-TLS host before final promotion.
+- Password recovery remains manual (signed-in users rotate passwords in `/auth`; automated email delivery uses `StubEmailTransport` when `innovanta-worker` is scaled on paid Render).
+- Post-push Vercel/Render cloud production smoke verification (`https://innovanta-2-0.vercel.app`, `https://innovanta-api.onrender.com/api/v1/health/ready`) runs upon GitHub push & cloud deploy completion.
 
 ## Rollback Procedure
-1. **Frontend (Vercel):** Instant rollback to the previous verified production deployment in the Vercel dashboard (`Deployments -> Instant Rollback`).
-2. **Backend (Render):** Revert or redeploy previous Docker build commit from `main` in Render (`Manual Deploy` on `innovanta-api`). Note: `INNO-P0-001..004` introduced **zero Prisma schema/database migrations**, so rolling back application containers requires zero database down-migrations.
+1. **Frontend (Vercel):** Instant rollback in Vercel (`Deployments -> Instant Rollback`).
+2. **Backend (Render):** Redeploy `release/v0.1.0-beta.1` (`f0a4394`) on `innovanta-api` (`apps/api/Dockerfile` runs idempotent `prisma migrate deploy`; `v0.2.0` migration is purely additive with zero destructive table drops).

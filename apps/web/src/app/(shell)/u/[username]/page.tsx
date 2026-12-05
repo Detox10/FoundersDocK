@@ -127,7 +127,7 @@ export default function PublicProfilePage() {
       <PageHeader
         title={profile?.displayName ?? 'Builder Profile'}
         description={
-          profile?.headline ?? 'Public Innovanta builder card with verified skills and portfolio links.'
+          profile?.headline ?? 'Public FoundersDocK builder card with verified skills and portfolio links.'
         }
         badge={
           profile?.username ? (

@@ -16,8 +16,10 @@ COPY packages/validators/package.json ./packages/validators/package.json
 RUN pnpm install --frozen-lockfile
 
 FROM deps AS builder
-ARG NEXT_PUBLIC_API_BASE_URL=http://localhost:4000/api/v1
-ENV NEXT_PUBLIC_API_BASE_URL=$NEXT_PUBLIC_API_BASE_URL
+ARG NEXT_PUBLIC_API_URL=/api/v1
+ARG NEXT_PUBLIC_REALTIME_URL=http://localhost:4000
+ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL
+ENV NEXT_PUBLIC_REALTIME_URL=$NEXT_PUBLIC_REALTIME_URL
 COPY packages ./packages
 COPY apps/web ./apps/web
 RUN pnpm --filter @innovanta/web build

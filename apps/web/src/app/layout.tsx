@@ -17,8 +17,10 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: 'INNOVANTA 2.0 — Manifest. Build. Impact.',
-  description: 'Innovation, collaboration, networking, and opportunity ecosystem.',
+  title: 'FoundersDocK — Build. Validate. Prove.',
+  applicationName: 'FoundersDocK',
+  description:
+    'Builder operating system where founders and engineers turn raw ideas into structured builds, user-validated products, and verifiable Proof-of-Impact.',
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {

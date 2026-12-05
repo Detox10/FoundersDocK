@@ -1,4 +1,12 @@
-# INNOVANTA 2.0 — Release Changelog (`innovanta-monorepo/`)
+# FoundersDocK — Release Changelog (`innovanta-monorepo/`)
+
+## [0.2.0] - 2026-12-05 (`FoundersDocK` Production Release on `main`)
+
+### `INNO-REL-001` — `FoundersDocK` Rebrand, Demo-Data Wipe, Backend/DevOps Audit & Clean Certification
+- **Zero-Demo Audit & Local DB Wipe:** Verified zero hardcoded demo/seed data in `apps/web/src` and `apps/api/src`; wiped Docker PG 16 + Redis 7 (`docker compose down -v`), applied all `6` migrations cleanly, passed `live-db.spec.ts` (`2/2`) + Playwright (`2/2`), and ran `prisma migrate reset --force --skip-seed` + `FLUSHALL` leaving `0` rows across `User`, `Idea`, `Project`, `TestCampaign`, and `ReputationEvent`.
+- **Safe User-Facing Rebrand to `FoundersDocK`:** Updated `apps/web/src/app/layout.tsx`, `page.tsx`, `AppShell.tsx`, `auth/page.tsx`, `onboarding/page.tsx`, `u/[username]/page.tsx`, `packages/ui/src/tokens.ts`, `apps/api/src/openapi/openapi.ts` (`FoundersDocK API`), `e2e/ui-responsive.spec.ts`, `README.md`, and all `5` XML-validated SVGs in `docs/assets/` while keeping `@innovanta/*` packages, Render/Vercel service names, cookie names, and URLs intact.
+- **Backend & DevOps Hardening:** Enabled `app.set('trust proxy', 1)` and explicit `'0.0.0.0'` host binding in `apps/api/src/main.ts`, copied `pnpm-workspace.yaml` in `apps/api/Dockerfile` runner, aligned `apps/web/Dockerfile` ARGs (`NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_REALTIME_URL`), updated `.github/workflows/ci.yml` workflow title, and verified `render.yaml` & `ci.yml` with `pyyaml`.
+- **Verification:** `prisma validate` & `generate` OK, `pnpm audit --audit-level=critical` (`0` criticals), `turbo typecheck` (`7/7`), `@innovanta/ui` (`4/4`), `@innovanta/worker` (`4/4`), `@innovanta/api` (`25/25` files, `69/69`), all 3 builds (`api`, `worker`, `web` `19/19`), `live-db.spec.ts` (`2/2`), and Playwright (`2/2` in `35.0s`).
 
 ## [Unreleased / v0.2.0-bento-overhaul] - `feat/v0.2-bento-ui-overhaul`
 

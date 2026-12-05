@@ -1,4 +1,4 @@
-name: INNOVANTA 2.0 CI/CD
+name: FoundersDocK CI/CD
 
 on:
   push:

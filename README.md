@@ -1,20 +1,20 @@
 <div align="center">
 
 <a href="https://innovanta-2-0.vercel.app">
-  <img src="./docs/assets/hero-pixel-world.svg" alt="INNOVANTA 2.0 — Manifest. Build. Impact." width="100%" />
+  <img src="./docs/assets/hero-pixel-world.svg" alt="FoundersDocK — Build. Validate. Prove." width="100%" />
 </a>
 
 <br />
 
 <p>
   <a href="https://innovanta-2-0.vercel.app">
-    <img src="https://img.shields.io/badge/LAUNCH%20LIVE%20APP-INNOVANTA%202.0-0EA5E9?style=for-the-badge&logo=vercel&logoColor=white" alt="Launch Live App" />
+    <img src="https://img.shields.io/badge/LAUNCH%20LIVE%20APP-FoundersDocK-111318?style=for-the-badge&logo=vercel&logoColor=white" alt="Launch Live App" />
   </a>
   <a href="https://innovanta-api.onrender.com/api/v1/health/ready">
     <img src="https://img.shields.io/badge/API%20HEALTH-READY%20CHECK-10B981?style=for-the-badge&logo=render&logoColor=white" alt="Live API Ready Check" />
   </a>
   <a href="https://github.com/Detox10/innovanta-2.0/actions/workflows/ci.yml">
-    <img src="https://github.com/Detox10/innovanta-2.0/actions/workflows/ci.yml/badge.svg" alt="INNOVANTA 2.0 CI/CD" />
+    <img src="https://github.com/Detox10/innovanta-2.0/actions/workflows/ci.yml/badge.svg" alt="FoundersDocK CI/CD" />
   </a>
 </p>
 
@@ -24,7 +24,7 @@
   <img src="https://img.shields.io/badge/PostgreSQL-16-336791?style=flat-square&logo=postgresql&logoColor=white" alt="PostgreSQL 16" />
   <img src="https://img.shields.io/badge/Redis-7-DC382D?style=flat-square&logo=redis&logoColor=white" alt="Redis 7" />
   <img src="https://img.shields.io/badge/Prisma-5.22.0-2D3748?style=flat-square&logo=prisma&logoColor=white" alt="Prisma 5.22.0" />
-  <img src="https://img.shields.io/badge/Release-v0.1.0--beta.1-0284C7?style=flat-square" alt="Beta Release v0.1.0-beta.1" />
+  <img src="https://img.shields.io/badge/Release-v0.2.0-84CC16?style=flat-square" alt="Release v0.2.0" />
   <img src="https://img.shields.io/badge/Audit-CI%20Gated-10B981?style=flat-square&logo=securityscorecard&logoColor=white" alt="CI Gated Security Audit" />
   <img src="https://img.shields.io/badge/Node.js-22.x-339933?style=flat-square&logo=nodedotjs&logoColor=white" alt="Node 22" />
 </p>
@@ -33,11 +33,11 @@
 
 ---
 
-## Why INNOVANTA 2.0 Exists
+## Why FoundersDocK Exists
 
-Brilliant student and founder ideas rarely fail from lack of ambition—they die scattered across forgotten notes apps, buried chat threads, spreadsheets, and disconnected project tools.
+Brilliant student and founder ideas rarely fail from lack of ambition—they die scattered across forgotten notes apps, buried chat threads, spreadsheets, and unvalidated prototypes.
 
-**INNOVANTA 2.0** is a single full-stack builder operating system that takes a spark from **day-one pitch to shipped impact**. Instead of stitching together five noisy tools, builders move fluidly inside an **Apple-inspired calm-precision glassmorphic workspace**—anchored by a floating bottom-center glass island dock, `Ctrl/Cmd+K` global command search, optimistic UI mutations, cursor-paginated feeds, and 1:1 structural loading skeletons backed by zero synthetic data.
+**FoundersDocK** is a single full-stack builder operating system built around the **BUILD · VALIDATE · PROVE** loop (`IDEA → CONNECT → BUILD → LAUNCH → GROW`). Teams pitch concepts, assemble collaborators, ship in structured workspaces, stress-test products with real outside testers in **Validation Lab**, and earn tamper-resistant **Proof-of-Impact** reputation inside an interactive **Modern Bento SaaS** workspace—backed strictly by live PostgreSQL + Redis APIs with zero synthetic data.
 
 <div align="center">
   <img src="./docs/assets/pixel-divider.svg" alt="Pixel motion divider" width="100%" />
@@ -46,7 +46,7 @@ Brilliant student and founder ideas rarely fail from lack of ambition—they die
 ## The 5-Stage Builder Quest
 
 <div align="center">
-  <img src="./docs/assets/quest-map-motion.svg" alt="INNOVANTA 2.0 5-Stage Builder Quest" width="100%" />
+  <img src="./docs/assets/quest-map-motion.svg" alt="FoundersDocK 5-Stage Builder Quest" width="100%" />
 </div>
 
 <br />
@@ -72,9 +72,9 @@ Brilliant student and founder ideas rarely fail from lack of ambition—they die
 <details>
 <summary><strong>Stage 03 — BUILD · Coordinate Teams in Private Rooms &amp; Realtime Chat</strong></summary>
 
-- **Mission:** Spin up public or private project workspaces, assign tasks across status columns, check off milestones, and coordinate in live multi-member conversations.
-- **Live Routes:** `/workspace`, `/messages`
-- **Under the Hood:** Socket.IO `/realtime` gateway authenticated via `HttpOnly` session cookies and `@socket.io/redis-adapter`, enforcing `ConversationMember` authorization on every room join, paired with optimistic message delivery and automatic error rollback.
+- **Mission:** Spin up public or private project workspaces, assign tasks across status columns, track milestones, run structured **Validation Lab** test sprints (`+10 Rep` verified findings / `+5 Rep` independent retests), and coordinate in live multi-member conversations.
+- **Live Routes:** `/workspace`, `/validate`, `/messages`
+- **Under the Hood:** Authorized `ValidationModule` anti-abuse enforcement (self-test & duplicate guards, atomic `ReputationEvent` ledger, public leaderboard endpoint) paired with Socket.IO `/realtime` gateway (`@socket.io/redis-adapter`, single-use handshake tickets, `ConversationMember` authorization) and optimistic message delivery.
 
 </details>
 
@@ -90,7 +90,7 @@ Brilliant student and founder ideas rarely fail from lack of ambition—they die
 <details>
 <summary><strong>Stage 05 — GROW · Manage Identity, Reputation &amp; Community Safety</strong></summary>
 
-- **Mission:** Curate public/connections/private developer profiles, inspect active multi-device sessions, rotate credentials safely, and enforce community moderation queues.
+- **Mission:** Curate public/connections/private developer profiles (`/profile`, `/u/[username]`) with Earned Proof-of-Work Milestone Badges and traceable Proof-of-Impact graphs, inspect active multi-device sessions, rotate credentials safely, and enforce community safety.
 - **Live Routes:** `/profile`, `/notifications`, `/moderation`, `/auth`
 - **Under the Hood:** Async Argon2id password hashing, rotated `HttpOnly` + `SameSite=Lax` sessions, double-submit CSRF + `WEB_ORIGIN` enforcement, strict centralized RBAC policies, and safe HTTP/HTTPS URL allowlisting.
 
@@ -103,17 +103,17 @@ Brilliant student and founder ideas rarely fail from lack of ambition—they die
 ## Live Cloud Circuit & Production Engineering
 
 <div align="center">
-  <img src="./docs/assets/architecture-circuit.svg" alt="INNOVANTA 2.0 Live Cloud Circuit Architecture" width="100%" />
+  <img src="./docs/assets/architecture-circuit.svg" alt="FoundersDocK Live Cloud Circuit Architecture" width="100%" />
 </div>
 
 <br />
 
 | Engineering Layer | Production Implementation & Verified Evidence |
 | :--- | :--- |
-| **Authentication & Privacy** | Async **Argon2id** hashing, `HttpOnly` + `SameSite=Lax` cookies proxied same-origin at `/api/v1` via Next.js `API_INTERNAL_URL`, CSRF double-submit guard, strict `WEB_ORIGIN` Socket.IO verification, Helmet security headers, and `AdminRoleGuard` + fail-closed `SessionAuthGuard`. |
-| **Scale & Performance** | **Redis 7** cache-aside + distributed `RedisThrottlerStorage` rate limiting with graceful in-memory fallback, **PostgreSQL 16** GIN FTS / `pg_trgm` indexes, batched conversation unread queries (`N+1` eliminated), cursor pagination, and `1,108.59 req/s` peak local burst load (`0%` errors, 30 concurrency). |
-| **Zero-Downtime Operations** | Independent **Vercel** frontend (`apps/web/vercel.json`) paired with **Render** Docker API (`render.yaml` `buildFilter` backend path isolation), Node 22 Alpine Docker images with OpenSSL 3.x + `linux-musl-openssl-3.0.x` Prisma engine, and idempotent startup `prisma migrate deploy`. |
-| **Quality & CI/CD Gates** | **GitHub Actions** (`Node 22` + PostgreSQL 16 service) executing `@innovanta/ui` (`4/4` tests), `@innovanta/api` (`24` files / `59` tests incl. 14 OWASP security cases), `@innovanta/worker` (`4/4` tests), Turborepo `typecheck` (`7/7`), production builds (`17/17` static pages), and blocking `--audit-level=critical` (`0` criticals). |
+| **Authentication & Privacy** | Async **Argon2id** hashing, `HttpOnly` + `SameSite=Lax` cookies proxied same-origin at `/api/v1` via Next.js `API_INTERNAL_URL`, single-use Socket.IO handshake tickets (`POST /api/v1/auth/realtime-token`), CSRF double-submit guard, strict `WEB_ORIGIN` verification, Helmet security headers, and `AdminRoleGuard` + fail-closed `SessionAuthGuard`. |
+| **Scale & Performance** | **Redis 7** cache-aside + distributed `RedisThrottlerStorage` rate limiting with graceful in-memory fallback, **PostgreSQL 16** GIN FTS / `pg_trgm` indexes, batched conversation unread queries (`N+1` eliminated), cursor pagination, and `30` Prisma relational models across `6` additive migrations. |
+| **Zero-Downtime Operations** | Independent **Vercel** frontend (`apps/web/vercel.json`) paired with **Render** Docker API (`render.yaml` `buildFilter` backend path isolation), Node 22 Alpine Docker images with OpenSSL 3.x + `linux-musl-openssl-3.0.x` Prisma engine, `trust proxy` support, and idempotent startup `prisma migrate deploy`. |
+| **Quality & CI/CD Gates** | **GitHub Actions** (`Node 22` + PostgreSQL 16 service) executing `@innovanta/ui` (`4/4` tests), `@innovanta/api` (`25` files / `69` tests incl. 14 OWASP security cases & Validation Lab anti-abuse), `@innovanta/worker` (`4/4` tests), Turborepo `typecheck` (`7/7`), production builds (`19` Next.js routes), and blocking `--audit-level=critical` (`0` criticals). |
 
 <div align="center">
   <img src="./docs/assets/pixel-divider.svg" alt="Pixel motion divider" width="100%" />

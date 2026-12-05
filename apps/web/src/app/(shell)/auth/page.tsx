@@ -334,8 +334,8 @@ export default function AuthPage() {
             <p className="text-xs leading-relaxed text-slate-600">
               Signed-in users can change their password directly in Account settings above.
               Automated password-reset email delivery is scheduled for post-beta; during
-              Controlled Beta (v0.1.0-beta.1), locked-out testers should contact the Innovanta beta
-              team for manual recovery.
+              Controlled Beta, locked-out testers should contact the FoundersDocK team for manual
+              recovery.
             </p>
           </div>
         </Card>

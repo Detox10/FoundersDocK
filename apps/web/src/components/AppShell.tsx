@@ -196,7 +196,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           >
             <BrandEmblem />
             <span className="hidden text-sm font-semibold tracking-tight lg:inline">
-              INNOVANTA 2.0
+              FoundersDocK
             </span>
           </Link>
 
@@ -274,7 +274,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 className="flex min-h-[38px] items-center gap-2 font-semibold tracking-tight text-[#111318] md:hidden"
               >
                 <BrandEmblem />
-                <span className="text-sm">INNOVANTA</span>
+                <span className="text-sm">FoundersDocK</span>
               </Link>
 
               <button
@@ -451,7 +451,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       <Modal
         open={searchOpen}
         onClose={() => setSearchOpen(false)}
-        title="Search INNOVANTA 2.0"
+        title="Search FoundersDocK"
       >
         <div className="space-y-4">
           <div className="flex items-center gap-2 rounded-full border border-[#E2E5EB] bg-[#F5F6F8] px-4 py-2 focus-within:border-[#111318] focus-within:bg-white">

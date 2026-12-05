@@ -207,7 +207,7 @@ export default function OnboardingPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title={displayName ? `Welcome to INNOVANTA 2.0, ${displayName}` : 'Welcome to INNOVANTA 2.0'}
+        title={displayName ? `Welcome to FoundersDocK, ${displayName}` : 'Welcome to FoundersDocK'}
         description="Set up your builder identity in under a minute and jump straight into your first workflow."
         badge={<Badge tone="blue">Onboarding</Badge>}
         actions={
