@@ -2,7 +2,12 @@
 
 ## [Unreleased / v0.3.0-focused-ux] - `feat/v0.3-focused-ux-lasso`
 
-### `FDK-UX-001` — UI Backup, Focused 5-Tab Architecture, Actionable Command Bar, Zero-State & Leaderboard Fix
+### `FDK-UX-002A` — Discover Lasso Search (Step 1 of 3: Config, View Switcher, Canvas & Freehand Drawing)
+- **Centralized Lasso Constants (`apps/web/src/config/site.ts`):** Populated `siteConfig.lasso` (`strokeColor`, `strokeAccentColor`, `fillColor`, `selectedRingColor`, `selectedBgColor`, `selectedScale`, `driftDistancePx`, `driftDurationSec`, `minPolygonPoints`, `mobileBreakpointPx`, `chipFields`, `storageKeyPrefix`).
+- **Projects View Switcher (`apps/web/src/app/(shell)/discover/page.tsx`):** Added `List | Grid | Lasso` view switcher (defaulting to `Grid`, driven strictly by `GET /projects`) with horizontal `List` project rows and `<ProjectLassoCanvas />` in `Lasso` mode.
+- **Floating Canvas & Freehand Polygon Drawing (`apps/web/src/components/discover/ProjectLassoCanvas.tsx`):** Built deterministic FNV-1a + `localStorage`-backed card positioning, staggered Framer Motion idle drift (`±5px`, `4s`) with `useReducedMotion()` support, pointer-captured freehand SVG polyline/polygon drawing (`>= 8` points minimum loop threshold + `Clear loop`), and empty state CTA -> `/workspace?new=1`.
+
+### `FDK-UX-001` — UI Backup, Focused 5-Tab Architecture, Actionable Command Bar, Zero-State & Leaderboard Fix (`0f1e497`)
 - **Immutable Backup Preserved:** Created local backup branch `backup/ui-v0.2.0-bento` and annotated tag `ui-backup-v0.2.0` at `main` (`22b9004`) prior to modifications.
 - **Centralized Navigation & Single-Accent Config (`apps/web/src/config/site.ts`, `globals.css`):** Centralized brand metadata, restrained single-accent palette (`#F6F7F8`, `#FFFFFF`, `#111318`, `#C8F352`, `#E5E7EB`, `#525866`), 5 focused desktop routes (`Test`, `Discover`, `My Projects`, `Leaderboard`, `Profile`), 4 mobile routes (`Test`, `Discover`, `Projects`, `Profile`), Command Bar quick actions, and pre-wired `lasso` config flags (`enabled: false`, `maxResults: 8`, `hotkey: 'mod+k'`).
 - **Focused AppShell & Actionable `⌘K` Command Bar (`apps/web/src/components/AppShell.tsx`):** Slimmed desktop sidebar from 11 tabs to 5 (`+ Launch Test` -> `/validate?launch=1`), removed the `"More routes"` 11-link mobile popover in favor of a 4-icon mobile bottom nav (`min-h-[44px]`), upgraded top header utilities, and added keyboard-navigable Quick Actions + live `/search` inside `FoundersDocK Command Bar` without removing legacy route files (`/feed`, `/network`, `/opportunities`, `/organizations`, `/showcase`).

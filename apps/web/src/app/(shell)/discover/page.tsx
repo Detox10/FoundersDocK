@@ -25,6 +25,7 @@ import {
 } from '@innovanta/ui';
 import type { JourneyStage } from '@innovanta/types';
 import { ApiErrorBanner } from '../../../components/ApiErrorBanner';
+import { ProjectLassoCanvas } from '../../../components/discover/ProjectLassoCanvas';
 import { InteractiveTabs } from '../../../components/InteractiveTabs';
 import { InteractiveBentoCard } from '../../../components/motion/MotionSystem';
 import { useToast } from '../../../components/ToastProvider';
@@ -32,6 +33,7 @@ import { apiFetch, buildQueryPath, type CursorPage } from '../../../lib/api';
 import { safeExternalUrl } from '../../../lib/url';
 
 type DiscoverTab = 'builders' | 'projects' | 'opportunities';
+type ProjectViewMode = 'list' | 'grid' | 'lasso';
 type OpportunityType = 'COLLABORATION' | 'FUNDING' | 'MENTORSHIP' | 'GRANT' | 'HIRING';
 
 interface ViewerProfile {
@@ -111,6 +113,7 @@ function normalizeSet(values: string[] | undefined): Map<string, string> {
 export default function DiscoverPage() {
   const { pushToast } = useToast();
   const [tab, setTab] = useState<DiscoverTab>('builders');
+  const [projectView, setProjectView] = useState<ProjectViewMode>('grid');
   const [q, setQ] = useState('');
   const [skillFilter, setSkillFilter] = useState('');
   const [roleFilter, setRoleFilter] = useState('');
@@ -704,88 +707,156 @@ export default function DiscoverPage() {
           </div>
         )
       ) : tab === 'projects' ? (
-        filteredProjects.length === 0 ? (
-          <StateNotice
-            kind="empty"
-            title="No matching public projects found"
-            description="Try widening your stage/role filters or create a project in Workspace."
-          />
-        ) : (
-          <div className="grid gap-4 sm:grid-cols-2">
-            {filteredProjects.map((proj) => {
-              const reasons = getProjectMatchReasons(proj);
-              return (
-                <InteractiveBentoCard key={proj.id} className="h-full">
-                <Card
-                  className="flex h-full flex-col justify-between gap-4 transition-colors hover:border-[#111318]/20"
-                >
-                  <div className="space-y-3">
-                    <div className="flex flex-wrap items-start justify-between gap-2">
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2">
-                          <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-2xl border border-[#E5E7EB] bg-[#F6F7F8] text-[#111318]">
-                            <FolderKanban className="h-4 w-4" aria-hidden="true" />
-                          </span>
-                          <h2 className="break-words text-base font-semibold text-[#111318]">
-                            {proj.name}
-                          </h2>
-                        </div>
-                        <p className="mt-1 break-all font-mono text-xs text-[#4B5563]">
-                          /{proj.slug}
-                        </p>
-                      </div>
-                      <div className="flex flex-wrap items-center gap-1.5">
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="text-xs font-medium text-[#525866]">
+              Explore public project teams via compact list, card grid, or freehand lasso canvas.
+            </p>
+            <InteractiveTabs
+              layoutId="discover-project-view"
+              ariaLabel="Project view mode"
+              activeId={projectView}
+              onChange={setProjectView}
+              tabs={[
+                { id: 'list', label: 'List' },
+                { id: 'grid', label: 'Grid' },
+                { id: 'lasso', label: 'Lasso' },
+              ]}
+            />
+          </div>
+
+          {projectView === 'lasso' ? (
+            <ProjectLassoCanvas projects={filteredProjects} viewerId={viewer?.userId} />
+          ) : filteredProjects.length === 0 ? (
+            <StateNotice
+              kind="empty"
+              title="No matching public projects found"
+              description="Try widening your stage/role filters or create a project in Workspace."
+            />
+          ) : projectView === 'list' ? (
+            <div className="space-y-2.5">
+              {filteredProjects.map((proj) => {
+                const reasons = getProjectMatchReasons(proj);
+                return (
+                  <Card
+                    key={proj.id}
+                    className="flex flex-col gap-3 p-4 transition-colors hover:border-[#111318]/20 sm:flex-row sm:items-center sm:justify-between"
+                  >
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-xl border border-[#E5E7EB] bg-[#F6F7F8] text-[#111318]">
+                          <FolderKanban className="h-3.5 w-3.5" aria-hidden="true" />
+                        </span>
+                        <h2 className="truncate text-sm font-semibold text-[#111318]">
+                          {proj.name}
+                        </h2>
+                        <span className="font-mono text-xs text-[#525866]">/{proj.slug}</span>
                         <Badge tone="obsidian">{proj.stage}</Badge>
                         {reasons[0] ? (
                           <Badge tone="lime" dot>
                             {reasons[0]}
                           </Badge>
-                        ) : (
-                          <Badge tone="neutral">{proj.status}</Badge>
-                        )}
+                        ) : null}
                       </div>
+                      <p className="line-clamp-1 text-xs text-[#525866]">{proj.description}</p>
                     </div>
 
-                    <p className="break-words text-sm leading-relaxed text-[#4B5563]">
-                      {proj.description}
-                    </p>
-
-                    {proj.requiredRoles.length > 0 ? (
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="text-[11px] font-medium text-[#4B5563]">Needed roles:</span>
-                        {proj.requiredRoles.map((role) => (
-                          <Badge key={role} tone="neutral">
-                            {role}
-                          </Badge>
-                        ))}
+                    <div className="flex shrink-0 flex-wrap items-center gap-3">
+                      <span className="inline-flex items-center gap-1 text-xs text-[#525866]">
+                        <Users className="h-3.5 w-3.5" aria-hidden="true" />
+                        {proj.members?.length ?? 0} members
+                        {proj._count ? ` · ${proj._count.tasks} tasks` : ''}
+                      </span>
+                      <Link
+                        href="/workspace"
+                        aria-label={`Open ${proj.name} in Workspace`}
+                        className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-[#111318] px-3.5 text-xs font-medium text-white hover:bg-[#232732]"
+                      >
+                        <span>Open Workspace</span>
+                        <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                      </Link>
+                    </div>
+                  </Card>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="grid gap-4 sm:grid-cols-2">
+              {filteredProjects.map((proj) => {
+                const reasons = getProjectMatchReasons(proj);
+                return (
+                  <InteractiveBentoCard key={proj.id} className="h-full">
+                  <Card
+                    className="flex h-full flex-col justify-between gap-4 transition-colors hover:border-[#111318]/20"
+                  >
+                    <div className="space-y-3">
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2">
+                            <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-2xl border border-[#E5E7EB] bg-[#F6F7F8] text-[#111318]">
+                              <FolderKanban className="h-4 w-4" aria-hidden="true" />
+                            </span>
+                            <h2 className="break-words text-base font-semibold text-[#111318]">
+                              {proj.name}
+                            </h2>
+                          </div>
+                          <p className="mt-1 break-all font-mono text-xs text-[#4B5563]">
+                            /{proj.slug}
+                          </p>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <Badge tone="obsidian">{proj.stage}</Badge>
+                          {reasons[0] ? (
+                            <Badge tone="lime" dot>
+                              {reasons[0]}
+                            </Badge>
+                          ) : (
+                            <Badge tone="neutral">{proj.status}</Badge>
+                          )}
+                        </div>
                       </div>
-                    ) : null}
-                  </div>
 
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#E5E7EB] pt-3">
-                    <span className="inline-flex items-center gap-1 text-xs text-[#4B5563]">
-                      <Users className="h-3.5 w-3.5" aria-hidden="true" />
-                      {proj.members?.length ?? 0} members
-                      {proj._count ? ` · ${proj._count.tasks} tasks` : ''}
-                    </span>
-                    <Link
-                      href="/workspace"
-                      aria-label={`Open ${proj.name} in Workspace`}
-                      className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-[#111318] px-3.5 text-xs font-medium text-white hover:bg-[#232732]"
-                    >
-                      <span>Open Workspace</span>
-                      <ArrowRight
-                        className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5"
-                        aria-hidden="true"
-                      />
-                    </Link>
-                  </div>
-                </Card>
-                </InteractiveBentoCard>
-              );
-            })}
-          </div>
-        )
+                      <p className="break-words text-sm leading-relaxed text-[#4B5563]">
+                        {proj.description}
+                      </p>
+
+                      {proj.requiredRoles.length > 0 ? (
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="text-[11px] font-medium text-[#4B5563]">Needed roles:</span>
+                          {proj.requiredRoles.map((role) => (
+                            <Badge key={role} tone="neutral">
+                              {role}
+                            </Badge>
+                          ))}
+                        </div>
+                      ) : null}
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#E5E7EB] pt-3">
+                      <span className="inline-flex items-center gap-1 text-xs text-[#4B5563]">
+                        <Users className="h-3.5 w-3.5" aria-hidden="true" />
+                        {proj.members?.length ?? 0} members
+                        {proj._count ? ` · ${proj._count.tasks} tasks` : ''}
+                      </span>
+                      <Link
+                        href="/workspace"
+                        aria-label={`Open ${proj.name} in Workspace`}
+                        className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-[#111318] px-3.5 text-xs font-medium text-white hover:bg-[#232732]"
+                      >
+                        <span>Open Workspace</span>
+                        <ArrowRight
+                          className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5"
+                          aria-hidden="true"
+                        />
+                      </Link>
+                    </div>
+                  </Card>
+                  </InteractiveBentoCard>
+                );
+              })}
+            </div>
+          )}
+        </div>
       ) : filteredOpportunities.length === 0 ? (
         <StateNotice
           kind="empty"

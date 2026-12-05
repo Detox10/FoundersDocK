@@ -86,6 +86,15 @@ test.describe('FoundersDocK Focused 5-Tab Shell, Command Bar, Responsive & Reduc
     await expect(desktopPage.getByRole('tab', { name: 'Builders' })).toBeVisible();
     await expect(desktopPage.getByRole('tab', { name: 'Projects' })).toBeVisible();
     await expect(desktopPage.getByRole('tab', { name: 'Opportunities' })).toBeVisible();
+    await desktopPage.getByRole('tab', { name: 'Projects' }).click();
+    await expect(desktopPage.getByRole('tablist', { name: 'Project view mode' })).toBeVisible();
+    await desktopPage.getByRole('tab', { name: 'List' }).click();
+    await desktopPage.getByRole('tab', { name: 'Lasso' }).click();
+    await desktopPage.getByRole('tab', { name: 'Grid' }).click();
+    const discoverProjectsOverflow = await desktopPage.evaluate(
+      () => document.documentElement.scrollWidth > window.innerWidth,
+    );
+    expect(discoverProjectsOverflow).toBe(false);
     await desktopCtx.close();
 
     const mobileCtx = await browser.newContext({
