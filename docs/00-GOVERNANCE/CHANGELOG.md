@@ -1,5 +1,12 @@
 # INNOVANTA 2.0 — Release Changelog (`innovanta-monorepo/`)
 
+## [Unreleased / v0.2.0-bento-overhaul] - `feat/v0.2-bento-ui-overhaul`
+
+### `INNO-UI-101` — Modern Bento Tokens, Left Sidebar + Capsule AppShell, `/` Hero & `/feed`
+- **Bento Design System (`packages/ui/`, `apps/web/tailwind.config.js`, `globals.css`):** Introduced Modern Bento palette tokens (`canvas: #F5F6F8`, `obsidian: #111318`, `lime: #C8F352`, `pastelLavender: #EAE4FF`, `pastelSky: #DFF2FF`, `pastelBlush: #FDE7EF`, `pastelSand: #FEF0D7`), added Bento `Card` tones (`obsidian`, `lime`, `lavender`, `sky`, `blush`, `sand`) & pill `Button` variants (`primary`, `secondary`, `accent`, `danger`), added status-dot `Badge` support, and updated `packages/ui/src/ui.spec.tsx`.
+- **AppShell (`apps/web/src/components/AppShell.tsx`, `MotionSystem.tsx`):** Upgraded desktop (`md+`) navigation to a left Bento sidebar with obsidian active pills (`Feed`, `Discover`, `Validate`, `Workspace`, `Showcase`, `Messages`, `Profile`) + secondary ecosystem routes + bottom lime `+ New Idea` CTA, top obsidian `JourneyStageRibbon` capsule, and preserved the mobile floating 5-icon obsidian dock + `All Routes` / `Ctrl+K` Global Search modal.
+- **Landing & Feed (`apps/web/src/app/page.tsx`, `apps/web/src/app/(shell)/feed/page.tsx`):** Redesigned `/` with an asymmetric Bento hero grid (white hero card, electric lime Validation Lab card, dark obsidian Proof-of-Impact preview card, 5-stage Bento strip) and `/feed` with 3 pastel summary tiles, obsidian active filter pills, composer drawer, and dark obsidian `Builder Pulse` right rail using strictly live API data.
+
 ## [Unreleased / v0.2.0-upgrade] - `feat/v0.2-ui-validation-mvp`
 
 ### `INNO-UPG-004` — Localhost PG 16 / Redis 7 End-to-End Certification & `UserPicker` Dropdown Fix

@@ -4,9 +4,11 @@ import Link from 'next/link';
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
   ArrowRight,
+  ArrowUpRight,
   ChevronDown,
   ChevronUp,
   Compass,
+  FlaskConical,
   FolderKanban,
   Lightbulb,
   Plus,
@@ -83,9 +85,9 @@ type FeedTab = 'ideas' | 'projects' | 'all';
 const STAGES: JourneyStage[] = ['IDEA', 'CONNECT', 'BUILD', 'LAUNCH', 'GROW'];
 
 const VIEW_TABS: { id: FeedTab; label: string }[] = [
+  { id: 'all', label: 'All Activity' },
   { id: 'ideas', label: 'Ideas' },
   { id: 'projects', label: 'Active Projects' },
-  { id: 'all', label: 'All Activity' },
 ];
 
 export default function FeedPage() {
@@ -266,25 +268,27 @@ export default function FeedPage() {
   function renderIdeaCard(idea: IdeaItem, idx: number) {
     return (
       <CalmReveal key={`idea-${idea.id}`} delay={Math.min(idx * 0.03, 0.15)}>
-        <Card className="space-y-3">
+        <Card className="space-y-3.5 transition-colors hover:border-[#111318]/20">
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div className="flex min-w-0 items-center gap-3">
               <Avatar name={idea.author.profile?.displayName ?? 'Member'} size="sm" />
               <div className="min-w-0">
-                <h3 className="break-words text-base font-semibold text-slate-900">{idea.title}</h3>
-                <p className="text-xs tabular-nums text-slate-500">
+                <h3 className="break-words text-base font-semibold text-[#111318]">{idea.title}</h3>
+                <p className="text-xs tabular-nums text-[#4B5563]">
                   By {idea.author.profile?.displayName ?? 'Member'} ·{' '}
                   {new Date(idea.createdAt).toLocaleDateString()}
                 </p>
               </div>
             </div>
             <div className="flex flex-wrap items-center gap-1.5">
-              {activeTab === 'all' ? <Badge tone="lavender">Idea</Badge> : null}
-              <Badge tone="blue">{idea.stage}</Badge>
+              <Badge tone="lavender" dot>
+                Idea
+              </Badge>
+              <Badge tone="obsidian">{idea.stage}</Badge>
             </div>
           </div>
 
-          <p className="text-sm leading-relaxed text-slate-700">{idea.summary}</p>
+          <p className="text-sm leading-relaxed text-[#4B5563]">{idea.summary}</p>
 
           <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
             <div className="flex flex-wrap gap-1.5">
@@ -294,8 +298,9 @@ export default function FeedPage() {
                 </Badge>
               ))}
             </div>
-            <Button variant="ghost" size="sm" onClick={() => void handleInspect(idea.id)}>
-              Inspect ({idea._count?.comments ?? 0} comments)
+            <Button variant="secondary" size="sm" onClick={() => void handleInspect(idea.id)}>
+              <span>Inspect ({idea._count?.comments ?? 0})</span>
+              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
             </Button>
           </div>
         </Card>
@@ -307,28 +312,30 @@ export default function FeedPage() {
     const leadName = project.members?.[0]?.user?.profile?.displayName ?? 'Workspace team';
     return (
       <CalmReveal key={`project-${project.id}`} delay={Math.min(idx * 0.03, 0.15)}>
-        <Card className="space-y-3">
+        <Card className="space-y-3.5 transition-colors hover:border-[#111318]/20">
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div className="flex min-w-0 items-center gap-3">
-              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-cyan-200/80 bg-cyan-50 text-cyan-700">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl bg-[#DFF2FF] text-[#111318]">
                 <FolderKanban className="h-4 w-4" aria-hidden="true" />
               </div>
               <div className="min-w-0">
-                <h3 className="break-words text-base font-semibold text-slate-900">
+                <h3 className="break-words text-base font-semibold text-[#111318]">
                   {project.name}
                 </h3>
-                <p className="text-xs tabular-nums text-slate-500">
+                <p className="text-xs tabular-nums text-[#4B5563]">
                   Lead: {leadName} · Updated {new Date(project.updatedAt).toLocaleDateString()}
                 </p>
               </div>
             </div>
             <div className="flex flex-wrap items-center gap-1.5">
-              {activeTab === 'all' ? <Badge tone="cyan">Project</Badge> : null}
-              <Badge tone="blue">{project.stage}</Badge>
+              <Badge tone="blue" dot>
+                Project
+              </Badge>
+              <Badge tone="obsidian">{project.stage}</Badge>
             </div>
           </div>
 
-          <p className="text-sm leading-relaxed text-slate-700">{project.description}</p>
+          <p className="text-sm leading-relaxed text-[#4B5563]">{project.description}</p>
 
           <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
             <div className="flex flex-wrap items-center gap-1.5">
@@ -341,10 +348,11 @@ export default function FeedPage() {
             </div>
             <Link
               href="/workspace"
-              className="inline-flex min-h-[36px] items-center gap-1 rounded-lg px-2.5 text-xs font-semibold text-sky-700 transition-colors hover:bg-sky-50 hover:text-sky-900"
+              aria-label={`Open ${project.name} in Workspace`}
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-[#111318] px-3.5 text-xs font-medium text-white transition-colors hover:bg-[#232732]"
             >
-              <span>Open Workspace</span>
-              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Open</span>
+              <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
             </Link>
           </div>
         </Card>
@@ -352,21 +360,63 @@ export default function FeedPage() {
     );
   }
 
-  function renderPulseContent() {
+  function renderPulseRail() {
     return (
       <div className="space-y-4">
-        <Card className="space-y-3">
+        <Card tone="obsidian" className="space-y-4">
           <div className="flex items-center justify-between gap-2">
-            <h2 className="text-sm font-semibold text-slate-900">Active Public Projects</h2>
-            <Badge tone="cyan">Live</Badge>
+            <h2 className="text-base font-semibold text-white">Builder Pulse</h2>
+            <Badge tone="lime" dot>
+              Live
+            </Badge>
           </div>
+
+          <div className="grid grid-cols-2 gap-2.5">
+            <div className="rounded-2xl border border-white/10 bg-[#1B1F27] p-3">
+              <p className="text-lg font-semibold tabular-nums text-white">{ideas.length}</p>
+              <p className="text-[11px] text-slate-300">Ideas loaded</p>
+            </div>
+            <div className="rounded-2xl border border-white/10 bg-[#1B1F27] p-3">
+              <p className="text-lg font-semibold tabular-nums text-[#C8F352]">{projects.length}</p>
+              <p className="text-[11px] text-slate-300">Public projects</p>
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-2">
+            <Link href="/validate" className="block">
+              <Button size="sm" variant="accent" className="w-full justify-between">
+                <span>Open Validation Lab</span>
+                <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+              </Button>
+            </Link>
+            <Link href="/workspace" className="block">
+              <Button
+                size="sm"
+                variant="secondary"
+                className="w-full justify-between border-white/15 bg-[#1B1F27] text-white hover:bg-[#252B36]"
+              >
+                <span>Launch Workspace</span>
+                <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+              </Button>
+            </Link>
+          </div>
+        </Card>
+
+        <Card className="space-y-3.5">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-sm font-semibold text-[#111318]">Active Public Projects</h2>
+            <Badge tone="blue" dot>
+              Live
+            </Badge>
+          </div>
+
           {pulseProjects.length === 0 ? (
-            <div className="space-y-3 rounded-xl border border-dashed border-slate-200 bg-slate-50/70 p-3.5">
-              <p className="text-xs leading-relaxed text-slate-600">
+            <div className="space-y-3 rounded-2xl border border-dashed border-[#E5E7EB] bg-[#F5F6F8] p-3.5">
+              <p className="text-xs leading-relaxed text-[#4B5563]">
                 No public projects yet — start the first workspace
               </p>
               <Link href="/workspace" className="inline-block">
-                <Button size="sm" variant="outline">
+                <Button size="sm" variant="secondary">
                   Start Workspace
                 </Button>
               </Link>
@@ -376,53 +426,40 @@ export default function FeedPage() {
               {pulseProjects.map((project) => (
                 <li
                   key={project.id}
-                  className="rounded-xl border border-slate-200/80 bg-slate-50/60 p-3"
+                  className="rounded-2xl border border-[#E6E8EC] bg-[#F5F6F8]/70 p-3"
                 >
                   <div className="flex items-start justify-between gap-2">
-                    <p className="min-w-0 truncate text-sm font-medium text-slate-900">
+                    <p className="min-w-0 truncate text-sm font-medium text-[#111318]">
                       {project.name}
                     </p>
-                    <Badge tone="blue">{project.stage}</Badge>
+                    <Badge tone="neutral">{project.stage}</Badge>
                   </div>
-                  <p className="mt-1 line-clamp-2 text-xs text-slate-600">{project.description}</p>
+                  <p className="mt-1 line-clamp-2 text-xs text-[#4B5563]">{project.description}</p>
                 </li>
               ))}
             </ul>
           )}
-        </Card>
 
-        <Card tone="subtle" className="space-y-3">
-          <h2 className="text-sm font-semibold text-slate-900">Quick Start</h2>
-          <div className="space-y-2">
+          <div className="space-y-1.5 border-t border-[#E5E7EB] pt-3">
             <Link
               href="/profile"
-              className="flex min-h-[36px] items-center justify-between rounded-xl border border-slate-200/80 bg-white px-3 py-2 text-xs font-medium text-slate-700 transition-colors hover:border-sky-200 hover:text-slate-900"
+              className="flex min-h-[38px] items-center justify-between rounded-2xl px-3 py-1.5 text-xs font-medium text-[#111318] hover:bg-[#F5F6F8]"
             >
               <span className="flex items-center gap-2">
-                <Compass className="h-3.5 w-3.5 text-sky-600" aria-hidden="true" />
+                <Compass className="h-3.5 w-3.5 text-[#4B5563]" aria-hidden="true" />
                 Complete your builder profile
               </span>
-              <ArrowRight className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
+              <ArrowRight className="h-3.5 w-3.5 text-[#6B7280]" aria-hidden="true" />
             </Link>
             <Link
               href="/discover"
-              className="flex min-h-[36px] items-center justify-between rounded-xl border border-slate-200/80 bg-white px-3 py-2 text-xs font-medium text-slate-700 transition-colors hover:border-sky-200 hover:text-slate-900"
+              className="flex min-h-[38px] items-center justify-between rounded-2xl px-3 py-1.5 text-xs font-medium text-[#111318] hover:bg-[#F5F6F8]"
             >
               <span className="flex items-center gap-2">
-                <Users className="h-3.5 w-3.5 text-violet-600" aria-hidden="true" />
+                <Users className="h-3.5 w-3.5 text-[#4B5563]" aria-hidden="true" />
                 Find teammates in Discover
               </span>
-              <ArrowRight className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
-            </Link>
-            <Link
-              href="/workspace"
-              className="flex min-h-[36px] items-center justify-between rounded-xl border border-slate-200/80 bg-white px-3 py-2 text-xs font-medium text-slate-700 transition-colors hover:border-sky-200 hover:text-slate-900"
-            >
-              <span className="flex items-center gap-2">
-                <FolderKanban className="h-3.5 w-3.5 text-cyan-600" aria-hidden="true" />
-                Launch a project workspace
-              </span>
-              <ArrowRight className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
+              <ArrowRight className="h-3.5 w-3.5 text-[#6B7280]" aria-hidden="true" />
             </Link>
           </div>
         </Card>
@@ -434,12 +471,22 @@ export default function FeedPage() {
     <div className="space-y-6">
       <PageHeader
         title="Ecosystem Feed"
-        description="Publish ideas, follow active public workspaces, and collaborate through focused discussion."
-        badge={<Badge tone="lavender">IDEA · BUILD</Badge>}
+        description="Publish ideas, follow active public workspaces, and turn builder discussions into verified outcomes."
+        badge={
+          <div className="flex flex-wrap items-center gap-1.5">
+            <Badge tone="lavender" dot>
+              {ideas.length} Ideas
+            </Badge>
+            <Badge tone="blue" dot>
+              {projects.length} Active Projects
+            </Badge>
+          </div>
+        }
         actions={
           <>
             <Button
               size="sm"
+              variant="primary"
               onClick={handleToggleComposer}
               aria-expanded={composerOpen}
               aria-controls="idea-composer-panel"
@@ -448,7 +495,7 @@ export default function FeedPage() {
               <span>{composerOpen ? 'Hide Composer' : 'Publish Idea'}</span>
             </Button>
             <Link href="/workspace">
-              <Button size="sm" variant="outline">
+              <Button size="sm" variant="secondary">
                 New Project
               </Button>
             </Link>
@@ -465,8 +512,8 @@ export default function FeedPage() {
         <Card id="idea-composer-panel" className="space-y-4">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <Lightbulb className="h-4 w-4 text-sky-600" aria-hidden="true" />
-              <h2 className="text-base font-semibold text-slate-900">Publish an idea</h2>
+              <Lightbulb className="h-4 w-4 text-[#111318]" aria-hidden="true" />
+              <h2 className="text-base font-semibold text-[#111318]">Publish an idea</h2>
             </div>
             <Button variant="ghost" size="sm" onClick={() => setComposerOpen(false)}>
               Close
@@ -483,14 +530,14 @@ export default function FeedPage() {
                 placeholder="Idea title"
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
-                className="min-w-0 rounded-lg border border-slate-300 px-3 py-2 text-sm disabled:opacity-60 sm:col-span-2"
+                className="min-w-0 rounded-2xl border border-[#E2E5EB] bg-[#F5F6F8]/60 px-3.5 py-2 text-sm disabled:opacity-60 sm:col-span-2"
               />
               <select
                 aria-label="Journey stage"
                 disabled={publishing}
                 value={stage}
                 onChange={(e) => setStage(e.target.value as JourneyStage)}
-                className="min-h-[38px] rounded-lg border border-slate-300 px-3 py-2 text-sm disabled:opacity-60"
+                className="min-h-[38px] rounded-2xl border border-[#E2E5EB] bg-white px-3.5 py-2 text-sm disabled:opacity-60"
               >
                 {STAGES.map((s) => (
                   <option key={s} value={s}>
@@ -507,7 +554,7 @@ export default function FeedPage() {
               placeholder="Describe the problem, solution, and target impact..."
               value={summary}
               onChange={(e) => setSummary(e.target.value)}
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm disabled:opacity-60"
+              className="w-full rounded-2xl border border-[#E2E5EB] bg-[#F5F6F8]/60 px-3.5 py-2.5 text-sm disabled:opacity-60"
             />
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <input
@@ -516,7 +563,7 @@ export default function FeedPage() {
                 placeholder="Tags (comma-separated, e.g. climate, ai)"
                 value={tagsRaw}
                 onChange={(e) => setTagsRaw(e.target.value)}
-                className="w-full min-w-0 rounded-lg border border-slate-300 px-3 py-2 text-sm disabled:opacity-60 sm:flex-1"
+                className="w-full min-w-0 rounded-2xl border border-[#E2E5EB] bg-[#F5F6F8]/60 px-3.5 py-2 text-sm disabled:opacity-60 sm:flex-1"
               />
               <Button type="submit" disabled={publishing}>
                 {publishing ? 'Publishing...' : 'Publish idea'}
@@ -526,59 +573,85 @@ export default function FeedPage() {
         </Card>
       ) : null}
 
-      {/* Mobile collapsible Community Pulse & Quick Start drawer */}
-      <div className="lg:hidden">
-        <Card className="p-3">
+      {/* Mobile collapsible Builder Pulse rail */}
+      <div className="xl:hidden">
+        <Card className="p-3.5">
           <button
             type="button"
             aria-expanded={pulseOpenMobile}
             aria-controls="mobile-pulse-rail"
             onClick={() => setPulseOpenMobile((prev) => !prev)}
-            className="flex min-h-[36px] w-full items-center justify-between gap-2 rounded-lg px-2 py-1 text-left text-sm font-semibold text-slate-900"
+            className="flex min-h-[38px] w-full items-center justify-between gap-2 rounded-2xl px-2 py-1 text-left text-sm font-semibold text-[#111318]"
           >
-            <span>Community Pulse & Quick Start</span>
+            <span>Builder Pulse & Active Projects</span>
             {pulseOpenMobile ? (
-              <ChevronUp className="h-4 w-4 text-slate-500" aria-hidden="true" />
+              <ChevronUp className="h-4 w-4 text-[#4B5563]" aria-hidden="true" />
             ) : (
-              <ChevronDown className="h-4 w-4 text-slate-500" aria-hidden="true" />
+              <ChevronDown className="h-4 w-4 text-[#4B5563]" aria-hidden="true" />
             )}
           </button>
           {pulseOpenMobile ? (
             <div id="mobile-pulse-rail" className="mt-3">
-              {renderPulseContent()}
+              {renderPulseRail()}
             </div>
           ) : null}
         </Card>
       </div>
 
-      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
+      <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_320px]">
         <div className="min-w-0 space-y-5">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div
-              role="tablist"
-              aria-label="Feed view tabs"
-              className="inline-flex w-full flex-wrap gap-1 rounded-xl border border-slate-200/90 bg-slate-100/80 p-1 sm:w-auto"
-            >
-              {VIEW_TABS.map((tab) => {
-                const selected = activeTab === tab.id;
-                return (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={selected}
-                    onClick={() => setActiveTab(tab.id)}
-                    className={`min-h-[36px] flex-1 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors sm:flex-initial ${
-                      selected
-                        ? 'bg-white text-slate-900 shadow-sm ring-1 ring-slate-900/[0.06]'
-                        : 'text-slate-600 hover:text-slate-900'
-                    }`}
-                  >
-                    {tab.label}
-                  </button>
-                );
-              })}
-            </div>
+          {/* 3-Tile Pastel Bento Summary Row */}
+          <div className="grid gap-3 sm:grid-cols-3">
+            <Card tone="lavender" className="flex flex-col justify-between gap-2 p-4">
+              <span className="text-xs font-medium text-[#111318]/80">Ideas Loaded</span>
+              <p className="text-2xl font-semibold tabular-nums text-[#111318]">{ideas.length}</p>
+            </Card>
+            <Card tone="sky" className="flex flex-col justify-between gap-2 p-4">
+              <span className="text-xs font-medium text-[#111318]/80">Active Projects</span>
+              <p className="text-2xl font-semibold tabular-nums text-[#111318]">{projects.length}</p>
+            </Card>
+            <Card tone="lime" className="flex items-center justify-between gap-3 p-4">
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5 text-xs font-semibold text-[#111318]">
+                  <FlaskConical className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span>Validation Lab</span>
+                </div>
+                <p className="mt-1 text-xs text-[#111318]/85">Earn Proof-of-Impact</p>
+              </div>
+              <Link
+                href="/validate"
+                aria-label="Go to Validation Lab"
+                className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#111318] text-white transition-transform hover:scale-105"
+              >
+                <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
+              </Link>
+            </Card>
+          </div>
+
+          <div
+            role="tablist"
+            aria-label="Feed view tabs"
+            className="inline-flex w-full flex-wrap gap-1.5 rounded-full border border-[#E5E7EB] bg-white p-1.5 sm:w-auto"
+          >
+            {VIEW_TABS.map((tab) => {
+              const selected = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={selected}
+                  onClick={() => setActiveTab(tab.id)}
+                  className={`min-h-[38px] flex-1 rounded-full px-4 py-1.5 text-xs font-medium transition-colors sm:flex-initial ${
+                    selected
+                      ? 'bg-[#111318] text-white shadow-sm'
+                      : 'text-[#4B5563] hover:bg-[#F5F6F8] hover:text-[#111318]'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              );
+            })}
           </div>
 
           <FilterToolbar>
@@ -588,13 +661,13 @@ export default function FeedPage() {
                 placeholder="Search ideas & projects..."
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                className="w-full min-w-0 rounded-xl border border-slate-200/90 bg-white px-3 py-1.5 text-sm sm:w-64"
+                className="w-full min-w-0 rounded-full border border-[#E2E5EB] bg-[#F5F6F8]/70 px-4 py-1.5 text-sm sm:w-64"
               />
               <select
                 aria-label="Filter by stage"
                 value={stageFilter}
                 onChange={(e) => setStageFilter(e.target.value as JourneyStage | '')}
-                className="min-h-[36px] rounded-xl border border-slate-200/90 bg-white px-3 py-1.5 text-sm"
+                className="min-h-[38px] rounded-full border border-[#E2E5EB] bg-white px-3.5 py-1.5 text-sm"
               >
                 <option value="">All stages</option>
                 {STAGES.map((s) => (
@@ -676,29 +749,29 @@ export default function FeedPage() {
           )}
 
           {selectedIdea ? (
-            <Card className="space-y-4 border-blue-200 bg-blue-50/30">
+            <Card className="space-y-4 border-[#111318]/20">
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
-                  <h2 className="break-words text-lg font-semibold text-slate-900">
+                  <h2 className="break-words text-lg font-semibold text-[#111318]">
                     {selectedIdea.title}
                   </h2>
-                  <p className="text-sm text-slate-600">{selectedIdea.summary}</p>
+                  <p className="text-sm text-[#4B5563]">{selectedIdea.summary}</p>
                 </div>
                 <Button variant="ghost" size="sm" onClick={() => setSelectedIdea(null)}>
                   Close
                 </Button>
               </div>
               <div className="space-y-2">
-                <h3 className="text-sm font-semibold text-slate-800">Discussion</h3>
+                <h3 className="text-sm font-semibold text-[#111318]">Discussion</h3>
                 {selectedIdea.comments.length === 0 ? (
-                  <p className="text-sm text-slate-500">No comments yet.</p>
+                  <p className="text-sm text-[#4B5563]">No comments yet.</p>
                 ) : (
                   selectedIdea.comments.map((c) => (
-                    <div key={c.id} className="rounded-lg border border-slate-200 bg-white p-3 text-sm">
-                      <p className="font-medium text-slate-800">
+                    <div key={c.id} className="rounded-2xl border border-[#E6E8EC] bg-[#F5F6F8] p-3 text-sm">
+                      <p className="font-medium text-[#111318]">
                         {c.author.profile?.displayName ?? 'Member'}
                       </p>
-                      <p className="text-slate-700">{c.body}</p>
+                      <p className="text-[#4B5563]">{c.body}</p>
                     </div>
                   ))
                 )}
@@ -711,7 +784,7 @@ export default function FeedPage() {
                   placeholder="Add a comment..."
                   value={commentBody}
                   onChange={(e) => setCommentBody(e.target.value)}
-                  className="w-full min-w-0 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm disabled:opacity-60 sm:flex-1"
+                  className="w-full min-w-0 rounded-full border border-[#E2E5EB] bg-white px-4 py-2 text-sm disabled:opacity-60 sm:flex-1"
                 />
                 <Button type="submit" size="sm" disabled={commenting}>
                   {commenting ? 'Posting...' : 'Comment'}
@@ -721,8 +794,8 @@ export default function FeedPage() {
           ) : null}
         </div>
 
-        <aside aria-label="Community Pulse and Quick Start" className="hidden lg:block">
-          {renderPulseContent()}
+        <aside aria-label="Builder Pulse and Active Projects" className="hidden xl:block">
+          {renderPulseRail()}
         </aside>
       </div>
     </div>

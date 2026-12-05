@@ -8,16 +8,16 @@ export interface PageHeaderProps {
 }
 
 /**
- * Consistent architectural page header with balanced title, subtitle, and right-aligned controls.
+ * Editorial Bento page header with crisp bold title, inline subtitle, and pill actions.
  */
 export function PageHeader({ title, description, badge, actions }: PageHeaderProps) {
   return (
-    <div className="flex flex-col gap-4 border-b border-slate-200/75 pb-5 sm:flex-row sm:items-end sm:justify-between">
+    <div className="flex flex-col gap-4 border-b border-[#E5E7EB] pb-5 sm:flex-row sm:items-end sm:justify-between">
       <div className="min-w-0">
-        <h1 className="text-2xl font-semibold tracking-tight text-slate-900 sm:text-3xl">
+        <h1 className="text-2xl font-semibold tracking-tight text-[#111318] sm:text-3xl">
           {title}
         </h1>
-        <p className="mt-1 text-sm text-slate-600">{description}</p>
+        <p className="mt-1 text-sm text-[#4B5563]">{description}</p>
       </div>
       {(badge || actions) ? (
         <div className="flex shrink-0 flex-wrap items-center gap-2">
@@ -35,12 +35,12 @@ export interface FilterToolbarProps {
 }
 
 /**
- * Frosted glass toolbar container for symmetric filter pills, tabs, and search controls.
+ * Crisp Bento toolbar container for segmented pills, filters, and search inputs.
  */
 export function FilterToolbar({ children, className = '' }: FilterToolbarProps) {
   return (
     <div
-      className={`flex flex-col gap-3 rounded-2xl border border-slate-200/75 bg-white/75 p-3 backdrop-blur-md shadow-[0_1px_2px_rgba(15,23,42,0.03)] sm:flex-row sm:items-center sm:justify-between ${className}`.trim()}
+      className={`flex flex-col gap-3 rounded-[20px] border border-[#E6E8EC] bg-white/95 p-3 backdrop-blur-md shadow-[0_2px_10px_rgba(17,19,24,0.03)] sm:flex-row sm:items-center sm:justify-between ${className}`.trim()}
     >
       {children}
     </div>

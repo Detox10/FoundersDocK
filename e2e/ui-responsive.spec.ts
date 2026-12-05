@@ -32,9 +32,9 @@ test.describe('INNOVANTA 2.0 UI-004 Floating Glass Dock, Responsive & Reduced-Mo
       () => document.documentElement.scrollWidth > window.innerWidth,
     );
     expect(desktopFeedOverflow).toBe(false);
-    const dock = desktopPage.getByRole('navigation', { name: 'Floating dock navigation' });
-    await expect(dock).toBeVisible();
-    await expect(dock.getByRole('link', { name: /Validate/i })).toBeVisible();
+    const desktopNav = desktopPage.getByRole('navigation', { name: 'Primary Bento navigation' });
+    await expect(desktopNav).toBeVisible();
+    await expect(desktopNav.getByRole('link', { name: /Validate/i })).toBeVisible();
 
     await desktopPage.getByRole('button', { name: 'More routes' }).click();
     await expect(desktopPage.getByRole('region', { name: 'All ecosystem routes' })).toBeVisible();

@@ -1,10 +1,10 @@
 # INNOVANTA 2.0 — Project Sync & Master Governance Baseline
 
-> **Last Synchronized:** 2026-12-05 (Task `INNO-UPG-004`, branch `feat/v0.2-ui-validation-mvp`)
+> **Last Synchronized:** 2026-12-05 (Task `INNO-UI-101`, branch `feat/v0.2-bento-ui-overhaul`)
 > **Single Source of Truth:** All implementation agents and reviewers MUST read this file before starting work on `innovanta-monorepo/`.
 
 ## 1. Release Context
-- **Target Release:** `v0.1.0-beta.1` (Launch Gate: Controlled Public Beta; `v0.2.0` UI & Validation Lab MVP waves verified on localhost on `feat/v0.2-ui-validation-mvp`, continuing from `7d70720`)
+- **Target Release:** `v0.1.0-beta.1` (Launch Gate: Controlled Public Beta; `v0.2.0` Bento UI overhaul Wave 1 staged on `feat/v0.2-bento-ui-overhaul`, branched from `feat/v0.2-ui-validation-mvp` @ `371568e`)
 - **Repository:** `https://github.com/Detox10/innovanta-2.0.git`
 - **Active Branch:** `feat/v0.2-ui-validation-mvp` (branched cleanly from `release/v0.1.0-beta.1` @ `f0a4394`)
 - **Primary Runtimes & Verified Manifest Versions:**

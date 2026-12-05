@@ -1,6 +1,16 @@
 import type { HTMLAttributes, ReactNode } from 'react';
 
-export type CardTone = 'default' | 'subtle' | 'accent' | 'glass';
+export type CardTone =
+  | 'default'
+  | 'subtle'
+  | 'accent'
+  | 'glass'
+  | 'obsidian'
+  | 'lime'
+  | 'lavender'
+  | 'sky'
+  | 'blush'
+  | 'sand';
 
 export interface CardProps extends HTMLAttributes<HTMLDivElement> {
   tone?: CardTone;
@@ -9,22 +19,34 @@ export interface CardProps extends HTMLAttributes<HTMLDivElement> {
 
 const TONE_CLASSES: Record<CardTone, string> = {
   default:
-    'border border-slate-200/75 bg-white/90 backdrop-blur-sm shadow-[0_1px_3px_rgba(15,23,42,0.04)]',
+    'border border-[#E6E8EC] bg-white text-[#111318] shadow-[0_2px_12px_rgba(17,19,24,0.03)]',
   subtle:
-    'border border-slate-200/70 bg-slate-50/75 backdrop-blur-sm',
+    'border border-[#E5E7EB] bg-[#EEF0F4]/80 text-[#111318]',
   accent:
-    'border border-sky-200/70 bg-gradient-to-br from-white/95 via-sky-50/50 to-violet-50/40 backdrop-blur-md shadow-[0_6px_24px_rgba(2,132,199,0.07)]',
+    'border border-[#DCE4B8] bg-gradient-to-br from-white via-[#F9FCEB] to-[#EEF2FF]/60 text-[#111318] shadow-[0_6px_24px_rgba(17,19,24,0.05)]',
   glass:
-    'border border-white/75 bg-white/80 ring-1 ring-slate-900/[0.05] backdrop-blur-xl shadow-[0_8px_30px_rgba(15,23,42,0.06)]',
+    'border border-white/80 bg-white/85 text-[#111318] ring-1 ring-[#111318]/[0.05] backdrop-blur-xl shadow-[0_8px_30px_rgba(17,19,24,0.06)]',
+  obsidian:
+    'border border-[#1B1F27] bg-[#111318] text-white shadow-[0_12px_32px_rgba(17,19,24,0.18)]',
+  lime:
+    'border border-[#B6E13D] bg-[#C8F352] text-[#111318] shadow-[0_4px_16px_rgba(17,19,24,0.05)]',
+  lavender:
+    'border border-[#D8CEFA] bg-[#EAE4FF] text-[#111318]',
+  sky:
+    'border border-[#C5E4FA] bg-[#DFF2FF] text-[#111318]',
+  blush:
+    'border border-[#F9D0DE] bg-[#FDE7EF] text-[#111318]',
+  sand:
+    'border border-[#F5DFB5] bg-[#FEF0D7] text-[#111318]',
 };
 
 /**
- * Clean architectural Card container with Apple-inspired glassmorphic depth.
+ * Modern Bento Card container supporting pure-white, dark obsidian, lime, and pastel surface tints.
  */
 export function Card({ tone = 'default', className = '', children, ...props }: CardProps) {
   return (
     <div
-      className={`rounded-2xl p-5 ${TONE_CLASSES[tone]} ${className}`.trim()}
+      className={`rounded-[24px] p-5 ${TONE_CLASSES[tone]} ${className}`.trim()}
       {...props}
     >
       {children}

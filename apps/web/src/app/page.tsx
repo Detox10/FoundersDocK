@@ -1,269 +1,267 @@
 import Link from 'next/link';
 import {
   ArrowRight,
+  ArrowUpRight,
   Compass,
   FlaskConical,
   FolderKanban,
   Lightbulb,
   Rocket,
   ShieldCheck,
-  Sparkles,
   Users,
 } from 'lucide-react';
 import { Badge, Button, Card } from '@innovanta/ui';
 import type { JourneyStage } from '@innovanta/types';
 import { CalmReveal, InteractiveSurface, JourneyStageRibbon } from '../components/motion/MotionSystem';
 
-const VALUE_PILLARS = [
+const STAGES: {
+  stage: JourneyStage;
+  title: string;
+  summary: string;
+  href: string;
+  icon: typeof Lightbulb;
+  tintClass: string;
+}[] = [
   {
-    key: 'BUILD',
-    tone: 'blue' as const,
-    eyebrow: '01 · BUILD',
-    title: 'Ship with real builders',
-    description:
-      'Turn raw concepts into active workspaces with role-aligned collaborators, scoped tasks, and milestone tracking.',
-    ctaLabel: 'Open Workspace',
+    stage: 'IDEA',
+    title: 'Capture Ideas',
+    summary: 'Publish problem statements and spark candid peer critique.',
+    href: '/feed',
+    icon: Lightbulb,
+    tintClass: 'bg-[#EAE4FF] text-[#111318]',
+  },
+  {
+    stage: 'CONNECT',
+    title: 'Find Builders',
+    summary: 'Discover teammates matched by real skills and location.',
+    href: '/discover',
+    icon: Users,
+    tintClass: 'bg-[#DFF2FF] text-[#111318]',
+  },
+  {
+    stage: 'BUILD',
+    title: 'Ship in Workspaces',
+    summary: 'Track structured tasks, milestones, and team momentum.',
     href: '/workspace',
-    statusLabel: 'Live in Beta',
     icon: FolderKanban,
+    tintClass: 'bg-[#C8F352] text-[#111318]',
   },
   {
-    key: 'VALIDATE',
-    tone: 'lavender' as const,
-    eyebrow: '02 · VALIDATE',
-    title: 'Stress-test with honest users',
-    description:
-      'Launch structured user testing campaigns with concrete missions, earn verified reputation on helpful findings, and trace shipped fixes.',
-    ctaLabel: 'Open Validation Lab',
-    href: '/validate',
-    statusLabel: 'Live in Validation Lab',
-    icon: FlaskConical,
-  },
-  {
-    key: 'PROVE',
-    tone: 'cyan' as const,
-    eyebrow: '03 · PROVE',
-    title: 'Turn shipped work into proof',
-    description:
-      'Publish live demos to the Launch Showcase and connect every shipped artifact to your verifiable builder profile.',
-    ctaLabel: 'View Showcase',
+    stage: 'LAUNCH',
+    title: 'Show Impact',
+    summary: 'Publish shipped outcomes with verifiable repository links.',
     href: '/showcase',
-    statusLabel: 'Live in Beta',
-    icon: ShieldCheck,
+    icon: Rocket,
+    tintClass: 'bg-[#FEF0D7] text-[#111318]',
+  },
+  {
+    stage: 'GROW',
+    title: 'Prove Reputation',
+    summary: 'Build a public Proof-of-Impact profile backed by tested fixes.',
+    href: '/profile',
+    icon: Compass,
+    tintClass: 'bg-[#FDE7EF] text-[#111318]',
   },
 ];
 
-const STAGES: { stage: JourneyStage; summary: string; href: string; icon: typeof Lightbulb }[] = [
-  { stage: 'IDEA', summary: 'Capture ideas and spark candid discussion.', href: '/feed', icon: Lightbulb },
-  { stage: 'CONNECT', summary: 'Discover builders, mentors, and collaborators.', href: '/discover', icon: Users },
-  { stage: 'BUILD', summary: 'Execute in shared project workspaces.', href: '/workspace', icon: FolderKanban },
-  { stage: 'LAUNCH', summary: 'Showcase shipped outcomes and demos.', href: '/showcase', icon: Rocket },
-  { stage: 'GROW', summary: 'Build verifiable proof on your profile.', href: '/profile', icon: Compass },
-];
-
-function HeroPixelAccent() {
+function HeroPixelEmblem() {
   return (
-    <div
-      className="hidden shrink-0 items-center justify-center rounded-2xl border border-slate-200/80 bg-white/80 p-4 shadow-sm backdrop-blur-md lg:flex"
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      viewBox="0 0 84 84"
+      width="72"
+      height="72"
+      shapeRendering="crispEdges"
       aria-hidden="true"
+      className="shrink-0 rounded-2xl bg-[#111318] p-2"
     >
-      <svg
-        xmlns="http://www.w3.org/2000/svg"
-        viewBox="0 0 180 180"
-        width="164"
-        height="164"
-        shapeRendering="crispEdges"
-        className="block"
-      >
-        <rect width="180" height="180" rx="14" fill="#F8FAFC" />
-        <rect x="16" y="16" width="148" height="148" rx="8" fill="#EFF6FF" />
-        {/* 5 connected builder nodes representing IDEA -> CONNECT -> BUILD -> LAUNCH -> GROW */}
-        <rect x="28" y="116" width="20" height="20" fill="#7C3AED" />
-        <rect x="32" y="120" width="12" height="12" fill="#EDE9FE" />
-        <rect x="52" y="124" width="12" height="4" fill="#CBD5E1" />
-
-        <rect x="68" y="96" width="20" height="20" fill="#0284C7" />
-        <rect x="72" y="100" width="12" height="12" fill="#E0F2FE" />
-        <rect x="92" y="104" width="12" height="4" fill="#CBD5E1" />
-
-        <rect x="108" y="76" width="20" height="20" fill="#2563EB" />
-        <rect x="112" y="80" width="12" height="12" fill="#DBEAFE" />
-        <rect x="116" y="60" width="4" height="12" fill="#94A3B8" />
-
-        <rect x="108" y="36" width="20" height="20" fill="#06B6D4" />
-        <rect x="112" y="40" width="12" height="12" fill="#CFFAFE" />
-        <rect x="132" y="44" width="12" height="4" fill="#94A3B8" />
-
-        <rect x="136" y="36" width="16" height="16" fill="#0F172A" />
-        <rect x="140" y="40" width="8" height="8" fill="#38BDF8" />
-
-        {/* Calm architectural horizon grid dots */}
-        <rect x="28" y="32" width="4" height="4" fill="#CBD5E1" />
-        <rect x="44" y="32" width="4" height="4" fill="#CBD5E1" />
-        <rect x="60" y="32" width="4" height="4" fill="#CBD5E1" />
-        <rect x="28" y="48" width="4" height="4" fill="#CBD5E1" />
-        <rect x="44" y="48" width="4" height="4" fill="#CBD5E1" />
-        <rect x="136" y="132" width="16" height="4" fill="#0284C7" />
-        <rect x="104" y="132" width="24" height="4" fill="#CBD5E1" />
-      </svg>
-    </div>
+      <rect width="84" height="84" rx="12" fill="#111318" />
+      <rect x="12" y="54" width="12" height="12" fill="#EAE4FF" />
+      <rect x="28" y="58" width="8" height="4" fill="#6B7280" />
+      <rect x="40" y="38" width="12" height="12" fill="#C8F352" />
+      <rect x="56" y="42" width="6" height="4" fill="#6B7280" />
+      <rect x="64" y="18" width="12" height="12" fill="#FFFFFF" />
+      <rect x="12" y="18" width="6" height="6" fill="#374151" />
+      <rect x="24" y="18" width="6" height="6" fill="#374151" />
+    </svg>
   );
 }
 
 export default function HomePage() {
   return (
-    <div className="min-h-screen bg-canvas">
-      <header className="sticky top-0 z-20 border-b border-slate-200/80 bg-white/85 backdrop-blur-md">
+    <div className="min-h-screen bg-[#F5F6F8] text-[#111318]">
+      <header className="sticky top-0 z-20 border-b border-[#E5E7EB] bg-[#F5F6F8]/90 backdrop-blur-xl">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
           <Link
             href="/"
-            className="inline-flex min-h-[36px] items-center gap-2 rounded-lg px-1 font-semibold tracking-tight text-slate-900"
+            className="inline-flex min-h-[38px] items-center gap-2.5 rounded-full px-1 font-semibold tracking-tight text-[#111318]"
           >
-            <span className="h-2.5 w-2.5 rounded-full bg-gradient-to-r from-sky-600 via-violet-500 to-cyan-500" />
+            <span className="inline-flex h-7 w-7 items-center justify-center rounded-xl bg-[#111318] text-[#C8F352]">
+              <svg viewBox="0 0 16 16" width="14" height="14" shapeRendering="crispEdges" aria-hidden="true">
+                <rect x="2" y="10" width="4" height="4" fill="#C8F352" />
+                <rect x="6" y="6" width="4" height="4" fill="#FFFFFF" />
+                <rect x="10" y="2" width="4" height="4" fill="#C8F352" />
+              </svg>
+            </span>
             <span>INNOVANTA 2.0</span>
           </Link>
 
-          <nav aria-label="Primary landing navigation" className="hidden items-center gap-6 md:flex">
-            <Link
-              href="/feed"
-              className="inline-flex min-h-[36px] items-center text-sm font-medium text-slate-600 transition-colors hover:text-slate-900"
-            >
-              Feed
-            </Link>
-            <Link
-              href="/discover"
-              className="inline-flex min-h-[36px] items-center text-sm font-medium text-slate-600 transition-colors hover:text-slate-900"
-            >
-              Discover
-            </Link>
-            <Link
-              href="/workspace"
-              className="inline-flex min-h-[36px] items-center text-sm font-medium text-slate-600 transition-colors hover:text-slate-900"
-            >
-              Workspace
-            </Link>
-            <Link
-              href="/validate"
-              className="inline-flex min-h-[36px] items-center text-sm font-medium text-slate-600 transition-colors hover:text-slate-900"
-            >
-              Validate
-            </Link>
-            <Link
-              href="/showcase"
-              className="inline-flex min-h-[36px] items-center text-sm font-medium text-slate-600 transition-colors hover:text-slate-900"
-            >
-              Showcase
-            </Link>
+          <nav aria-label="Primary landing navigation" className="hidden items-center gap-1 md:flex">
+            {(
+              [
+                ['/feed', 'Feed'],
+                ['/discover', 'Discover'],
+                ['/validate', 'Validate'],
+                ['/workspace', 'Workspace'],
+                ['/showcase', 'Showcase'],
+              ] as const
+            ).map(([href, label]) => (
+              <Link
+                key={href}
+                href={href}
+                className="inline-flex min-h-[38px] items-center rounded-full px-3.5 text-sm font-medium text-[#4B5563] transition-colors hover:bg-white hover:text-[#111318]"
+              >
+                {label}
+              </Link>
+            ))}
           </nav>
 
-          <div className="flex items-center gap-2 sm:gap-3">
+          <div className="flex items-center gap-2">
             <Link
               href="/auth"
-              className="inline-flex min-h-[36px] items-center rounded-lg px-2.5 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-100 hover:text-slate-900"
+              className="inline-flex min-h-[38px] items-center rounded-full px-3 text-sm font-medium text-[#111318] transition-colors hover:bg-white"
             >
               Sign in
             </Link>
             <Link href="/feed">
-              <Button size="sm">Open Feed</Button>
+              <Button size="sm" variant="primary">
+                Start Building
+              </Button>
             </Link>
           </div>
         </div>
       </header>
 
-      <main className="mx-auto max-w-6xl space-y-12 px-4 py-10 sm:px-6 sm:py-14">
+      <main className="mx-auto max-w-6xl space-y-10 px-4 py-8 sm:px-6 sm:py-12">
+        {/* Asymmetric Bento Hero Grid */}
         <CalmReveal>
-          <Card tone="accent" className="p-6 sm:p-10">
-            <div className="flex flex-col gap-8 lg:flex-row lg:items-center lg:justify-between">
-              <div className="min-w-0 max-w-2xl space-y-5">
-                <Badge tone="blue">INNOVANTA 2.0 · Builder Ecosystem</Badge>
-                <h1 className="text-3xl font-semibold tracking-tight text-slate-900 sm:text-5xl sm:leading-[1.08]">
+          <section aria-label="Hero overview" className="grid gap-5 lg:grid-cols-12">
+            <Card className="flex flex-col justify-between gap-8 rounded-[28px] p-7 sm:p-10 lg:col-span-7">
+              <div className="space-y-5">
+                <Badge tone="lime" dot>
+                  INNOVANTA 2.0 · Builder Ecosystem
+                </Badge>
+                <h1 className="text-3xl font-semibold tracking-tight text-[#111318] sm:text-5xl sm:leading-[1.06]">
                   Build something that matters.
                 </h1>
-                <p className="text-base leading-relaxed text-slate-600 sm:text-lg">
+                <p className="max-w-xl text-base leading-relaxed text-[#4B5563] sm:text-lg">
                   Find builders. Collaborate on real projects. Validate with honest users. Prove
                   your impact.
                 </p>
-                <div className="flex flex-wrap items-center gap-3 pt-1">
-                  <Link href="/feed">
-                    <Button size="lg">
-                      Start Building
-                      <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                    </Button>
-                  </Link>
-                  <Link href="/discover">
-                    <Button size="lg" variant="outline">
-                      Browse Discover
-                    </Button>
-                  </Link>
-                  <Link href="/auth">
-                    <Button size="lg" variant="ghost">
-                      Create Account
-                    </Button>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-3">
+                <Link href="/feed">
+                  <Button size="lg" variant="primary">
+                    <span>Start Building</span>
+                    <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                  </Button>
+                </Link>
+                <Link href="/discover">
+                  <Button size="lg" variant="secondary">
+                    Browse Discover
+                  </Button>
+                </Link>
+                <Link href="/auth">
+                  <Button size="lg" variant="ghost">
+                    Create Account
+                  </Button>
+                </Link>
+              </div>
+            </Card>
+
+            <div className="flex flex-col gap-5 lg:col-span-5">
+              {/* Electric Lime Highlight Bento Tile */}
+              <Card tone="lime" className="flex flex-1 flex-col justify-between gap-5 rounded-[28px] p-6">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="space-y-2">
+                    <Badge tone="obsidian" dot>
+                      BUILD · VALIDATE · PROVE
+                    </Badge>
+                    <h2 className="text-xl font-semibold tracking-tight text-[#111318]">
+                      Stress-test with honest users in Validation Lab
+                    </h2>
+                  </div>
+                  <Link
+                    href="/validate"
+                    aria-label="Open Validation Lab"
+                    className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#111318] text-white transition-transform hover:scale-105"
+                  >
+                    <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
                   </Link>
                 </div>
-              </div>
 
-              <HeroPixelAccent />
-            </div>
-          </Card>
-        </CalmReveal>
+                <div className="flex items-center justify-between gap-4">
+                  <p className="text-xs font-medium leading-relaxed text-[#111318]/90">
+                    Launch mission-driven test sprints, review actionable findings, and award
+                    verifiable reputation only on proven fixes.
+                  </p>
+                  <HeroPixelEmblem />
+                </div>
+              </Card>
 
-        <CalmReveal delay={0.05}>
-          <section aria-label="Build validate prove" className="space-y-5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h2 className="text-xl font-semibold tracking-tight text-slate-900">
-                  Built for real outcomes
-                </h2>
-                <p className="text-sm text-slate-600">
-                  One continuous loop from first concept to verifiable shipped work.
-                </p>
-              </div>
-              <Badge tone="neutral">BUILD · VALIDATE · PROVE</Badge>
-            </div>
+              {/* Dark Obsidian Proof-of-Impact Graph Preview Tile */}
+              <Card tone="obsidian" className="flex flex-col justify-between gap-4 rounded-[28px] p-6">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <ShieldCheck className="h-4 w-4 text-[#C8F352]" aria-hidden="true" />
+                    <h2 className="text-base font-semibold text-white">Proof-of-Impact Graph</h2>
+                  </div>
+                  <Badge tone="lime" dot>
+                    Live
+                  </Badge>
+                </div>
 
-            <div className="grid gap-4 md:grid-cols-3">
-              {VALUE_PILLARS.map(
-                ({ key, tone, eyebrow, title, description, ctaLabel, href, statusLabel, icon: Icon }) => (
-                  <Card key={key} className="flex h-full flex-col justify-between gap-5">
-                    <div className="space-y-3">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <Badge tone={tone}>{eyebrow}</Badge>
-                        <Icon className="h-4 w-4 text-slate-400" aria-hidden="true" />
-                      </div>
-                      <h3 className="text-lg font-semibold tracking-tight text-slate-900">
-                        {title}
-                      </h3>
-                      <p className="text-sm leading-relaxed text-slate-600">{description}</p>
+                <div className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
+                  {['Project', 'Mission', 'Verified +10', 'Retest +5'].map((step) => (
+                    <div
+                      key={step}
+                      className="flex items-center gap-1.5 rounded-2xl border border-white/10 bg-[#1B1F27] px-2.5 py-2 font-medium text-white"
+                    >
+                      <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#C8F352]" aria-hidden="true" />
+                      <span className="truncate">{step}</span>
                     </div>
+                  ))}
+                </div>
 
-                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
-                      <span className="text-xs font-medium text-slate-500">{statusLabel}</span>
-                      <Link
-                        href={href}
-                        className="inline-flex min-h-[36px] items-center gap-1 rounded-lg px-2 text-xs font-semibold text-sky-700 transition-colors hover:bg-sky-50 hover:text-sky-900"
-                      >
-                        <span>{ctaLabel}</span>
-                        <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-                      </Link>
-                    </div>
-                  </Card>
-                ),
-              )}
+                <div className="flex items-center justify-between gap-2 border-t border-white/10 pt-3">
+                  <span className="text-xs text-slate-300">
+                    Zero synthetic scores — earned from real builder verification.
+                  </span>
+                  <Link
+                    href="/validate"
+                    className="inline-flex min-h-[36px] shrink-0 items-center gap-1 rounded-full bg-[#C8F352] px-3 text-xs font-semibold text-[#111318] hover:bg-[#B8E63E]"
+                  >
+                    <span>Explore</span>
+                    <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                  </Link>
+                </div>
+              </Card>
             </div>
           </section>
         </CalmReveal>
 
-        <CalmReveal delay={0.08}>
+        {/* Five-Stage Bento Strip */}
+        <CalmReveal delay={0.06}>
           <section aria-label="Product journey" className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-2">
-                <Sparkles className="h-4 w-4 text-sky-600" aria-hidden="true" />
-                <h2 className="text-lg font-semibold tracking-tight text-slate-900">
+                <FlaskConical className="h-4 w-4 text-[#111318]" aria-hidden="true" />
+                <h2 className="text-xl font-semibold tracking-tight text-[#111318]">
                   Five-Stage Ecosystem
                 </h2>
               </div>
-              <span className="text-xs font-medium text-slate-500">
+              <span className="text-xs font-medium text-[#4B5563]">
                 IDEA → CONNECT → BUILD → LAUNCH → GROW
               </span>
             </div>
@@ -271,18 +269,29 @@ export default function HomePage() {
             <JourneyStageRibbon activeStage="IDEA" />
 
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
-              {STAGES.map(({ stage, summary, href, icon: Icon }, idx) => (
+              {STAGES.map(({ stage, title, summary, href, icon: Icon, tintClass }) => (
                 <InteractiveSurface key={stage}>
-                  <Link href={href} className="block h-full rounded-2xl">
-                    <Card
-                      tone="default"
-                      className="flex h-full flex-col justify-between gap-3 transition-colors hover:border-sky-200"
-                    >
-                      <div className="flex items-center justify-between">
-                        <Badge tone={idx % 2 === 0 ? 'blue' : 'lavender'}>{stage}</Badge>
-                        <Icon className="h-4 w-4 text-slate-400" aria-hidden="true" />
+                  <Link href={href} className="block h-full rounded-[24px]">
+                    <Card className="flex h-full flex-col justify-between gap-4 transition-colors hover:border-[#111318]/25">
+                      <div className="space-y-3">
+                        <div className="flex items-center justify-between gap-2">
+                          <span
+                            className={`inline-flex h-9 w-9 items-center justify-center rounded-2xl ${tintClass}`}
+                          >
+                            <Icon className="h-4 w-4" aria-hidden="true" />
+                          </span>
+                          <span className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-[#E5E7EB] text-[#111318]">
+                            <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+                          </span>
+                        </div>
+                        <div>
+                          <p className="text-[11px] font-semibold tracking-wider text-[#6B7280] uppercase">
+                            {stage}
+                          </p>
+                          <h3 className="mt-0.5 text-base font-semibold text-[#111318]">{title}</h3>
+                        </div>
                       </div>
-                      <p className="text-sm leading-relaxed text-slate-600">{summary}</p>
+                      <p className="text-xs leading-relaxed text-[#4B5563]">{summary}</p>
                     </Card>
                   </Link>
                 </InteractiveSurface>

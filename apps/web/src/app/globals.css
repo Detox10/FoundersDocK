@@ -10,24 +10,26 @@
 
   html,
   body {
-    background-color: #f8fafc;
-    background-image:
-      radial-gradient(at 15% 0%, rgba(14, 165, 233, 0.06) 0, transparent 48%),
-      radial-gradient(at 85% 0%, rgba(124, 58, 237, 0.05) 0, transparent 46%);
-    background-attachment: fixed;
-    color: #0f172a;
+    background-color: #f5f6f8;
+    color: #111318;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
     font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
   }
 
   :focus-visible {
-    outline: 2px solid #0284c7;
+    outline: 2px solid #111318;
     outline-offset: 2px;
   }
 }
 
 @layer utilities {
+  .bento-panel {
+    @apply rounded-[24px] border border-[#E6E8EC] bg-white shadow-[0_2px_12px_rgba(17,19,24,0.03)];
+  }
+
   .glass-island {
-    @apply border border-white/75 bg-white/80 ring-1 ring-slate-900/[0.08] backdrop-blur-2xl shadow-[0_12px_40px_rgba(15,23,42,0.12)];
+    @apply border border-[#E6E8EC] bg-white/95 ring-1 ring-[#111318]/[0.06] backdrop-blur-2xl shadow-[0_12px_36px_rgba(17,19,24,0.12)];
   }
 }
 
