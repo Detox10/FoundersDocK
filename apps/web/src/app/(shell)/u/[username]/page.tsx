@@ -16,6 +16,8 @@ import {
 } from '@innovanta/ui';
 import { ApiErrorBanner } from '../../../../components/ApiErrorBanner';
 import { ProofMilestoneBadges } from '../../../../components/ProofMilestoneBadges';
+import { ProofVisuals } from '../../../../components/profile/ProofVisuals';
+import { ShareProofButton } from '../../../../components/profile/ShareProofButton';
 import { useToast } from '../../../../components/ToastProvider';
 import { apiFetch, ApiClientError } from '../../../../lib/api';
 import { safeExternalUrl } from '../../../../lib/url';
@@ -199,7 +201,7 @@ export default function PublicProfilePage() {
                     <h2 className="truncate text-xl font-bold tracking-tight text-[#111318]">
                       {profile.displayName}
                     </h2>
-                    {profile.user?.role ? <Badge tone="lavender">{profile.user.role}</Badge> : null}
+                    {profile.user?.role ? <Badge tone="neutral">{profile.user.role}</Badge> : null}
                     <Badge tone="neutral">{profile.visibility}</Badge>
                   </div>
                   {profile.headline ? (
@@ -225,6 +227,13 @@ export default function PublicProfilePage() {
                 >
                   Open Messages
                 </Link>
+                <ShareProofButton
+                  displayName={profile.displayName}
+                  username={profile.username}
+                  headline={profile.headline}
+                  publicIdentifier={profile.username || profile.userId}
+                  impact={impact}
+                />
               </div>
             </div>
 
@@ -261,7 +270,7 @@ export default function PublicProfilePage() {
                 ) : (
                   <div className="flex flex-wrap gap-1.5">
                     {profile.interests.map((interest) => (
-                      <Badge key={interest} tone="lavender">
+                      <Badge key={interest} tone="neutral">
                         {interest}
                       </Badge>
                     ))}
@@ -297,6 +306,9 @@ export default function PublicProfilePage() {
               </div>
             )}
           </Card>
+
+          {/* Reputation Progress Ring + 12-Week Real Activity Heatmap */}
+          <ProofVisuals impact={impact} />
 
           {/* Earned Proof-of-Work Milestone Badges */}
           <ProofMilestoneBadges impact={impact} />

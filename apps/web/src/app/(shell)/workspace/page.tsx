@@ -1,11 +1,13 @@
 'use client';
 
-import { Suspense, useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import Link from 'next/link';
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useSearchParams } from 'next/navigation';
 import {
   ArrowRight,
   CheckCircle2,
   Clock,
+  FlaskConical,
   FolderKanban,
   History,
   Lock,
@@ -13,6 +15,10 @@ import {
   Unlock,
   Users,
 } from 'lucide-react';
+import type {
+  ValidationCampaignDetail,
+  ValidationCampaignSummary,
+} from '@innovanta/api-contracts';
 import {
   Avatar,
   Badge,
@@ -28,6 +34,7 @@ import { ApiErrorBanner } from '../../../components/ApiErrorBanner';
 import { useToast } from '../../../components/ToastProvider';
 import { UserPicker, type PickerUser } from '../../../components/UserPicker';
 import { apiFetch } from '../../../lib/api';
+import { safeExternalUrl } from '../../../lib/url';
 
 type TaskStatus = 'TODO' | 'IN_PROGRESS' | 'IN_REVIEW' | 'DONE';
 
@@ -98,13 +105,23 @@ const TASK_COLUMNS: { status: TaskStatus; label: string; tone: 'neutral' | 'lime
   { status: 'DONE', label: 'Done', tone: 'success' },
 ];
 
-function NewProjectParamWatcher({ onNew }: { onNew: () => void }) {
+function WorkspaceParamWatcher({
+  onNew,
+  onProjectId,
+}: {
+  onNew: () => void;
+  onProjectId: (projectId: string) => void;
+}) {
   const searchParams = useSearchParams();
   useEffect(() => {
     if (searchParams.get('new') === '1') {
       onNew();
     }
-  }, [searchParams, onNew]);
+    const targetProjectId = searchParams.get('projectId')?.trim();
+    if (targetProjectId) {
+      onProjectId(targetProjectId);
+    }
+  }, [searchParams, onNew, onProjectId]);
   return null;
 }
 
@@ -129,9 +146,18 @@ export default function WorkspacePage() {
   const [addingMilestone, setAddingMilestone] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  const [requestedProjectId, setRequestedProjectId] = useState<string | null>(null);
+  const appliedDeepLinkRef = useRef<string | null>(null);
+  const [projectCampaigns, setProjectCampaigns] = useState<ValidationCampaignSummary[]>([]);
+  const [feedbackDetail, setFeedbackDetail] = useState<ValidationCampaignDetail | null>(null);
+  const [loadingFeedback, setLoadingFeedback] = useState(false);
 
   const openNewProjectForm = useCallback(() => {
     setCreateOpen(true);
+  }, []);
+
+  const handleRequestedProjectId = useCallback((projectId: string) => {
+    setRequestedProjectId(projectId);
   }, []);
 
   const [name, setName] = useState('');
@@ -177,6 +203,76 @@ export default function WorkspacePage() {
   useEffect(() => {
     void loadProjects();
   }, []);
+
+  useEffect(() => {
+    if (!requestedProjectId || projects.length === 0) return;
+    if (appliedDeepLinkRef.current === requestedProjectId) return;
+    if (projects.some((p) => p.id === requestedProjectId)) {
+      appliedDeepLinkRef.current = requestedProjectId;
+      void openProject(requestedProjectId);
+    }
+  }, [requestedProjectId, projects]);
+
+  useEffect(() => {
+    const projectId = selected?.id;
+    if (!projectId) {
+      setProjectCampaigns([]);
+      setFeedbackDetail(null);
+      return;
+    }
+
+    let active = true;
+    async function loadProjectFeedback(pid: string) {
+      setLoadingFeedback(true);
+      try {
+        const [publicRes, mineRes] = await Promise.allSettled([
+          apiFetch<{ items: ValidationCampaignSummary[] }>('/validation/campaigns'),
+          apiFetch<{ items: ValidationCampaignSummary[] }>('/validation/campaigns?mine=true'),
+        ]);
+        if (!active) return;
+
+        const merged = new Map<string, ValidationCampaignSummary>();
+        if (publicRes.status === 'fulfilled') {
+          for (const c of publicRes.value.items) {
+            if (c.project.id === pid) merged.set(c.id, c);
+          }
+        }
+        if (mineRes.status === 'fulfilled') {
+          for (const c of mineRes.value.items) {
+            if (c.project.id === pid) merged.set(c.id, c);
+          }
+        }
+
+        const list = Array.from(merged.values());
+        setProjectCampaigns(list);
+
+        const latest = list[0];
+        if (!latest) {
+          setFeedbackDetail(null);
+          return;
+        }
+
+        const detail = await apiFetch<ValidationCampaignDetail>(
+          `/validation/campaigns/${latest.id}`,
+        );
+        if (active) {
+          setFeedbackDetail(detail);
+        }
+      } catch {
+        if (active) {
+          setProjectCampaigns([]);
+          setFeedbackDetail(null);
+        }
+      } finally {
+        if (active) setLoadingFeedback(false);
+      }
+    }
+
+    void loadProjectFeedback(projectId);
+    return () => {
+      active = false;
+    };
+  }, [selected?.id]);
 
   async function handleCreateProject(e: FormEvent) {
     e.preventDefault();
@@ -436,7 +532,7 @@ export default function WorkspacePage() {
   return (
     <div className="space-y-6">
       <Suspense fallback={null}>
-        <NewProjectParamWatcher onNew={openNewProjectForm} />
+        <WorkspaceParamWatcher onNew={openNewProjectForm} onProjectId={handleRequestedProjectId} />
       </Suspense>
       <PageHeader
         title="Project Workspace"
@@ -844,6 +940,166 @@ export default function WorkspacePage() {
                       </div>
                     ))}
                   </div>
+                </Card>
+
+                {/* Connected Updates Because of Feedback Timeline & Inbox */}
+                <Card className="space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <span className="inline-flex h-8 w-8 items-center justify-center rounded-2xl bg-[#111318] text-[#C8F352]">
+                        <FlaskConical className="h-4 w-4" aria-hidden="true" />
+                      </span>
+                      <div>
+                        <h3 className="text-base font-semibold text-[#111318]">
+                          Updates Because of Feedback
+                        </h3>
+                        <p className="text-xs text-[#525866]">
+                          Trace shipped product fixes back to verified tester findings.
+                        </p>
+                      </div>
+                    </div>
+                    <Link
+                      href="/validate"
+                      className="inline-flex min-h-[34px] items-center gap-1 rounded-full border border-[#E5E7EB] bg-[#F6F7F8] px-3 text-xs font-medium text-[#111318] hover:bg-[#EEF0F4]"
+                    >
+                      <span>Review in Test Lab</span>
+                      <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                    </Link>
+                  </div>
+
+                  {loadingFeedback ? (
+                    <WorkspaceCardSkeleton />
+                  ) : !feedbackDetail ||
+                    projectCampaigns.length === 0 ||
+                    (feedbackDetail.improvements.length === 0 &&
+                      feedbackDetail.submissions.length === 0) ? (
+                    <div className="flex flex-col items-start justify-between gap-3 rounded-2xl border border-[#E5E7EB] bg-[#F6F7F8] p-4 sm:flex-row sm:items-center">
+                      <div className="space-y-0.5">
+                        <p className="text-sm font-semibold text-[#111318]">
+                          No test feedback updates yet
+                        </p>
+                        <p className="text-xs text-[#525866]">
+                          Launch a test campaign to collect structured findings and connect fixes.
+                        </p>
+                      </div>
+                      <Link href="/validate?launch=1" className="shrink-0">
+                        <Button size="sm" variant="primary">
+                          <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>+ Launch Test Campaign</span>
+                        </Button>
+                      </Link>
+                    </div>
+                  ) : (
+                    <div className="space-y-5">
+                      {feedbackDetail.improvements.length > 0 ? (
+                        <ol className="relative ml-2 space-y-4 border-l-2 border-[#E5E7EB] pl-5">
+                          {feedbackDetail.improvements.map((imp) => {
+                            const safeRelease = safeExternalUrl(imp.releaseUrl);
+                            const testerHandle = imp.submission?.tester.profile?.username
+                              ? `@${imp.submission.tester.profile.username}`
+                              : (imp.submission?.tester.profile?.displayName ?? null);
+
+                            return (
+                              <li key={imp.id} className="relative space-y-2">
+                                <span
+                                  aria-hidden="true"
+                                  className={`absolute -left-[27px] top-1.5 h-3 w-3 rounded-full border-2 border-white ${
+                                    imp.retestedAt ? 'bg-[#C8F352]' : 'bg-[#111318]'
+                                  }`}
+                                />
+                                <div className="rounded-2xl border border-[#E5E7EB] bg-[#F6F7F8] p-3.5 space-y-2">
+                                  <div className="flex flex-wrap items-start justify-between gap-2">
+                                    <div className="min-w-0">
+                                      <p className="text-sm font-semibold text-[#111318]">
+                                        {imp.title}
+                                      </p>
+                                      <p className="text-[11px] tabular-nums text-[#525866]">
+                                        Shipped {new Date(imp.shippedAt).toLocaleDateString()}
+                                        {testerHandle ? ` · Triggered by ${testerHandle}` : ''}
+                                      </p>
+                                    </div>
+                                    <Badge tone={imp.retestedAt ? 'lime' : 'neutral'} dot>
+                                      {imp.retestedAt ? 'Retested' : 'Awaiting Retest'}
+                                    </Badge>
+                                  </div>
+
+                                  <p className="break-words text-xs leading-relaxed text-[#525866]">
+                                    {imp.description}
+                                  </p>
+
+                                  {imp.submission ? (
+                                    <div className="rounded-xl border border-[#E5E7EB] bg-white px-3 py-2 text-xs text-[#111318]">
+                                      <span className="font-semibold">
+                                        Linked finding{testerHandle ? ` (${testerHandle})` : ''}:
+                                      </span>{' '}
+                                      {imp.submission.findings}
+                                    </div>
+                                  ) : null}
+
+                                  {safeRelease ? (
+                                    <a
+                                      href={safeRelease}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="inline-flex items-center gap-1 text-xs font-medium text-[#111318] hover:underline"
+                                    >
+                                      <span>Release Evidence</span>
+                                      <ArrowRight className="h-3 w-3" aria-hidden="true" />
+                                    </a>
+                                  ) : null}
+                                </div>
+                              </li>
+                            );
+                          })}
+                        </ol>
+                      ) : null}
+
+                      {feedbackDetail.submissions.length > 0 ? (
+                        <div className="space-y-2 border-t border-[#E5E7EB] pt-4">
+                          <div className="flex items-center justify-between gap-2">
+                            <p className="text-xs font-semibold tracking-wider text-[#525866] uppercase">
+                              Feedback Inbox ({feedbackDetail.submissions.length})
+                            </p>
+                            <Link
+                              href="/validate"
+                              className="text-xs font-semibold text-[#111318] hover:underline"
+                            >
+                              Review in Test Lab →
+                            </Link>
+                          </div>
+                          <ul className="space-y-2">
+                            {feedbackDetail.submissions.slice(0, 4).map((sub) => {
+                              const handle = sub.tester.profile?.username
+                                ? `@${sub.tester.profile.username}`
+                                : (sub.tester.profile?.displayName ?? 'Tester');
+                              return (
+                                <li
+                                  key={sub.id}
+                                  className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#E5E7EB] bg-white px-3.5 py-2.5 text-xs"
+                                >
+                                  <div className="min-w-0">
+                                    <p className="truncate font-medium text-[#111318]">
+                                      {sub.findings}
+                                    </p>
+                                    <p className="text-[11px] text-[#525866]">
+                                      {handle}
+                                      {sub.mission ? ` · ${sub.mission.title}` : ''}
+                                    </p>
+                                  </div>
+                                  <div className="flex shrink-0 items-center gap-1.5">
+                                    <Badge tone="neutral">{sub.severity}</Badge>
+                                    <Badge tone={sub.status === 'HELPFUL' ? 'lime' : 'obsidian'}>
+                                      {sub.status}
+                                    </Badge>
+                                  </div>
+                                </li>
+                              );
+                            })}
+                          </ul>
+                        </div>
+                      ) : null}
+                    </div>
+                  )}
                 </Card>
               </div>
 

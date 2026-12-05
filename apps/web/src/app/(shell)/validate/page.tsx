@@ -1,7 +1,8 @@
 'use client';
 
 import Link from 'next/link';
-import { Suspense, useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useSearchParams } from 'next/navigation';
 import {
   ArrowRight,
@@ -128,6 +129,28 @@ export default function ValidatePage() {
   const [activeRetestId, setActiveRetestId] = useState<string | null>(null);
   const [retestNote, setRetestNote] = useState('');
   const [leaderboardError, setLeaderboardError] = useState(false);
+  const [repPop, setRepPop] = useState<{ id: string; text: string } | null>(null);
+  const repPopTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const prefersReduced = useReducedMotion();
+
+  const triggerRepPop = useCallback((id: string, text: string) => {
+    if (repPopTimerRef.current) {
+      clearTimeout(repPopTimerRef.current);
+    }
+    setRepPop({ id, text });
+    repPopTimerRef.current = setTimeout(() => {
+      setRepPop(null);
+      repPopTimerRef.current = null;
+    }, 1100);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (repPopTimerRef.current) {
+        clearTimeout(repPopTimerRef.current);
+      }
+    };
+  }, []);
 
   const openLaunchComposer = useCallback(() => {
     setComposerOpen(true);
@@ -377,13 +400,19 @@ export default function ValidatePage() {
           : `Submission marked as ${status}.`,
       );
       pushToast({
-        title: status === 'HELPFUL' ? 'Marked Helpful (+10 Rep)' : `Marked ${status}`,
+        title:
+          status === 'HELPFUL'
+            ? 'Marked helpful — +10 Rep awarded'
+            : `Marked ${status}`,
         description:
           status === 'HELPFUL'
             ? 'Atomic Proof-of-Impact points awarded to the tester.'
             : 'Feedback status updated.',
         tone: status === 'HELPFUL' ? 'lime' : 'obsidian',
       });
+      if (status === 'HELPFUL') {
+        triggerRepPop(submissionId, '+10 Rep');
+      }
       await openCampaign(selected.id);
       if (status === 'HELPFUL') {
         void loadLeaderboard();
@@ -444,10 +473,11 @@ export default function ValidatePage() {
       setActiveRetestId(null);
       setSuccessMessage('Retest confirmed (+5 Proof-of-Impact points awarded).');
       pushToast({
-        title: 'Retest confirmed (+5 Rep)',
+        title: 'Retest confirmed — +5 Rep awarded',
         description: 'Added to your public Proof-of-Impact graph & leaderboard.',
         tone: 'lime',
       });
+      triggerRepPop(improvementId, '+5 Rep');
       await openCampaign(selected.id);
       void loadLeaderboard();
     } catch (err) {
@@ -928,9 +958,40 @@ export default function ValidatePage() {
 
               {/* Structured Task Cards */}
               <Card className="space-y-3.5">
-                <h3 className="text-base font-semibold text-[#111318]">
-                  Test Tasks ({selected.missions.length})
-                </h3>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-base font-semibold text-[#111318]">
+                    Test Tasks ({selected.missions.length})
+                  </h3>
+                  {selected.missions.length > 0 ? (() => {
+                    const submittedCount = new Set(selected.submissions.map((s) => s.missionId)).size;
+                    const verifiedCount = new Set(
+                      selected.submissions.filter((s) => s.status === 'HELPFUL').map((s) => s.missionId),
+                    ).size;
+                    const pct = Math.round((submittedCount / selected.missions.length) * 100);
+                    return (
+                      <div className="flex w-full flex-col gap-1.5 rounded-2xl border border-[#E5E7EB] bg-[#F6F7F8] p-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-semibold text-[#111318]">
+                          <span>
+                            {submittedCount} of {selected.missions.length}{' '}
+                            {selected.missions.length === 1 ? 'task' : 'tasks'} submitted
+                            {verifiedCount > 0 ? ` · ${verifiedCount} verified helpful` : ''}
+                          </span>
+                          <span className="tabular-nums">{pct}%</span>
+                        </div>
+                        <div className="h-2 w-full overflow-hidden rounded-full bg-white">
+                          <motion.div
+                            className="h-full rounded-full bg-[#111318]"
+                            initial={{ width: prefersReduced ? `${pct}%` : 0 }}
+                            animate={{ width: `${pct}%` }}
+                            transition={
+                              prefersReduced ? { duration: 0 } : { duration: 0.28, ease: 'easeOut' }
+                            }
+                          />
+                        </div>
+                      </div>
+                    );
+                  })() : null}
+                </div>
                 {selected.missions.map((mission, idx) => (
                   <div
                     key={mission.id}
@@ -957,54 +1018,63 @@ export default function ValidatePage() {
                             setActiveMissionId(activeMissionId === mission.id ? null : mission.id)
                           }
                         >
-                          {activeMissionId === mission.id ? 'Cancel' : 'Submit Findings'}
+                          {activeMissionId === mission.id ? 'Close' : 'Start Task · Submit Findings'}
                         </Button>
                       ) : null}
                     </div>
 
-                    {activeMissionId === mission.id ? (
-                      <form
-                        onSubmit={handleSubmitFinding}
-                        className="space-y-3 border-t border-[#E5E7EB] pt-3"
-                      >
-                        <div className="grid gap-3 sm:grid-cols-2">
-                          <select
-                            aria-label="Finding severity"
-                            value={severity}
+                    <AnimatePresence initial={false}>
+                      {activeMissionId === mission.id ? (
+                        <motion.form
+                          key="task-feedback-form"
+                          onSubmit={handleSubmitFinding}
+                          initial={prefersReduced ? { opacity: 1 } : { opacity: 0, height: 0 }}
+                          animate={{ opacity: 1, height: 'auto' }}
+                          exit={prefersReduced ? { opacity: 0 } : { opacity: 0, height: 0 }}
+                          transition={
+                            prefersReduced ? { duration: 0 } : { duration: 0.24, ease: 'easeOut' }
+                          }
+                          className="space-y-3 overflow-hidden border-t border-[#E5E7EB] pt-3"
+                        >
+                          <div className="grid gap-3 sm:grid-cols-2">
+                            <select
+                              aria-label="Finding severity"
+                              value={severity}
+                              disabled={submittingFinding}
+                              onChange={(e) => setSeverity(e.target.value as FeedbackSeverity)}
+                              className="min-h-[38px] rounded-full border border-[#E2E5EB] bg-white px-4 py-1.5 text-xs font-medium"
+                            >
+                              {SEVERITIES.map((sev) => (
+                                <option key={sev} value={sev}>
+                                  Severity: {sev}
+                                </option>
+                              ))}
+                            </select>
+                            <input
+                              type="url"
+                              disabled={submittingFinding}
+                              placeholder="Evidence URL (screenshot/PR/issue https://..., optional)"
+                              value={evidenceUrl}
+                              onChange={(e) => setEvidenceUrl(e.target.value)}
+                              className="min-w-0 rounded-full border border-[#E2E5EB] bg-white px-4 py-1.5 text-xs"
+                            />
+                          </div>
+                          <textarea
+                            required
+                            minLength={10}
+                            rows={3}
                             disabled={submittingFinding}
-                            onChange={(e) => setSeverity(e.target.value as FeedbackSeverity)}
-                            className="min-h-[38px] rounded-full border border-[#E2E5EB] bg-white px-4 py-1.5 text-xs font-medium"
-                          >
-                            {SEVERITIES.map((sev) => (
-                              <option key={sev} value={sev}>
-                                Severity: {sev}
-                              </option>
-                            ))}
-                          </select>
-                          <input
-                            type="url"
-                            disabled={submittingFinding}
-                            placeholder="Evidence URL (screenshot/PR/issue https://..., optional)"
-                            value={evidenceUrl}
-                            onChange={(e) => setEvidenceUrl(e.target.value)}
-                            className="min-w-0 rounded-full border border-[#E2E5EB] bg-white px-4 py-1.5 text-xs"
+                            placeholder="Describe exact steps, observed behavior, and reproduction details..."
+                            value={findings}
+                            onChange={(e) => setFindings(e.target.value)}
+                            className="w-full rounded-2xl border border-[#E2E5EB] bg-white px-4 py-2 text-sm"
                           />
-                        </div>
-                        <textarea
-                          required
-                          minLength={10}
-                          rows={3}
-                          disabled={submittingFinding}
-                          placeholder="Describe exact steps, observed behavior, and reproduction details..."
-                          value={findings}
-                          onChange={(e) => setFindings(e.target.value)}
-                          className="w-full rounded-2xl border border-[#E2E5EB] bg-white px-4 py-2 text-sm"
-                        />
-                        <Button type="submit" size="sm" disabled={submittingFinding}>
-                          {submittingFinding ? 'Submitting...' : 'Submit Test Findings'}
-                        </Button>
-                      </form>
-                    ) : null}
+                          <Button type="submit" size="sm" disabled={submittingFinding}>
+                            {submittingFinding ? 'Submitting...' : 'Submit Test Findings'}
+                          </Button>
+                        </motion.form>
+                      ) : null}
+                    </AnimatePresence>
                   </div>
                 ))}
 
@@ -1115,7 +1185,7 @@ export default function ValidatePage() {
                           ) : null}
 
                           {selected.viewerCanManage ? (
-                            <div className="flex flex-wrap items-center gap-2 border-t border-[#E5E7EB] pt-2.5">
+                            <div className="relative flex flex-wrap items-center gap-2 border-t border-[#E5E7EB] pt-2.5">
                               <Button
                                 size="sm"
                                 variant={sub.status === 'HELPFUL' ? 'accent' : 'primary'}
@@ -1129,6 +1199,19 @@ export default function ValidatePage() {
                                     : 'Mark Helpful (+10 Rep)'}
                                 </span>
                               </Button>
+                              <AnimatePresence>
+                                {repPop?.id === sub.id && !prefersReduced ? (
+                                  <motion.span
+                                    initial={{ opacity: 0, y: 6, scale: 0.9 }}
+                                    animate={{ opacity: 1, y: -12, scale: 1 }}
+                                    exit={{ opacity: 0, y: -20 }}
+                                    transition={{ duration: 0.5, ease: 'easeOut' }}
+                                    className="pointer-events-none inline-flex items-center rounded-full bg-[#C8F352] px-2.5 py-0.5 text-[11px] font-bold text-[#111318] shadow-sm"
+                                  >
+                                    {repPop.text}
+                                  </motion.span>
+                                ) : null}
+                              </AnimatePresence>
                               <Button
                                 size="sm"
                                 variant="secondary"
@@ -1242,10 +1325,25 @@ export default function ValidatePage() {
                               </p>
                             </div>
                             {imp.retestedAt ? (
-                              <Badge tone="lime" dot>
-                                <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
-                                Retested (+5 Rep)
-                              </Badge>
+                              <div className="flex items-center gap-1.5">
+                                <Badge tone="lime" dot>
+                                  <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
+                                  Retested (+5 Rep)
+                                </Badge>
+                                <AnimatePresence>
+                                  {repPop?.id === imp.id && !prefersReduced ? (
+                                    <motion.span
+                                      initial={{ opacity: 0, y: 6, scale: 0.9 }}
+                                      animate={{ opacity: 1, y: -12, scale: 1 }}
+                                      exit={{ opacity: 0, y: -20 }}
+                                      transition={{ duration: 0.5, ease: 'easeOut' }}
+                                      className="pointer-events-none inline-flex items-center rounded-full bg-[#111318] px-2.5 py-0.5 text-[11px] font-bold text-[#C8F352] shadow-sm"
+                                    >
+                                      {repPop.text}
+                                    </motion.span>
+                                  ) : null}
+                                </AnimatePresence>
+                              </div>
                             ) : (
                               <Badge tone="blue" dot>
                                 Awaiting Retest

@@ -1,0 +1,292 @@
+'use client';
+
+import { Copy, Download, Share2 } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { ProofOfImpactResponse } from '@innovanta/api-contracts';
+import { Button, Modal } from '@innovanta/ui';
+import { getProofMilestones } from '../ProofMilestoneBadges';
+import { useToast } from '../ToastProvider';
+
+export interface ShareProofButtonProps {
+  displayName: string;
+  username?: string | null;
+  headline?: string | null;
+  publicIdentifier?: string | null;
+  impact: ProofOfImpactResponse | null;
+}
+
+const CARD_W = 1200;
+const CARD_H = 630;
+
+function drawRoundedRect(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number,
+) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + w - r, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+  ctx.lineTo(x + w, y + h - r);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  ctx.lineTo(x + r, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+  ctx.lineTo(x, y + r);
+  ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.closePath();
+}
+
+function renderProofCanvas(
+  canvas: HTMLCanvasElement,
+  data: {
+    displayName: string;
+    handle: string;
+    headline: string;
+    totalRep: number;
+    verifiedCount: number;
+    shippedCount: number;
+    retestsCount: number;
+    earnedMilestones: string[];
+    profilePath: string;
+  },
+) {
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+
+  canvas.width = CARD_W;
+  canvas.height = CARD_H;
+
+  // Obsidian background
+  ctx.fillStyle = '#111318';
+  ctx.fillRect(0, 0, CARD_W, CARD_H);
+
+  // Subtle architectural dot grid
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
+  for (let gx = 40; gx < CARD_W - 20; gx += 32) {
+    for (let gy = 40; gy < CARD_H - 20; gy += 32) {
+      ctx.fillRect(gx, gy, 2, 2);
+    }
+  }
+
+  // Lime top accent bar
+  ctx.fillStyle = '#C8F352';
+  ctx.fillRect(0, 0, CARD_W, 10);
+
+  // Header badge
+  drawRoundedRect(ctx, 64, 54, 340, 42, 21);
+  ctx.fillStyle = 'rgba(200, 243, 82, 0.14)';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(200, 243, 82, 0.45)';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+
+  ctx.fillStyle = '#C8F352';
+  ctx.beginPath();
+  ctx.arc(88, 75, 5, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.font = '600 18px system-ui, -apple-system, Segoe UI, sans-serif';
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fillText('FoundersDocK · Proof-of-Impact', 106, 81);
+
+  // Display Name & Handle
+  ctx.font = '700 54px system-ui, -apple-system, Segoe UI, sans-serif';
+  ctx.fillStyle = '#FFFFFF';
+  const safeName =
+    data.displayName.length > 26 ? `${data.displayName.slice(0, 25)}…` : data.displayName;
+  ctx.fillText(safeName, 64, 178);
+
+  if (data.handle) {
+    ctx.font = '500 24px ui-monospace, SFMono-Regular, Menlo, monospace';
+    ctx.fillStyle = '#C8F352';
+    ctx.fillText(`@${data.handle}`, 64, 218);
+  }
+
+  if (data.headline) {
+    ctx.font = '400 24px system-ui, -apple-system, Segoe UI, sans-serif';
+    ctx.fillStyle = '#CBD5E1';
+    const safeHeadline =
+      data.headline.length > 72 ? `${data.headline.slice(0, 71)}…` : data.headline;
+    ctx.fillText(safeHeadline, 64, 266);
+  }
+
+  // Metrics row (4 obsidian cards)
+  const metrics = [
+    { label: 'REPUTATION', value: `${data.totalRep} Rep`, highlight: true },
+    { label: 'VERIFIED FINDINGS', value: `${data.verifiedCount}`, highlight: false },
+    { label: 'SHIPPED UPDATES', value: `${data.shippedCount}`, highlight: false },
+    { label: 'RETESTS CONFIRMED', value: `${data.retestsCount}`, highlight: false },
+  ];
+
+  const boxW = 250;
+  const gap = 22;
+  const startY = 312;
+
+  metrics.forEach((m, idx) => {
+    const bx = 64 + idx * (boxW + gap);
+    drawRoundedRect(ctx, bx, startY, boxW, 132, 22);
+    ctx.fillStyle = m.highlight ? '#C8F352' : '#1B1F27';
+    ctx.fill();
+    if (!m.highlight) {
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+    }
+
+    ctx.font = '600 15px system-ui, -apple-system, Segoe UI, sans-serif';
+    ctx.fillStyle = m.highlight ? '#111318' : '#94A3B8';
+    ctx.fillText(m.label, bx + 24, startY + 42);
+
+    ctx.font = '700 42px system-ui, -apple-system, Segoe UI, sans-serif';
+    ctx.fillStyle = m.highlight ? '#111318' : '#FFFFFF';
+    ctx.fillText(m.value, bx + 24, startY + 98);
+  });
+
+  // Earned milestones row
+  let pillX = 64;
+  const pillY = 486;
+  const badges =
+    data.earnedMilestones.length > 0 ? data.earnedMilestones : ['Proof-of-Impact Ready'];
+  ctx.font = '600 16px system-ui, -apple-system, Segoe UI, sans-serif';
+
+  for (const label of badges.slice(0, 4)) {
+    const textW = ctx.measureText(label).width;
+    const pillW = Math.ceil(textW + 34);
+    if (pillX + pillW > CARD_W - 64) break;
+
+    drawRoundedRect(ctx, pillX, pillY, pillW, 38, 19);
+    ctx.fillStyle = data.earnedMilestones.length > 0 ? 'rgba(200, 243, 82, 0.18)' : '#1B1F27';
+    ctx.fill();
+    ctx.strokeStyle =
+      data.earnedMilestones.length > 0 ? 'rgba(200, 243, 82, 0.5)' : 'rgba(255, 255, 255, 0.14)';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    ctx.fillStyle = data.earnedMilestones.length > 0 ? '#EBFAC2' : '#CBD5E1';
+    ctx.fillText(label, pillX + 17, pillY + 25);
+    pillX += pillW + 12;
+  }
+
+  // Footer URL
+  ctx.font = '500 18px ui-monospace, SFMono-Regular, Menlo, monospace';
+  ctx.fillStyle = '#94A3B8';
+  ctx.fillText(data.profilePath, 64, 578);
+}
+
+export function ShareProofButton({
+  displayName,
+  username,
+  headline,
+  publicIdentifier,
+  impact,
+}: ShareProofButtonProps) {
+  const { pushToast } = useToast();
+  const [open, setOpen] = useState(false);
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+
+  const cleanHandle = (username ?? '').trim();
+  const safeId = (publicIdentifier ?? cleanHandle).trim();
+  const earnedMilestones = getProofMilestones(impact)
+    .filter((m) => m.earned)
+    .map((m) => m.label);
+
+  const draw = useCallback(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const origin = typeof window !== 'undefined' ? window.location.origin : '';
+    const profilePath = safeId ? `${origin}/u/${encodeURIComponent(safeId)}` : `${origin}/validate`;
+
+    renderProofCanvas(canvas, {
+      displayName: displayName.trim() || 'FoundersDocK Builder',
+      handle: cleanHandle,
+      headline: (headline ?? '').trim(),
+      totalRep: impact?.totalReputationPoints ?? 0,
+      verifiedCount: impact?.verifiedFeedbackCount ?? 0,
+      shippedCount: impact?.shippedImprovementsLinkedCount ?? 0,
+      retestsCount: impact?.retestedImprovementsCount ?? 0,
+      earnedMilestones,
+      profilePath,
+    });
+  }, [displayName, cleanHandle, headline, safeId, impact, earnedMilestones]);
+
+  useEffect(() => {
+    if (!open) return;
+    const id = requestAnimationFrame(() => draw());
+    return () => cancelAnimationFrame(id);
+  }, [open, draw]);
+
+  function handleDownloadPng() {
+    draw();
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const slug = (cleanHandle || safeId || 'builder').replace(/[^a-zA-Z0-9_-]/g, '-');
+    const url = canvas.toDataURL('image/png');
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `foundersdock-proof-${slug}.png`;
+    link.click();
+    pushToast({
+      title: 'Proof card downloaded!',
+      description: `Saved foundersdock-proof-${slug}.png`,
+      tone: 'lime',
+    });
+  }
+
+  async function handleCopyLink() {
+    if (typeof window === 'undefined') return;
+    const shareUrl = safeId
+      ? `${window.location.origin}/u/${encodeURIComponent(safeId)}`
+      : `${window.location.origin}/validate`;
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      pushToast({
+        title: 'Public proof link copied',
+        description: shareUrl,
+        tone: 'obsidian',
+      });
+    } catch {
+      pushToast({
+        title: 'Share link ready',
+        description: shareUrl,
+        tone: 'obsidian',
+      });
+    }
+  }
+
+  return (
+    <>
+      <Button size="sm" variant="secondary" onClick={() => setOpen(true)}>
+        <Share2 className="h-3.5 w-3.5" aria-hidden="true" />
+        <span>Share Proof</span>
+      </Button>
+
+      <Modal open={open} onClose={() => setOpen(false)} title="Share Proof-of-Impact Card">
+        <div className="space-y-4">
+          <div className="overflow-hidden rounded-2xl border border-[#E5E7EB] bg-[#111318]">
+            <canvas
+              ref={canvasRef}
+              width={CARD_W}
+              height={CARD_H}
+              className="block h-auto w-full"
+              aria-label="Preview of downloadable FoundersDocK Proof-of-Impact social card"
+            />
+          </div>
+
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <Button type="button" size="sm" variant="secondary" onClick={() => void handleCopyLink()}>
+              <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Copy Link</span>
+            </Button>
+            <Button type="button" size="sm" variant="accent" onClick={handleDownloadPng}>
+              <Download className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Download PNG</span>
+            </Button>
+          </div>
+        </div>
+      </Modal>
+    </>
+  );
+}

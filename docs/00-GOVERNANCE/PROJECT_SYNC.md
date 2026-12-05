@@ -1,10 +1,10 @@
 # FoundersDocK (formerly INNOVANTA 2.0) — Project Sync & Master Governance Baseline
 
-> **Last Synchronized:** 2026-12-05 (Task `FDK-UX-002C` on `feat/v0.3-focused-ux-lasso`)
+> **Last Synchronized:** 2026-12-05 (Task `FDK-UX-003` on `feat/v0.3-focused-ux-lasso`)
 > **Single Source of Truth:** All implementation agents and reviewers MUST read this file before starting work on `innovanta-monorepo/`.
 
 ## 1. Release Context
-- **Target Release:** `v0.3.0-focused-ux` (on `feat/v0.3-focused-ux-lasso`, branched from `v0.2.0` `main` @ `22b9004`; immutable backup preserved on `backup/ui-v0.2.0-bento` and tag `ui-backup-v0.2.0`) — **FoundersDocK** Focused 5-Tab Architecture, Actionable Command Bar, Dedicated `/leaderboard`, Zero-State & Single-Accent UI Overhaul, and Discover Lasso Search (`FDK-UX-002A..C`).
+- **Target Release:** `v0.3.0-focused-ux` (on `feat/v0.3-focused-ux-lasso`, branched from `v0.2.0` `main` @ `22b9004`; immutable backup preserved on `backup/ui-v0.2.0-bento` and tag `ui-backup-v0.2.0`) — **FoundersDocK** Focused 5-Tab Architecture, Actionable Command Bar, Dedicated `/leaderboard`, Zero-State & Single-Accent UI Overhaul, Discover Lasso Search (`FDK-UX-002A..C`), and v0.3 Validation/Workspace/Profile Polish (`FDK-UX-003`).
 - **Repository:** `https://github.com/Detox10/innovanta-2.0.git`
 - **Active Branch:** `feat/v0.3-focused-ux-lasso`
 - **Primary Runtimes & Verified Manifest Versions:**

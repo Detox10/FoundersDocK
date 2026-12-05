@@ -29,6 +29,8 @@ import type { JourneyStage } from '@innovanta/types';
 import { ApiErrorBanner } from '../../../components/ApiErrorBanner';
 import { InteractiveTabs } from '../../../components/InteractiveTabs';
 import { ProofMilestoneBadges } from '../../../components/ProofMilestoneBadges';
+import { ProofVisuals } from '../../../components/profile/ProofVisuals';
+import { ShareProofButton } from '../../../components/profile/ShareProofButton';
 import { useToast } from '../../../components/ToastProvider';
 import { apiFetch, formatApiError, isAuthRequiredError, type CursorPage } from '../../../lib/api';
 import { safeExternalUrl } from '../../../lib/url';
@@ -279,6 +281,15 @@ export default function ProfilePage() {
     );
   }, [myIdeas, myProjects, myShowcases]);
 
+  const extraActivityTimestamps = useMemo(
+    () => [
+      ...myIdeas.map((i) => i.createdAt),
+      ...myProjects.map((p) => p.updatedAt),
+      ...myShowcases.map((s) => s.createdAt),
+    ],
+    [myIdeas, myProjects, myShowcases],
+  );
+
   const safeWebsite = safeExternalUrl(websiteUrl);
   const safePortfolio = safeExternalUrl(portfolioUrl);
   const publicIdentifier = username.trim() || userId;
@@ -321,6 +332,13 @@ export default function ProfilePage() {
                       : 'Set @username to enable your public link'}
                 </span>
               </Button>
+              <ShareProofButton
+                displayName={displayName}
+                username={username}
+                headline={headline}
+                publicIdentifier={publicIdentifier}
+                impact={impact}
+              />
             </div>
           ) : null
         }
@@ -466,6 +484,9 @@ export default function ProfilePage() {
             </Card>
           </div>
 
+          {/* Reputation Progress Ring + 12-Week Real Activity Heatmap */}
+          <ProofVisuals impact={impact} extraTimestamps={extraActivityTimestamps} />
+
           {/* Earned Proof-of-Work Milestone Badges */}
           <ProofMilestoneBadges impact={impact} />
 
@@ -571,7 +592,7 @@ export default function ProfilePage() {
                 ) : (
                   <div className="flex flex-wrap gap-1.5">
                     {parsedInterests.map((interest) => (
-                      <Badge key={interest} tone="lavender">
+                      <Badge key={interest} tone="neutral">
                         {interest}
                       </Badge>
                     ))}
@@ -583,7 +604,7 @@ export default function ProfilePage() {
 
           {/* Past & Current Work Bento Cards */}
           <div className="grid gap-4 lg:grid-cols-2">
-            <Card tone="sky" className="space-y-3">
+            <Card className="space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <FolderKanban className="h-4 w-4 text-[#111318]" aria-hidden="true" />
@@ -602,7 +623,7 @@ export default function ProfilePage() {
                   {myProjects.map((project) => (
                     <li
                       key={project.id}
-                      className="rounded-2xl border border-[#E6E8EC] bg-white p-3.5"
+                      className="rounded-2xl border border-[#E6E8EC] bg-[#F6F7F8] p-3.5"
                     >
                       <div className="flex items-center justify-between gap-2">
                         <span className="truncate text-sm font-semibold text-[#111318]">
@@ -619,7 +640,7 @@ export default function ProfilePage() {
               )}
             </Card>
 
-            <Card tone="blush" className="space-y-3">
+            <Card className="space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <Rocket className="h-4 w-4 text-[#111318]" aria-hidden="true" />
@@ -638,7 +659,7 @@ export default function ProfilePage() {
                   {myShowcases.map((sc) => (
                     <li
                       key={sc.id}
-                      className="rounded-2xl border border-[#E6E8EC] bg-white p-3.5"
+                      className="rounded-2xl border border-[#E6E8EC] bg-[#F6F7F8] p-3.5"
                     >
                       <p className="truncate text-sm font-semibold text-[#111318]">{sc.title}</p>
                       <p className="mt-1 line-clamp-2 text-xs text-[#4B5563]">{sc.impactNote}</p>
@@ -649,7 +670,7 @@ export default function ProfilePage() {
             </Card>
           </div>
 
-          <Card tone="lavender" className="space-y-3">
+          <Card className="space-y-3">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <Lightbulb className="h-4 w-4 text-[#111318]" aria-hidden="true" />
