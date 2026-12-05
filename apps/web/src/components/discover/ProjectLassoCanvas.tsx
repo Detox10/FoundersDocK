@@ -19,6 +19,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
 } from 'react';
 import { Badge, Button, Card } from '@innovanta/ui';
@@ -213,8 +214,11 @@ export function ProjectLassoCanvas({ projects, viewerId }: ProjectLassoCanvasPro
   const router = useRouter();
   const prefersReduced = useReducedMotion();
   const canvasRef = useRef<HTMLDivElement | null>(null);
+  const cardRefs = useRef<Record<string, HTMLElement | null>>({});
   const drawPointerIdRef = useRef<number | null>(null);
   const drawStartRef = useRef<CanvasPoint | null>(null);
+  const activeTouchPointersRef = useRef<Set<number>>(new Set());
+  const prevSelectedCountRef = useRef(0);
 
   const [bounds, setBounds] = useState(DEFAULT_BOUNDS);
   const [storedPositions, setStoredPositions] = useState<Record<string, CanvasPoint>>({});
@@ -223,11 +227,14 @@ export function ProjectLassoCanvas({ projects, viewerId }: ProjectLassoCanvasPro
   const [activePoints, setActivePoints] = useState<CanvasPoint[]>([]);
   const [closedPolygon, setClosedPolygon] = useState<CanvasPoint[] | null>(null);
 
-  const [selectionSource, setSelectionSource] = useState<'none' | 'lasso' | 'text'>('none');
+  const [selectionSource, setSelectionSource] = useState<'none' | 'lasso' | 'text' | 'keyboard'>(
+    'none',
+  );
   const [baseSelectedIds, setBaseSelectedIds] = useState<string[]>([]);
   const [textQuery, setTextQuery] = useState('');
   const [activeChipKey, setActiveChipKey] = useState<string | null>(null);
   const [dragState, setDragState] = useState<DragState | null>(null);
+  const [liveAnnouncement, setLiveAnnouncement] = useState('');
 
   const storageKey = `${siteConfig.lasso.storageKeyPrefix}${viewerId || 'guest'}`;
 
@@ -346,6 +353,54 @@ export function ProjectLassoCanvas({ projects, viewerId }: ProjectLassoCanvasPro
     closedPolygon || textQuery.trim() || activeChipKey || baseSelectedProjects.length > 0,
   );
 
+  const visibleSelectedCount = visibleSelectedIds.size;
+
+  // Screen-reader live announcements on selection count transitions
+  useEffect(() => {
+    const prev = prevSelectedCountRef.current;
+    if (visibleSelectedCount === prev) return;
+    prevSelectedCountRef.current = visibleSelectedCount;
+
+    if (visibleSelectedCount === 1) {
+      setLiveAnnouncement('1 project selected');
+    } else if (visibleSelectedCount > 1) {
+      setLiveAnnouncement(`${visibleSelectedCount} projects selected`);
+    } else if (prev > 0) {
+      setLiveAnnouncement('Selection cleared');
+    }
+  }, [visibleSelectedCount]);
+
+  // Prevent browser pinch-zoom gestures inside the canvas container
+  useEffect(() => {
+    const el = canvasRef.current;
+    if (!el) return;
+
+    const handleTouchMove = (e: TouchEvent) => {
+      if (e.touches.length > 1) {
+        e.preventDefault();
+        setIsDrawing(false);
+        setActivePoints([]);
+        drawPointerIdRef.current = null;
+        drawStartRef.current = null;
+      }
+    };
+
+    const handleGestureStart = (e: Event) => {
+      e.preventDefault();
+      setIsDrawing(false);
+      setActivePoints([]);
+      drawPointerIdRef.current = null;
+      drawStartRef.current = null;
+    };
+
+    el.addEventListener('touchmove', handleTouchMove, { passive: false });
+    el.addEventListener('gesturestart', handleGestureStart, { passive: false });
+    return () => {
+      el.removeEventListener('touchmove', handleTouchMove);
+      el.removeEventListener('gesturestart', handleGestureStart);
+    };
+  }, [projects.length]);
+
   const clearAll = useCallback(() => {
     setIsDrawing(false);
     setActivePoints([]);
@@ -357,6 +412,7 @@ export function ProjectLassoCanvas({ projects, viewerId }: ProjectLassoCanvasPro
     setDragState(null);
     drawPointerIdRef.current = null;
     drawStartRef.current = null;
+    activeTouchPointersRef.current.clear();
   }, []);
 
   useEffect(() => {
@@ -418,8 +474,19 @@ export function ProjectLassoCanvas({ projects, viewerId }: ProjectLassoCanvasPro
   function handleCanvasPointerDown(e: ReactPointerEvent<HTMLDivElement>) {
     if (projects.length === 0 || dragState) return;
     const target = e.target as HTMLElement | null;
-    if (target?.closest('button, a, input')) return;
+    if (target?.closest('button[type="button"], a, input')) return;
     if (e.button !== 0 && e.pointerType === 'mouse') return;
+
+    if (e.pointerType === 'touch') {
+      activeTouchPointersRef.current.add(e.pointerId);
+      if (activeTouchPointersRef.current.size > 1) {
+        setIsDrawing(false);
+        setActivePoints([]);
+        drawPointerIdRef.current = null;
+        drawStartRef.current = null;
+        return;
+      }
+    }
 
     const pt = pointFromEvent(e);
     if (!pt) return;
@@ -461,6 +528,7 @@ export function ProjectLassoCanvas({ projects, viewerId }: ProjectLassoCanvasPro
   }
 
   function finishCanvasStroke(e: ReactPointerEvent<HTMLDivElement>) {
+    activeTouchPointersRef.current.delete(e.pointerId);
     if (!isDrawing) return;
     try {
       if (e.currentTarget.hasPointerCapture(e.pointerId)) {
@@ -596,6 +664,68 @@ export function ProjectLassoCanvas({ projects, viewerId }: ProjectLassoCanvasPro
     setDragState(null);
   }
 
+  function handleCardKeyDown(
+    e: ReactKeyboardEvent<HTMLElement>,
+    proj: LassoProjectItem,
+    idx: number,
+  ) {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      clearAll();
+      return;
+    }
+
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      router.push(`/workspace?projectId=${encodeURIComponent(proj.id)}`);
+      return;
+    }
+
+    if (e.key === ' ') {
+      e.preventDefault();
+      const basePool = activeChipKey ? Array.from(visibleSelectedIds) : baseSelectedIds;
+      const exists = basePool.includes(proj.id);
+      const nextIds = exists
+        ? basePool.filter((id) => id !== proj.id)
+        : [...basePool, proj.id];
+
+      setActiveChipKey(null);
+      setTextQuery('');
+      setClosedPolygon(null);
+      setBaseSelectedIds(nextIds);
+      setSelectionSource(nextIds.length > 0 ? 'keyboard' : 'none');
+      return;
+    }
+
+    if (
+      e.shiftKey &&
+      (e.key === 'ArrowRight' ||
+        e.key === 'ArrowDown' ||
+        e.key === 'ArrowLeft' ||
+        e.key === 'ArrowUp')
+    ) {
+      e.preventDefault();
+      if (projects.length === 0) return;
+
+      const delta = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : -1;
+      const nextIdx = (idx + delta + projects.length) % projects.length;
+      const nextProj = projects[nextIdx];
+      if (!nextProj) return;
+
+      const nextSet = new Set(activeChipKey ? Array.from(visibleSelectedIds) : baseSelectedIds);
+      nextSet.add(proj.id);
+      nextSet.add(nextProj.id);
+
+      setActiveChipKey(null);
+      setTextQuery('');
+      setClosedPolygon(null);
+      setBaseSelectedIds(Array.from(nextSet));
+      setSelectionSource('keyboard');
+      cardRefs.current[nextProj.id]?.focus();
+    }
+  }
+
   if (projects.length === 0) {
     return (
       <div
@@ -634,11 +764,14 @@ export function ProjectLassoCanvas({ projects, viewerId }: ProjectLassoCanvasPro
     ? closedPolygon.map((p) => `${p.x},${p.y}`).join(' ')
     : '';
   const driftPx = siteConfig.lasso.driftDistancePx;
-  const visibleSelectedCount = visibleSelectedIds.size;
   const hasAnySelection = visibleSelectedCount > 0;
 
   return (
     <div className="space-y-3">
+      <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">
+        {liveAnnouncement}
+      </div>
+
       {/* Top Single-Row Lasso Filter & Clear Control Bar */}
       <div className="flex flex-col gap-2 rounded-[20px] border border-[#E5E7EB] bg-white p-2.5 sm:flex-row sm:items-center">
         <div className="flex min-w-0 flex-1 items-center gap-2 rounded-full border border-[#E5E7EB] bg-[#F6F7F8] px-3.5 py-2 focus-within:border-[#111318] focus-within:bg-white">
@@ -648,7 +781,7 @@ export function ProjectLassoCanvas({ projects, viewerId }: ProjectLassoCanvasPro
             value={textQuery}
             onChange={(e) => handleTextFilterChange(e.target.value)}
             placeholder="Filter by name, stage, role, or city (e.g. MVP, Frontend)..."
-            aria-label="Lasso quick filter"
+            aria-label="Filter projects in lasso canvas by name, stage, role, or city"
             className="w-full min-w-0 bg-transparent text-xs text-[#111318] placeholder:text-[#525866] focus:outline-none"
           />
         </div>
@@ -658,6 +791,7 @@ export function ProjectLassoCanvas({ projects, viewerId }: ProjectLassoCanvasPro
             type="button"
             size="sm"
             variant="secondary"
+            aria-label="Clear lasso selection and filters"
             onClick={clearAll}
             className="shrink-0"
           >
@@ -692,8 +826,9 @@ export function ProjectLassoCanvas({ projects, viewerId }: ProjectLassoCanvasPro
                     key={chip.key}
                     type="button"
                     aria-pressed={isActive}
+                    aria-label={`${chip.label}, ${chip.count} ${chip.count === 1 ? 'project' : 'projects'}${isActive ? ', active filter' : ''}`}
                     onClick={() => setActiveChipKey(isActive ? null : chip.key)}
-                    className={`inline-flex min-h-[32px] items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
+                    className={`inline-flex min-h-[32px] items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#111318] ${
                       isActive
                         ? 'border-[#111318] bg-[#111318] text-white'
                         : 'border-[#E5E7EB] bg-[#F6F7F8] text-[#111318] hover:border-[#111318]/30'
@@ -718,13 +853,15 @@ export function ProjectLassoCanvas({ projects, viewerId }: ProjectLassoCanvasPro
       {/* Bounded Freehand Lasso Canvas */}
       <div
         ref={canvasRef}
-        aria-label="Interactive project lasso canvas"
+        role="region"
+        aria-label="Interactive project lasso canvas. Draw a loop or press Tab and Space to select projects."
         onPointerDown={handleCanvasPointerDown}
         onPointerMove={handleCanvasPointerMove}
         onPointerUp={finishCanvasStroke}
         onPointerCancel={finishCanvasStroke}
         className="relative min-h-[540px] w-full cursor-crosshair select-none touch-none overflow-hidden rounded-[24px] border border-[#E5E7EB] bg-[#F6F7F8]"
         style={{
+          touchAction: 'none',
           backgroundImage: 'radial-gradient(#D1D5DB 1px, transparent 1px)',
           backgroundSize: '20px 20px',
         }}
@@ -739,8 +876,8 @@ export function ProjectLassoCanvas({ projects, viewerId }: ProjectLassoCanvasPro
             />
             <span>
               {hasAnySelection
-                ? 'Drag selected cards to arrange · Double-click to open'
-                : 'Draw a loop around projects to explore'}
+                ? 'Drag selected cards to arrange · Double-click or press Enter to open'
+                : 'Draw a loop around projects to explore · Tab & Space to select'}
             </span>
           </div>
 
@@ -749,6 +886,7 @@ export function ProjectLassoCanvas({ projects, viewerId }: ProjectLassoCanvasPro
               type="button"
               size="sm"
               variant="secondary"
+              aria-label="Clear drawn lasso loop"
               onClick={clearAll}
               className="pointer-events-auto"
             >
@@ -771,7 +909,15 @@ export function ProjectLassoCanvas({ projects, viewerId }: ProjectLassoCanvasPro
           return (
             <motion.article
               key={proj.id}
-              title="Double-click to open in Workspace"
+              ref={(el) => {
+                cardRefs.current[proj.id] = el;
+              }}
+              tabIndex={0}
+              role="button"
+              aria-pressed={isSelected}
+              aria-label={`${proj.name}, ${proj.stage} stage, ${isSelected ? 'selected' : 'not selected'}. Press Space to toggle selection, Shift+Arrow to extend selection, Enter to open.`}
+              title="Double-click or press Enter to open in Workspace"
+              onKeyDown={(e) => handleCardKeyDown(e, proj, idx)}
               onPointerDown={(e) => handleSelectedCardPointerDown(e, proj.id, isSelected)}
               onPointerMove={(e) => handleSelectedCardPointerMove(e, proj.id)}
               onPointerUp={(e) => finishSelectedCardDrag(e, proj.id)}
@@ -827,7 +973,7 @@ export function ProjectLassoCanvas({ projects, viewerId }: ProjectLassoCanvasPro
                         opacity: { duration: 0.2 },
                       }
               }
-              className={`absolute rounded-[20px] border border-[#E5E7EB] p-3.5 ${
+              className={`absolute rounded-[20px] border border-[#E5E7EB] p-3.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#111318] ${
                 isSelected ? 'cursor-grab active:cursor-grabbing' : 'cursor-crosshair'
               }`}
             >

@@ -90,6 +90,16 @@ test.describe('FoundersDocK Focused 5-Tab Shell, Command Bar, Responsive & Reduc
     await expect(desktopPage.getByRole('tablist', { name: 'Project view mode' })).toBeVisible();
     await desktopPage.getByRole('tab', { name: 'List' }).click();
     await desktopPage.getByRole('tab', { name: 'Lasso' }).click();
+    // Note: when projects.length === 0 in unauthenticated/empty state, empty canvas card renders;
+    // verify either the canvas region or empty canvas card renders without fallback notice
+    await expect(desktopPage.getByText('Lasso needs a bigger screen')).toHaveCount(0);
+    await expect(
+      desktopPage
+        .getByRole('region', {
+          name: 'Interactive project lasso canvas. Draw a loop or press Tab and Space to select projects.',
+        })
+        .or(desktopPage.getByText('No public projects on canvas yet')),
+    ).toBeVisible();
     await desktopPage.getByRole('tab', { name: 'Grid' }).click();
     const discoverProjectsOverflow = await desktopPage.evaluate(
       () => document.documentElement.scrollWidth > window.innerWidth,
@@ -153,6 +163,15 @@ test.describe('FoundersDocK Focused 5-Tab Shell, Command Bar, Responsive & Reduc
       );
       expect(overflow).toBe(false);
     }
+
+    await mobilePage.goto('/discover');
+    await mobilePage.getByRole('tab', { name: 'Projects' }).click();
+    await mobilePage.getByRole('tab', { name: 'Lasso' }).click();
+    await expect(mobilePage.getByText('Lasso needs a bigger screen')).toBeVisible();
+    const mobileLassoFallbackOverflow = await mobilePage.evaluate(
+      () => document.documentElement.scrollWidth > window.innerWidth,
+    );
+    expect(mobileLassoFallbackOverflow).toBe(false);
     await mobileCtx.close();
   });
 });

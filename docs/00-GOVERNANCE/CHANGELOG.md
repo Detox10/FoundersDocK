@@ -2,7 +2,13 @@
 
 ## [Unreleased / v0.3.0-focused-ux] - `feat/v0.3-focused-ux-lasso`
 
-### `FDK-UX-002B` — Discover Lasso Search (Step 2 of 3: Ray-Casting Selection, Shared Tag Chips, Text Input, Drag & Double-Click)
+### `FDK-UX-002C` — Discover Lasso Search (Step 3 of 3: Keyboard Accessibility, ARIA Live Announcements & `<480px` Mobile Fallback)
+- **Keyboard Operability & Focus Semantics (`apps/web/src/components/discover/ProjectLassoCanvas.tsx`):** Made every project card focusable (`tabIndex={0}`, `role="button"`, `aria-pressed`, descriptive `aria-label`, `:focus-visible` `#111318` ring) with `Space` toggle selection, `Shift+ArrowRight/Down/Left/Up` range extension, `Enter` -> `/workspace?projectId=...`, and `Escape` reset, alongside explicit `aria-label`s on the canvas region, quick filter input, tag chips, and `Clear` controls.
+- **Screen-Reader Live Announcements:** Added `sr-only` `role="status" aria-live="polite" aria-atomic="true"` announcing `"1 project selected"`, `"N projects selected"`, and `"Selection cleared"` strictly on state changes.
+- **Pinch-Zoom Guard & `<480px` Mobile Auto-Fallback (`discover/page.tsx`):** Added multi-pointer touch/gesture cancellation (`touch-action: none`) on the canvas and SSR-safe `window.matchMedia` (`max-width: 479px`) fallback in `discover/page.tsx` rendering Grid view + `"Lasso needs a bigger screen"` notice below `siteConfig.lasso.mobileBreakpointPx` (`480px`).
+- **Verification (`e2e/ui-responsive.spec.ts`):** Expanded desktop (`1280x800`) and mobile (`390x844`) responsive E2E assertions covering Lasso desktop view vs `<480px` mobile Grid auto-fallback with zero horizontal overflow.
+
+### `FDK-UX-002B` — Discover Lasso Search (Step 2 of 3: Ray-Casting Selection, Shared Tag Chips, Text Input, Drag & Double-Click) (`eb1289f`)
 - **Ray-Casting Polygon Selection (`apps/web/src/components/discover/ProjectLassoCanvas.tsx`):** Added and exported `isPointInPolygon(point, polygon)` testing card centers (`x + width/2, y + height/2`) upon release of valid loops (`>= 8` points), animating selected cards with `siteConfig.lasso` spring highlights (`scale: 1.08`, `#EBFAC2`, `#111318` ring, `stiffness: 360, damping: 28`, instant `0ms` under `useReducedMotion()`).
 - **Text / Comma Filter, `Clear` & `Escape`:** Added quick filter input (`name`, `description`, `stage`, `requiredRoles`, optional `location`) supporting comma-separated AND terms, visible `Clear` button, and global `Escape` reset.
 - **Summary Bar & Shared Tag Chips:** Added `"N project(s) in your loop"` / `"N matching project(s)"` summary bar displaying real-count `stage`, `need`, and optional `city` chips (`siteConfig.lasso.chipFields`) with toggle narrowing.
