@@ -1,12 +1,41 @@
 'use client';
 
-import { useEffect, useState, type FormEvent } from 'react';
-import { AuthPromptCard, Badge, Button, Card, ProfileHeaderSkeleton, StateNotice } from '@innovanta/ui';
+import Link from 'next/link';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import {
+  Check,
+  Copy,
+  Edit3,
+  ExternalLink,
+  FolderKanban,
+  History,
+  Lightbulb,
+  MapPin,
+  Rocket,
+  ShieldCheck,
+} from 'lucide-react';
+import {
+  AuthPromptCard,
+  Avatar,
+  Badge,
+  Button,
+  Card,
+  PageHeader,
+  ProfileHeaderSkeleton,
+  StateNotice,
+} from '@innovanta/ui';
+import type { ProofOfImpactResponse } from '@innovanta/api-contracts';
+import type { JourneyStage } from '@innovanta/types';
 import { ApiErrorBanner } from '../../../components/ApiErrorBanner';
-import { apiFetch, formatApiError, isAuthRequiredError } from '../../../lib/api';
+import { InteractiveTabs } from '../../../components/InteractiveTabs';
+import { ProofMilestoneBadges } from '../../../components/ProofMilestoneBadges';
+import { useToast } from '../../../components/ToastProvider';
+import { apiFetch, formatApiError, isAuthRequiredError, type CursorPage } from '../../../lib/api';
+import { safeExternalUrl } from '../../../lib/url';
 
 interface MyProfile {
   id: string;
+  userId: string;
   username: string | null;
   displayName: string;
   headline: string | null;
@@ -20,13 +49,48 @@ interface MyProfile {
   visibility: 'PUBLIC' | 'CONNECTIONS' | 'PRIVATE';
 }
 
+interface IdeaSummary {
+  id: string;
+  title: string;
+  summary: string;
+  stage: JourneyStage;
+  createdAt: string;
+  author: { id: string };
+}
+
+interface ProjectSummary {
+  id: string;
+  name: string;
+  slug: string;
+  description: string;
+  stage: JourneyStage;
+  status: string;
+  updatedAt: string;
+  members?: Array<{ userId: string; role: string }>;
+}
+
+interface ShowcaseSummary {
+  id: string;
+  title: string;
+  impactNote: string;
+  createdAt: string;
+  author: { id: string };
+}
+
+type ProfileTab = 'overview' | 'edit';
+
 export default function ProfilePage() {
+  const { pushToast } = useToast();
+  const [activeTab, setActiveTab] = useState<ProfileTab>('overview');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [copied, setCopied] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<unknown>(null);
   const [authenticated, setAuthenticated] = useState(false);
 
+  const [userId, setUserId] = useState('');
   const [username, setUsername] = useState('');
   const [displayName, setDisplayName] = useState('');
   const [headline, setHeadline] = useState('');
@@ -39,12 +103,20 @@ export default function ProfilePage() {
   const [portfolioUrl, setPortfolioUrl] = useState('');
   const [visibility, setVisibility] = useState<'PUBLIC' | 'CONNECTIONS' | 'PRIVATE'>('PUBLIC');
 
+  const [myIdeas, setMyIdeas] = useState<IdeaSummary[]>([]);
+  const [myProjects, setMyProjects] = useState<ProjectSummary[]>([]);
+  const [myShowcases, setMyShowcases] = useState<ShowcaseSummary[]>([]);
+  const [impact, setImpact] = useState<ProofOfImpactResponse | null>(null);
+
+  const usernameInputRef = useRef<HTMLInputElement | null>(null);
+
   useEffect(() => {
     async function load() {
       setLoading(true);
       try {
         const profile = await apiFetch<MyProfile>('/profiles/me');
         setAuthenticated(true);
+        setUserId(profile.userId);
         setUsername(profile.username ?? '');
         setDisplayName(profile.displayName);
         setHeadline(profile.headline ?? '');
@@ -56,12 +128,35 @@ export default function ProfilePage() {
         setWebsiteUrl(profile.websiteUrl ?? '');
         setPortfolioUrl(profile.portfolioUrl ?? '');
         setVisibility(profile.visibility);
+
+        const [ideasRes, projectsRes, showcasesRes, impactRes] = await Promise.allSettled([
+          apiFetch<CursorPage<IdeaSummary>>('/ideas'),
+          apiFetch<{ items: ProjectSummary[] }>('/projects'),
+          apiFetch<{ items: ShowcaseSummary[] }>('/showcases'),
+          apiFetch<ProofOfImpactResponse>(
+            `/validation/impact/${encodeURIComponent(profile.username ?? profile.userId)}`,
+          ),
+        ]);
+
+        if (ideasRes.status === 'fulfilled') {
+          setMyIdeas(ideasRes.value.items.filter((i) => i.author.id === profile.userId));
+        }
+        if (projectsRes.status === 'fulfilled') {
+          setMyProjects(
+            projectsRes.value.items.filter((p) =>
+              p.members?.some((m) => m.userId === profile.userId),
+            ),
+          );
+        }
+        if (showcasesRes.status === 'fulfilled') {
+          setMyShowcases(showcasesRes.value.items.filter((s) => s.author.id === profile.userId));
+        }
+        if (impactRes.status === 'fulfilled') {
+          setImpact(impactRes.value);
+        }
       } catch (err) {
         setAuthenticated(false);
         setLoadError(err);
-        if (!isAuthRequiredError(err)) {
-          setMessage(formatApiError(err));
-        }
       } finally {
         setLoading(false);
       }
@@ -73,6 +168,7 @@ export default function ProfilePage() {
     e.preventDefault();
     setSaving(true);
     setMessage(null);
+    setSaveError(null);
     try {
       const skills = skillsRaw
         .split(',')
@@ -83,7 +179,7 @@ export default function ProfilePage() {
         .map((s) => s.trim())
         .filter(Boolean);
 
-      await apiFetch('/profiles/me', {
+      const updated = await apiFetch<MyProfile>('/profiles/me', {
         method: 'PATCH',
         body: JSON.stringify({
           username: username.trim() || undefined,
@@ -99,45 +195,542 @@ export default function ProfilePage() {
           visibility,
         }),
       });
+      setUsername(updated.username ?? '');
       setMessage('Profile updated.');
+      pushToast({
+        title: 'Profile saved',
+        description: 'Your builder card and visibility settings are live.',
+        tone: 'lime',
+      });
     } catch (err) {
-      setMessage(formatApiError(err));
+      setSaveError(formatApiError(err));
     } finally {
       setSaving(false);
     }
   }
 
+  async function handleCopyProfileLink() {
+    const cleanHandle = username.trim().toLowerCase();
+    if (!cleanHandle) {
+      setActiveTab('edit');
+      requestAnimationFrame(() => usernameInputRef.current?.focus());
+      return;
+    }
+    const shareUrl = `${window.location.origin}/u/${encodeURIComponent(cleanHandle)}`;
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      setCopied(true);
+      pushToast({
+        title: 'Profile link copied!',
+        description: `/u/${cleanHandle}`,
+        tone: 'lime',
+      });
+      setTimeout(() => setCopied(false), 2500);
+    } catch {
+      setMessage(`Shareable profile URL: ${shareUrl}`);
+      pushToast({
+        title: 'Public link ready',
+        description: `/u/${cleanHandle}`,
+        tone: 'obsidian',
+      });
+    }
+  }
+
+  const parsedSkills = useMemo(
+    () =>
+      skillsRaw
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean),
+    [skillsRaw],
+  );
+  const parsedInterests = useMemo(
+    () =>
+      interestsRaw
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean),
+    [interestsRaw],
+  );
+
+  const activityHistory = useMemo(() => {
+    const items: Array<{ id: string; kind: string; title: string; timestamp: string }> = [
+      ...myIdeas.map((i) => ({
+        id: `idea-${i.id}`,
+        kind: 'Idea',
+        title: `Published idea: ${i.title}`,
+        timestamp: i.createdAt,
+      })),
+      ...myProjects.map((p) => ({
+        id: `proj-${p.id}`,
+        kind: 'Project',
+        title: `Active in workspace: ${p.name}`,
+        timestamp: p.updatedAt,
+      })),
+      ...myShowcases.map((s) => ({
+        id: `show-${s.id}`,
+        kind: 'Showcase',
+        title: `Shipped showcase: ${s.title}`,
+        timestamp: s.createdAt,
+      })),
+    ];
+    return items.sort(
+      (a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime(),
+    );
+  }, [myIdeas, myProjects, myShowcases]);
+
+  const safeWebsite = safeExternalUrl(websiteUrl);
+  const safePortfolio = safeExternalUrl(portfolioUrl);
+  const publicIdentifier = username.trim() || userId;
+  const reputationPoints = impact?.totalReputationPoints ?? 0;
+
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-slate-900">Profile</h1>
-          <p className="text-sm text-slate-600">
-            Manage your skills, interests, bio, and profile visibility controls.
-          </p>
-        </div>
-        <Badge tone="success">GROW</Badge>
-      </div>
+      <PageHeader
+        title="Builder Profile"
+        description="Your verified portfolio, shipped work, Proof-of-Impact history, and shareable builder identity."
+        badge={
+          <Badge tone="obsidian" dot>
+            {visibility}
+          </Badge>
+        }
+        actions={
+          authenticated ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <InteractiveTabs
+                layoutId="profile-section-tabs"
+                ariaLabel="Profile sections"
+                activeId={activeTab}
+                onChange={setActiveTab}
+                tabs={[
+                  { id: 'overview', label: 'Overview' },
+                  { id: 'edit', label: 'Edit Profile' },
+                ]}
+              />
+              <Button size="sm" variant="secondary" onClick={handleCopyProfileLink}>
+                {copied ? (
+                  <Check className="h-3.5 w-3.5 text-emerald-700" aria-hidden="true" />
+                ) : (
+                  <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                )}
+                <span>
+                  {copied
+                    ? 'Copied!'
+                    : username.trim()
+                      ? 'Copy Profile Link'
+                      : 'Set @username to enable your public link'}
+                </span>
+              </Button>
+            </div>
+          ) : null
+        }
+      />
 
-      {message && <StateNotice kind="success" title="Profile status" description={message} />}
+      {message && (
+        <StateNotice
+          kind="success"
+          title={message}
+          description="Your builder profile changes are saved."
+        />
+      )}
+      {saveError && <StateNotice kind="error" title="Could not save profile" description={saveError} />}
 
       {loading ? (
         <ProfileHeaderSkeleton />
-      ) : !authenticated ? (
-        loadError && !isAuthRequiredError(loadError) ? (
-          <ApiErrorBanner error={loadError} title="Profile notice" />
-        ) : (
-          <AuthPromptCard
-            title="Sign in to manage your profile"
-            description="Sign in at /auth to view and update your skills, visibility, and links."
-          />
-        )
+      ) : !authenticated && isAuthRequiredError(loadError) ? (
+        <AuthPromptCard
+          title="Sign in to view your builder profile"
+          description="Create an account or sign in to publish your skills, showcase your work, and build verified reputation."
+        />
+      ) : !authenticated && loadError ? (
+        <ApiErrorBanner error={loadError} />
+      ) : activeTab === 'overview' ? (
+        <div className="space-y-6">
+          {/* Top Identity Hero Bento Card */}
+          <Card className="p-6">
+            <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex min-w-0 items-center gap-4">
+                <Avatar name={displayName || 'Builder'} size="lg" />
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h2 className="truncate text-xl font-bold tracking-tight text-[#111318]">
+                      {displayName || 'Unnamed Builder'}
+                    </h2>
+                    {username.trim() ? (
+                      <Badge tone="neutral">@{username.trim()}</Badge>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setActiveTab('edit');
+                          requestAnimationFrame(() => usernameInputRef.current?.focus());
+                        }}
+                        className="text-xs font-semibold text-[#111318] underline hover:opacity-80"
+                      >
+                        Claim @username
+                      </button>
+                    )}
+                  </div>
+                  <p className="mt-1 text-sm text-[#4B5563]">
+                    {headline.trim() || 'Add a concise builder headline in Edit Profile.'}
+                  </p>
+                  <div className="mt-2.5 flex flex-wrap items-center gap-3 text-xs text-[#4B5563]">
+                    {location.trim() ? (
+                      <span className="inline-flex items-center gap-1">
+                        <MapPin className="h-3.5 w-3.5" aria-hidden="true" />
+                        {location.trim()}
+                      </span>
+                    ) : null}
+                    {safeWebsite ? (
+                      <a
+                        href={safeWebsite}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 font-medium text-[#111318] hover:underline"
+                      >
+                        Website
+                        <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                      </a>
+                    ) : null}
+                    {safePortfolio ? (
+                      <a
+                        href={safePortfolio}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 font-medium text-[#111318] hover:underline"
+                      >
+                        Portfolio
+                        <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                      </a>
+                    ) : null}
+                    {publicIdentifier ? (
+                      <Link
+                        href={`/u/${encodeURIComponent(publicIdentifier)}`}
+                        className="inline-flex items-center gap-1 font-semibold text-[#111318] hover:underline"
+                      >
+                        View public profile
+                        <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                      </Link>
+                    ) : null}
+                  </div>
+                </div>
+              </div>
+              <div className="flex shrink-0 flex-wrap items-center gap-2">
+                <Button size="sm" variant="primary" onClick={() => setActiveTab('edit')}>
+                  <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Edit Profile</span>
+                </Button>
+              </div>
+            </div>
+            {bio.trim() ? (
+              <p className="mt-5 border-t border-[#E6E8EC] pt-4 text-sm leading-relaxed text-[#4B5563]">
+                {bio.trim()}
+              </p>
+            ) : null}
+          </Card>
+
+          {/* Horizontal KPI Stat Bar with color-coded bottom accent bars */}
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+            <Card className="relative overflow-hidden pb-6">
+              <p className="text-xs font-medium text-[#4B5563]">Ideas Shared</p>
+              <p className="mt-1.5 text-2xl font-bold tabular-nums text-[#111318]">{myIdeas.length}</p>
+              <span className="absolute right-0 bottom-0 left-0 h-1.5 bg-[#EAE4FF]" aria-hidden="true" />
+            </Card>
+            <Card className="relative overflow-hidden pb-6">
+              <p className="text-xs font-medium text-[#4B5563]">Active Projects</p>
+              <p className="mt-1.5 text-2xl font-bold tabular-nums text-[#111318]">
+                {myProjects.length}
+              </p>
+              <span className="absolute right-0 bottom-0 left-0 h-1.5 bg-[#DFF2FF]" aria-hidden="true" />
+            </Card>
+            <Card className="relative overflow-hidden pb-6">
+              <p className="text-xs font-medium text-[#4B5563]">Showcases</p>
+              <p className="mt-1.5 text-2xl font-bold tabular-nums text-[#111318]">
+                {myShowcases.length}
+              </p>
+              <span className="absolute right-0 bottom-0 left-0 h-1.5 bg-[#FDE7EF]" aria-hidden="true" />
+            </Card>
+            <Card className="relative overflow-hidden pb-6">
+              <p className="text-xs font-medium text-[#4B5563]">Helpful Feedback</p>
+              <p className="mt-1.5 text-2xl font-bold tabular-nums text-[#111318]">
+                {impact?.verifiedFeedbackCount ?? 0}
+              </p>
+              <span className="absolute right-0 bottom-0 left-0 h-1.5 bg-[#FEF0D7]" aria-hidden="true" />
+            </Card>
+            <Card className="relative col-span-2 overflow-hidden pb-6 sm:col-span-1">
+              <p className="text-xs font-medium text-[#4B5563]">Confirmed Retests</p>
+              <p className="mt-1.5 text-2xl font-bold tabular-nums text-[#111318]">
+                {impact?.retestedImprovementsCount ?? 0}
+              </p>
+              <span className="absolute right-0 bottom-0 left-0 h-1.5 bg-[#C8F352]" aria-hidden="true" />
+            </Card>
+          </div>
+
+          {/* Earned Proof-of-Work Milestone Badges */}
+          <ProofMilestoneBadges impact={impact} />
+
+          {/* 2-Column Proof-of-Impact Dark Obsidian Card + Skills/Work Grid */}
+          <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_340px]">
+            <Card tone="obsidian" className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <ShieldCheck className="h-4 w-4 text-[#C8F352]" aria-hidden="true" />
+                  <h3 className="text-base font-semibold text-white">Proof-of-Impact Graph</h3>
+                </div>
+                <Badge tone="lime" dot>
+                  {reputationPoints} Rep
+                </Badge>
+              </div>
+              <p className="text-xs leading-relaxed text-white/70">
+                Earned strictly from Validation Lab sprints: +10 points when a founder marks your
+                feedback helpful, +5 points when you retest a shipped fix.
+              </p>
+
+              <div className="grid gap-2.5 sm:grid-cols-3">
+                <div className="rounded-2xl border border-white/10 bg-white/5 p-3">
+                  <p className="text-xs text-white/60">Helpful Feedback</p>
+                  <p className="mt-0.5 text-lg font-bold tabular-nums text-white">
+                    {impact?.verifiedFeedbackCount ?? 0}
+                  </p>
+                </div>
+                <div className="rounded-2xl border border-white/10 bg-white/5 p-3">
+                  <p className="text-xs text-white/60">Retests Confirmed</p>
+                  <p className="mt-0.5 text-lg font-bold tabular-nums text-[#C8F352]">
+                    {impact?.retestedImprovementsCount ?? 0}
+                  </p>
+                </div>
+                <div className="rounded-2xl border border-white/10 bg-white/5 p-3">
+                  <p className="text-xs text-white/60">Fixes Linked</p>
+                  <p className="mt-0.5 text-lg font-bold tabular-nums text-white">
+                    {impact?.shippedImprovementsLinkedCount ?? 0}
+                  </p>
+                </div>
+              </div>
+
+              {!impact || impact.events.length === 0 ? (
+                <div className="rounded-2xl border border-white/10 bg-white/5 p-4 text-xs text-white/75">
+                  No verified validation events yet. Visit the{' '}
+                  <Link href="/validate" className="font-semibold text-[#C8F352] hover:underline">
+                    Validation Lab
+                  </Link>{' '}
+                  to test products and build provable reputation.
+                </div>
+              ) : (
+                <ul className="space-y-2">
+                  {impact.events.map((ev, idx) => (
+                    <li
+                      key={`${ev.type}-${ev.createdAt}-${idx}`}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-white/10 bg-white/5 px-3.5 py-2.5 text-xs"
+                    >
+                      <div className="min-w-0">
+                        <p className="font-medium text-white">
+                          {ev.type === 'IMPROVEMENT_RETESTED'
+                            ? 'Retested shipped improvement'
+                            : 'Verified helpful product test'}{' '}
+                          — <span className="text-[#C8F352]">{ev.project.name}</span>
+                        </p>
+                        <p className="mt-0.5 truncate text-white/70">
+                          {ev.campaign.title}
+                          {ev.improvement?.title ? ` · Fix: ${ev.improvement.title}` : ''}
+                        </p>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-2">
+                        <Badge tone="lime">+{ev.points} pts</Badge>
+                        <span className="tabular-nums text-white/60">
+                          {new Date(ev.createdAt).toLocaleDateString()}
+                        </span>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Card>
+
+            <div className="space-y-4">
+              <Card className="space-y-3">
+                <h3 className="text-sm font-semibold text-[#111318]">Skills</h3>
+                {parsedSkills.length === 0 ? (
+                  <p className="text-xs text-[#4B5563]">
+                    No skills listed yet. Add skills so collaborators can match with you.
+                  </p>
+                ) : (
+                  <div className="flex flex-wrap gap-1.5">
+                    {parsedSkills.map((skill) => (
+                      <Badge key={skill} tone="obsidian">
+                        {skill}
+                      </Badge>
+                    ))}
+                  </div>
+                )}
+              </Card>
+
+              <Card className="space-y-3">
+                <h3 className="text-sm font-semibold text-[#111318]">Interests & Focus</h3>
+                {parsedInterests.length === 0 ? (
+                  <p className="text-xs text-[#4B5563]">No interests added yet.</p>
+                ) : (
+                  <div className="flex flex-wrap gap-1.5">
+                    {parsedInterests.map((interest) => (
+                      <Badge key={interest} tone="lavender">
+                        {interest}
+                      </Badge>
+                    ))}
+                  </div>
+                )}
+              </Card>
+            </div>
+          </div>
+
+          {/* Past & Current Work Bento Cards */}
+          <div className="grid gap-4 lg:grid-cols-2">
+            <Card tone="sky" className="space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <FolderKanban className="h-4 w-4 text-[#111318]" aria-hidden="true" />
+                  <h3 className="text-base font-semibold text-[#111318]">Projects</h3>
+                </div>
+                <Link href="/workspace" className="text-xs font-semibold text-[#111318] hover:underline">
+                  Open Workspace
+                </Link>
+              </div>
+              {myProjects.length === 0 ? (
+                <p className="text-xs text-[#4B5563]">
+                  Not a member of any projects yet. Create or join one from Workspace.
+                </p>
+              ) : (
+                <ul className="space-y-2">
+                  {myProjects.map((project) => (
+                    <li
+                      key={project.id}
+                      className="rounded-2xl border border-[#E6E8EC] bg-white p-3.5"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="truncate text-sm font-semibold text-[#111318]">
+                          {project.name}
+                        </span>
+                        <Badge tone="obsidian">{project.stage}</Badge>
+                      </div>
+                      <p className="mt-1 line-clamp-2 text-xs text-[#4B5563]">
+                        {project.description}
+                      </p>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Card>
+
+            <Card tone="blush" className="space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Rocket className="h-4 w-4 text-[#111318]" aria-hidden="true" />
+                  <h3 className="text-base font-semibold text-[#111318]">Showcases Shipped</h3>
+                </div>
+                <Link href="/showcase" className="text-xs font-semibold text-[#111318] hover:underline">
+                  View Showcase
+                </Link>
+              </div>
+              {myShowcases.length === 0 ? (
+                <p className="text-xs text-[#4B5563]">
+                  No published showcases yet. Ship a milestone and share measurable results.
+                </p>
+              ) : (
+                <ul className="space-y-2">
+                  {myShowcases.map((sc) => (
+                    <li
+                      key={sc.id}
+                      className="rounded-2xl border border-[#E6E8EC] bg-white p-3.5"
+                    >
+                      <p className="truncate text-sm font-semibold text-[#111318]">{sc.title}</p>
+                      <p className="mt-1 line-clamp-2 text-xs text-[#4B5563]">{sc.impactNote}</p>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Card>
+          </div>
+
+          <Card tone="lavender" className="space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Lightbulb className="h-4 w-4 text-[#111318]" aria-hidden="true" />
+                <h3 className="text-base font-semibold text-[#111318]">Published Ideas</h3>
+              </div>
+              <Link href="/feed" className="text-xs font-semibold text-[#111318] hover:underline">
+                View Feed
+              </Link>
+            </div>
+            {myIdeas.length === 0 ? (
+              <p className="text-xs text-[#4B5563]">No ideas published yet.</p>
+            ) : (
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {myIdeas.map((idea) => (
+                  <Link
+                    key={idea.id}
+                    href={`/ideas/${idea.id}`}
+                    className="rounded-2xl border border-[#E6E8EC] bg-white p-3.5 transition-colors hover:border-[#111318]/25"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs text-[#4B5563]">
+                        {new Date(idea.createdAt).toLocaleDateString()}
+                      </span>
+                      <Badge tone="obsidian">{idea.stage}</Badge>
+                    </div>
+                    <p className="mt-2 truncate text-sm font-semibold text-[#111318]">
+                      {idea.title}
+                    </p>
+                    <p className="mt-1 line-clamp-2 text-xs text-[#4B5563]">{idea.summary}</p>
+                  </Link>
+                ))}
+              </div>
+            )}
+          </Card>
+
+          <Card className="space-y-4">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <History className="h-4 w-4 text-[#111318]" aria-hidden="true" />
+                <h3 className="text-base font-semibold text-[#111318]">Activity History</h3>
+              </div>
+              <span className="font-mono text-xs text-[#4B5563]">
+                ID suffix: …{userId.slice(-6)}
+              </span>
+            </div>
+            {activityHistory.length === 0 ? (
+              <p className="text-xs text-[#4B5563]">
+                No recent builder activity yet across ideas, workspaces, or showcases.
+              </p>
+            ) : (
+              <ul className="space-y-2">
+                {activityHistory.map((item) => (
+                  <li
+                    key={item.id}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#E6E8EC] bg-[#F5F6F8] px-3.5 py-2.5 text-xs"
+                  >
+                    <div className="flex min-w-0 items-center gap-2">
+                      <Badge tone="neutral">{item.kind}</Badge>
+                      <span className="truncate font-medium text-[#111318]">{item.title}</span>
+                    </div>
+                    <span className="shrink-0 tabular-nums text-[#4B5563]">
+                      {new Date(item.timestamp).toLocaleDateString()}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Card>
+        </div>
       ) : (
-        <Card>
+        <Card className="space-y-5">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-base font-semibold text-[#111318]">Edit Builder Profile</h2>
+            <Button size="sm" variant="ghost" onClick={() => setActiveTab('overview')}>
+              Back to Overview
+            </Button>
+          </div>
           <form onSubmit={handleSave} className="space-y-4">
             <div className="grid gap-4 sm:grid-cols-2">
               <div>
-                <label htmlFor="prof-name" className="block text-sm font-medium text-slate-700">
+                <label htmlFor="prof-name" className="block text-sm font-medium text-[#111318]">
                   Display name
                 </label>
                 <input
@@ -147,12 +740,12 @@ export default function ProfilePage() {
                   minLength={2}
                   value={displayName}
                   onChange={(e) => setDisplayName(e.target.value)}
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                  className="mt-1 w-full rounded-full border border-[#E2E5EB] bg-[#F5F6F8]/60 px-4 py-2 text-sm text-[#111318] focus:border-[#111318] focus:bg-white focus:outline-none"
                 />
               </div>
 
               <div>
-                <label htmlFor="prof-vis" className="block text-sm font-medium text-slate-700">
+                <label htmlFor="prof-vis" className="block text-sm font-medium text-[#111318]">
                   Visibility
                 </label>
                 <select
@@ -161,7 +754,7 @@ export default function ProfilePage() {
                   onChange={(e) =>
                     setVisibility(e.target.value as 'PUBLIC' | 'CONNECTIONS' | 'PRIVATE')
                   }
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                  className="mt-1 min-h-[38px] w-full rounded-full border border-[#E2E5EB] bg-[#F5F6F8]/60 px-4 py-2 text-sm text-[#111318] focus:border-[#111318] focus:bg-white focus:outline-none"
                 >
                   <option value="PUBLIC">PUBLIC</option>
                   <option value="CONNECTIONS">CONNECTIONS</option>
@@ -171,7 +764,7 @@ export default function ProfilePage() {
             </div>
 
             <div>
-              <label htmlFor="prof-headline" className="block text-sm font-medium text-slate-700">
+              <label htmlFor="prof-headline" className="block text-sm font-medium text-[#111318]">
                 Headline
               </label>
               <input
@@ -179,12 +772,12 @@ export default function ProfilePage() {
                 type="text"
                 value={headline}
                 onChange={(e) => setHeadline(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                className="mt-1 w-full rounded-full border border-[#E2E5EB] bg-[#F5F6F8]/60 px-4 py-2 text-sm text-[#111318] focus:border-[#111318] focus:bg-white focus:outline-none"
               />
             </div>
 
             <div>
-              <label htmlFor="prof-bio" className="block text-sm font-medium text-slate-700">
+              <label htmlFor="prof-bio" className="block text-sm font-medium text-[#111318]">
                 Bio
               </label>
               <textarea
@@ -192,13 +785,13 @@ export default function ProfilePage() {
                 rows={3}
                 value={bio}
                 onChange={(e) => setBio(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                className="mt-1 w-full rounded-2xl border border-[#E2E5EB] bg-[#F5F6F8]/60 px-4 py-2.5 text-sm text-[#111318] focus:border-[#111318] focus:bg-white focus:outline-none"
               />
             </div>
 
             <div className="grid gap-4 sm:grid-cols-2">
               <div>
-                <label htmlFor="prof-skills" className="block text-sm font-medium text-slate-700">
+                <label htmlFor="prof-skills" className="block text-sm font-medium text-[#111318]">
                   Skills (comma-separated)
                 </label>
                 <input
@@ -206,11 +799,11 @@ export default function ProfilePage() {
                   type="text"
                   value={skillsRaw}
                   onChange={(e) => setSkillsRaw(e.target.value)}
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                  className="mt-1 w-full rounded-full border border-[#E2E5EB] bg-[#F5F6F8]/60 px-4 py-2 text-sm text-[#111318] focus:border-[#111318] focus:bg-white focus:outline-none"
                 />
               </div>
               <div>
-                <label htmlFor="prof-interests" className="block text-sm font-medium text-slate-700">
+                <label htmlFor="prof-interests" className="block text-sm font-medium text-[#111318]">
                   Interests (comma-separated)
                 </label>
                 <input
@@ -218,14 +811,14 @@ export default function ProfilePage() {
                   type="text"
                   value={interestsRaw}
                   onChange={(e) => setInterestsRaw(e.target.value)}
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                  className="mt-1 w-full rounded-full border border-[#E2E5EB] bg-[#F5F6F8]/60 px-4 py-2 text-sm text-[#111318] focus:border-[#111318] focus:bg-white focus:outline-none"
                 />
               </div>
             </div>
 
             <div className="grid gap-4 sm:grid-cols-2">
               <div>
-                <label htmlFor="prof-loc" className="block text-sm font-medium text-slate-700">
+                <label htmlFor="prof-loc" className="block text-sm font-medium text-[#111318]">
                   Location
                 </label>
                 <input
@@ -233,11 +826,11 @@ export default function ProfilePage() {
                   type="text"
                   value={location}
                   onChange={(e) => setLocation(e.target.value)}
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                  className="mt-1 w-full rounded-full border border-[#E2E5EB] bg-[#F5F6F8]/60 px-4 py-2 text-sm text-[#111318] focus:border-[#111318] focus:bg-white focus:outline-none"
                 />
               </div>
               <div>
-                <label htmlFor="prof-url" className="block text-sm font-medium text-slate-700">
+                <label htmlFor="prof-url" className="block text-sm font-medium text-[#111318]">
                   Website URL
                 </label>
                 <input
@@ -245,28 +838,29 @@ export default function ProfilePage() {
                   type="url"
                   value={websiteUrl}
                   onChange={(e) => setWebsiteUrl(e.target.value)}
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                  className="mt-1 w-full rounded-full border border-[#E2E5EB] bg-[#F5F6F8]/60 px-4 py-2 text-sm text-[#111318] focus:border-[#111318] focus:bg-white focus:outline-none"
                 />
               </div>
             </div>
 
             <div className="grid gap-4 sm:grid-cols-3">
               <div>
-                <label htmlFor="prof-username" className="block text-sm font-medium text-slate-700">
+                <label htmlFor="prof-username" className="block text-sm font-medium text-[#111318]">
                   Username
                 </label>
                 <input
+                  ref={usernameInputRef}
                   id="prof-username"
                   type="text"
                   pattern="^[a-z0-9_-]+$"
                   placeholder="jane_builder"
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                  className="mt-1 w-full rounded-full border border-[#E2E5EB] bg-[#F5F6F8]/60 px-4 py-2 text-sm text-[#111318] focus:border-[#111318] focus:bg-white focus:outline-none"
                 />
               </div>
               <div>
-                <label htmlFor="prof-avatar" className="block text-sm font-medium text-slate-700">
+                <label htmlFor="prof-avatar" className="block text-sm font-medium text-[#111318]">
                   Avatar URL
                 </label>
                 <input
@@ -274,11 +868,11 @@ export default function ProfilePage() {
                   type="url"
                   value={avatarUrl}
                   onChange={(e) => setAvatarUrl(e.target.value)}
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                  className="mt-1 w-full rounded-full border border-[#E2E5EB] bg-[#F5F6F8]/60 px-4 py-2 text-sm text-[#111318] focus:border-[#111318] focus:bg-white focus:outline-none"
                 />
               </div>
               <div>
-                <label htmlFor="prof-portfolio" className="block text-sm font-medium text-slate-700">
+                <label htmlFor="prof-portfolio" className="block text-sm font-medium text-[#111318]">
                   Portfolio URL
                 </label>
                 <input
@@ -286,14 +880,19 @@ export default function ProfilePage() {
                   type="url"
                   value={portfolioUrl}
                   onChange={(e) => setPortfolioUrl(e.target.value)}
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                  className="mt-1 w-full rounded-full border border-[#E2E5EB] bg-[#F5F6F8]/60 px-4 py-2 text-sm text-[#111318] focus:border-[#111318] focus:bg-white focus:outline-none"
                 />
               </div>
             </div>
 
-            <Button type="submit" disabled={saving}>
-              {saving ? 'Saving...' : 'Save profile'}
-            </Button>
+            <div className="flex flex-wrap items-center gap-3">
+              <Button type="submit" disabled={saving}>
+                {saving ? 'Saving...' : 'Save profile'}
+              </Button>
+              <Button type="button" variant="ghost" onClick={() => setActiveTab('overview')}>
+                Cancel
+              </Button>
+            </div>
           </form>
         </Card>
       )}

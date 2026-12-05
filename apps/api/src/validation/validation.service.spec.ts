@@ -1,0 +1,462 @@
+import { BadRequestException, ConflictException, ForbiddenException } from '@nestjs/common';
+import { describe, expect, it, vi } from 'vitest';
+import type { PrismaService } from '../prisma/prisma.service';
+import { UsersService } from '../users/users.service';
+import { ValidationService } from './validation.service';
+
+describe('ValidationService (Validation Lab & Proof-of-Impact Anti-Abuse)', () => {
+  const OWNER_ID = '11111111-1111-4111-8111-111111111111';
+  const CONTRIBUTOR_ID = '22222222-2222-4222-8222-222222222222';
+  const TESTER_ID = '33333333-3333-4333-8333-333333333333';
+  const PROJECT_ID = '44444444-4444-4444-8444-444444444444';
+  const CAMPAIGN_ID = '55555555-5555-4555-8555-555555555555';
+  const MISSION_ID = '66666666-6666-4666-8666-666666666666';
+  const SUBMISSION_ID = '77777777-7777-4777-8777-777777777777';
+  const IMPROVEMENT_ID = '88888888-8888-4888-8888-888888888888';
+
+  it('blocks non-maintainers from creating/publishing campaigns and reviewing submissions (403)', async () => {
+    const prisma = {
+      project: { findUnique: vi.fn().mockResolvedValue({ id: PROJECT_ID }) },
+      projectMember: {
+        findUnique: vi.fn().mockResolvedValue({ id: 'pm1', role: 'CONTRIBUTOR' }),
+      },
+      testCampaign: {
+        findUnique: vi.fn().mockResolvedValue({
+          id: CAMPAIGN_ID,
+          creatorId: OWNER_ID,
+          status: 'DRAFT',
+          project: { id: PROJECT_ID, members: [{ userId: OWNER_ID, role: 'OWNER' }] },
+        }),
+      },
+      testSubmission: {
+        findUnique: vi.fn().mockResolvedValue({
+          id: SUBMISSION_ID,
+          campaignId: CAMPAIGN_ID,
+          testerId: TESTER_ID,
+          campaign: {
+            id: CAMPAIGN_ID,
+            projectId: PROJECT_ID,
+            creatorId: OWNER_ID,
+            project: { id: PROJECT_ID, name: 'Test Proj', members: [{ userId: OWNER_ID, role: 'OWNER' }] },
+          },
+          mission: { id: MISSION_ID, title: 'Mission 1' },
+        }),
+      },
+    } as unknown as PrismaService;
+
+    const usersService = new UsersService(prisma);
+    const service = new ValidationService(prisma, usersService);
+
+    await expect(
+      service.createCampaign(CONTRIBUTOR_ID, {
+        projectId: PROJECT_ID,
+        title: 'Beta Validation',
+        summary: 'Detailed summary of validation goals for testers.',
+        missions: [],
+      }),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+
+    await expect(service.publishCampaign(CAMPAIGN_ID, CONTRIBUTOR_ID)).rejects.toBeInstanceOf(
+      ForbiddenException,
+    );
+
+    await expect(
+      service.reviewSubmission(SUBMISSION_ID, CONTRIBUTOR_ID, { status: 'HELPFUL' }),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
+  it('rejects publishing a campaign with 0 missions (400)', async () => {
+    const prisma = {
+      testCampaign: {
+        findUnique: vi.fn().mockResolvedValue({
+          id: CAMPAIGN_ID,
+          creatorId: OWNER_ID,
+          status: 'DRAFT',
+          project: { id: PROJECT_ID, members: [{ userId: OWNER_ID, role: 'OWNER' }] },
+        }),
+      },
+      testMission: {
+        count: vi.fn().mockResolvedValue(0),
+      },
+    } as unknown as PrismaService;
+
+    const service = new ValidationService(prisma, new UsersService(prisma));
+
+    await expect(service.publishCampaign(CAMPAIGN_ID, OWNER_ID)).rejects.toBeInstanceOf(
+      BadRequestException,
+    );
+  });
+
+  it('blocks campaign creator and project maintainers from self-testing (403) and blocks duplicate mission submissions (409) with 0 raw points', async () => {
+    const createSubmission = vi.fn().mockResolvedValue({
+      id: SUBMISSION_ID,
+      status: 'SUBMITTED',
+    });
+    const createReputation = vi.fn();
+
+    const prisma = {
+      testCampaign: {
+        findUnique: vi.fn().mockResolvedValue({
+          id: CAMPAIGN_ID,
+          creatorId: OWNER_ID,
+          status: 'PUBLISHED',
+          project: {
+            id: PROJECT_ID,
+            members: [
+              { userId: OWNER_ID, role: 'OWNER' },
+              { userId: CONTRIBUTOR_ID, role: 'MAINTAINER' },
+            ],
+          },
+        }),
+      },
+      testMission: {
+        findUnique: vi.fn().mockResolvedValue({ id: MISSION_ID, campaignId: CAMPAIGN_ID }),
+      },
+      testSubmission: {
+        findUnique: vi
+          .fn()
+          .mockResolvedValueOnce(null)
+          .mockResolvedValueOnce({ id: SUBMISSION_ID }),
+        create: createSubmission,
+      },
+      reputationEvent: {
+        create: createReputation,
+      },
+    } as unknown as PrismaService;
+
+    const service = new ValidationService(prisma, new UsersService(prisma));
+
+    // Creator blocked from self-testing
+    await expect(
+      service.submitFindings(CAMPAIGN_ID, OWNER_ID, {
+        missionId: MISSION_ID,
+        findings: 'Self-submitted findings should never be permitted.',
+        severity: 'MEDIUM',
+      }),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+
+    // Maintainer blocked from self-testing
+    await expect(
+      service.submitFindings(CAMPAIGN_ID, CONTRIBUTOR_ID, {
+        missionId: MISSION_ID,
+        findings: 'Maintainer self-submitted findings should be blocked.',
+        severity: 'HIGH',
+      }),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+
+    // Independent tester succeeds with SUBMITTED status and 0 reputation awarded
+    const sub = await service.submitFindings(CAMPAIGN_ID, TESTER_ID, {
+      missionId: MISSION_ID,
+      findings: 'Password reset flow loses focus state on mobile Chrome.',
+      severity: 'HIGH',
+    });
+    expect(sub.status).toBe('SUBMITTED');
+    expect(createSubmission).toHaveBeenCalledTimes(1);
+    expect(createReputation).not.toHaveBeenCalled();
+
+    // Duplicate submission on same (missionId, testerId) blocked with 409 Conflict
+    await expect(
+      service.submitFindings(CAMPAIGN_ID, TESTER_ID, {
+        missionId: MISSION_ID,
+        findings: 'Duplicate attempt for extra credit.',
+        severity: 'LOW',
+      }),
+    ).rejects.toBeInstanceOf(ConflictException);
+  });
+
+  it('awards +10 VERIFIED_FEEDBACK exactly once on HELPFUL review and never double-awards on repeat review', async () => {
+    const reputationStore: Array<{ type: string; points: number }> = [];
+    const tx = {
+      testSubmission: {
+        update: vi.fn().mockResolvedValue({ id: SUBMISSION_ID, status: 'HELPFUL' }),
+      },
+      reputationEvent: {
+        findUnique: vi.fn().mockImplementation(async () =>
+          reputationStore.length > 0 ? { id: 'rep1' } : null,
+        ),
+        create: vi.fn().mockImplementation(async ({ data }: { data: { type: string; points: number } }) => {
+          reputationStore.push({ type: data.type, points: data.points });
+          return { id: 'rep1', ...data };
+        }),
+      },
+    };
+
+    const prisma = {
+      testSubmission: {
+        findUnique: vi.fn().mockResolvedValue({
+          id: SUBMISSION_ID,
+          campaignId: CAMPAIGN_ID,
+          testerId: TESTER_ID,
+          campaign: {
+            id: CAMPAIGN_ID,
+            projectId: PROJECT_ID,
+            creatorId: OWNER_ID,
+            project: {
+              id: PROJECT_ID,
+              name: 'Project Alpha',
+              members: [{ userId: OWNER_ID, role: 'OWNER' }],
+            },
+          },
+          mission: { id: MISSION_ID, title: 'Mobile Keyboard Flow' },
+        }),
+      },
+      $transaction: vi.fn().mockImplementation(async (cb: (client: typeof tx) => unknown) => cb(tx)),
+    } as unknown as PrismaService;
+
+    const service = new ValidationService(prisma, new UsersService(prisma));
+
+    // Self-review forbidden even if somehow called
+    await expect(
+      service.reviewSubmission(SUBMISSION_ID, TESTER_ID, { status: 'HELPFUL' }),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+
+    // First HELPFUL review awards +10 points
+    await service.reviewSubmission(SUBMISSION_ID, OWNER_ID, {
+      status: 'HELPFUL',
+      reviewNote: 'Reproduced and fixed.',
+    });
+    expect(reputationStore).toEqual([{ type: 'VERIFIED_FEEDBACK', points: 10 }]);
+
+    // Re-marking HELPFUL does NOT double-award
+    await service.reviewSubmission(SUBMISSION_ID, OWNER_ID, {
+      status: 'HELPFUL',
+      reviewNote: 'Reviewed again.',
+    });
+    expect(reputationStore).toHaveLength(1);
+  });
+
+  it('logs ImprovementRecord, awards +5 once on independent retest, and blocks self-retest (403) and duplicate retest (409)', async () => {
+    const reputationCreated = vi.fn().mockResolvedValue({ id: 'rep2', points: 5 });
+    let retested = false;
+
+    const tx = {
+      improvementRecord: {
+        update: vi.fn().mockImplementation(async () => {
+          retested = true;
+          return { id: IMPROVEMENT_ID, retestedById: TESTER_ID };
+        }),
+      },
+      reputationEvent: {
+        findUnique: vi.fn().mockResolvedValue(null),
+        create: reputationCreated,
+      },
+    };
+
+    const prisma = {
+      testCampaign: {
+        findUnique: vi.fn().mockResolvedValue({
+          id: CAMPAIGN_ID,
+          projectId: PROJECT_ID,
+          creatorId: OWNER_ID,
+          project: { id: PROJECT_ID, members: [{ userId: OWNER_ID, role: 'OWNER' }] },
+        }),
+      },
+      testSubmission: {
+        findUnique: vi.fn().mockResolvedValue({
+          id: SUBMISSION_ID,
+          campaignId: CAMPAIGN_ID,
+          status: 'HELPFUL',
+        }),
+      },
+      improvementRecord: {
+        create: vi.fn().mockResolvedValue({ id: IMPROVEMENT_ID, title: 'Fixed focus ring' }),
+        findUnique: vi.fn().mockImplementation(async () => ({
+          id: IMPROVEMENT_ID,
+          projectId: PROJECT_ID,
+          campaignId: CAMPAIGN_ID,
+          authorId: OWNER_ID,
+          title: 'Fixed focus ring',
+          retestedById: retested ? TESTER_ID : null,
+          retestedAt: retested ? new Date() : null,
+          campaign: { id: CAMPAIGN_ID, creatorId: OWNER_ID },
+          project: {
+            id: PROJECT_ID,
+            members: [
+              { userId: OWNER_ID, role: 'OWNER' },
+              { userId: CONTRIBUTOR_ID, role: 'MAINTAINER' },
+            ],
+          },
+        })),
+      },
+      $transaction: vi.fn().mockImplementation(async (cb: (client: typeof tx) => unknown) => cb(tx)),
+    } as unknown as PrismaService;
+
+    const service = new ValidationService(prisma, new UsersService(prisma));
+
+    const improvement = await service.logImprovement(CAMPAIGN_ID, OWNER_ID, {
+      submissionId: SUBMISSION_ID,
+      title: 'Fixed focus ring',
+      description: 'Updated keyboard navigation focus styling across mobile viewports.',
+    });
+    expect(improvement.id).toBe(IMPROVEMENT_ID);
+
+    // Author & maintainer blocked from self-retesting (403)
+    await expect(
+      service.retestImprovement(IMPROVEMENT_ID, OWNER_ID, { retestNote: 'Self-verified.' }),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(
+      service.retestImprovement(IMPROVEMENT_ID, CONTRIBUTOR_ID, { retestNote: 'Maintainer check.' }),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+
+    // Independent tester retest awards +5 points once
+    await service.retestImprovement(IMPROVEMENT_ID, TESTER_ID, {
+      retestNote: 'Verified fix on iOS Safari and Chrome 390px.',
+    });
+    expect(reputationCreated).toHaveBeenCalledTimes(1);
+    expect(reputationCreated).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          type: 'IMPROVEMENT_RETESTED',
+          points: 5,
+          userId: TESTER_ID,
+          verifiedById: OWNER_ID,
+        }),
+      }),
+    );
+
+    // Duplicate retest blocked with 409 Conflict
+    await expect(
+      service.retestImprovement(IMPROVEMENT_ID, '99999999-9999-4999-8999-999999999999', {
+        retestNote: 'Attempted second retest.',
+      }),
+    ).rejects.toBeInstanceOf(ConflictException);
+  });
+
+  it('enforces PRIVATE profile visibility on GET /validation/impact/:identifier (403)', async () => {
+    const prisma = {
+      profile: {
+        findFirst: vi.fn().mockResolvedValue({
+          id: 'prof1',
+          userId: TESTER_ID,
+          username: 'private_tester',
+          displayName: 'Private Tester',
+          visibility: 'PRIVATE',
+          user: { id: TESTER_ID, role: 'MEMBER' },
+        }),
+      },
+    } as unknown as PrismaService;
+
+    const service = new ValidationService(prisma, new UsersService(prisma));
+
+    await expect(service.getImpactByIdentifier('private_tester', OWNER_ID)).rejects.toBeInstanceOf(
+      ForbiddenException,
+    );
+  });
+
+  it('ranks public contributors by ReputationEvent sum while excluding PRIVATE/CONNECTIONS profiles and never exposing email', async () => {
+    const USER_TOP = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+    const USER_SECOND = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+    const USER_PRIVATE = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+    const USER_CONN = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
+
+    const findMany = vi.fn().mockResolvedValue([
+      {
+        userId: USER_SECOND,
+        type: 'VERIFIED_FEEDBACK',
+        points: 10,
+        user: {
+          id: USER_SECOND,
+          email: 'leak-check@innovanta.test',
+          profile: {
+            displayName: 'Second Public',
+            username: 'second_pub',
+            headline: 'QA Engineer',
+            visibility: 'PUBLIC',
+          },
+        },
+      },
+      {
+        userId: USER_TOP,
+        type: 'VERIFIED_FEEDBACK',
+        points: 10,
+        user: {
+          id: USER_TOP,
+          profile: {
+            displayName: 'Top Public',
+            username: 'top_pub',
+            headline: 'Lead Validator',
+            visibility: 'PUBLIC',
+          },
+        },
+      },
+      {
+        userId: USER_TOP,
+        type: 'IMPROVEMENT_RETESTED',
+        points: 5,
+        user: {
+          id: USER_TOP,
+          profile: {
+            displayName: 'Top Public',
+            username: 'top_pub',
+            headline: 'Lead Validator',
+            visibility: 'PUBLIC',
+          },
+        },
+      },
+      {
+        userId: USER_PRIVATE,
+        type: 'VERIFIED_FEEDBACK',
+        points: 100,
+        user: {
+          id: USER_PRIVATE,
+          profile: {
+            displayName: 'Hidden Private',
+            username: 'hidden_priv',
+            headline: null,
+            visibility: 'PRIVATE',
+          },
+        },
+      },
+      {
+        userId: USER_CONN,
+        type: 'VERIFIED_FEEDBACK',
+        points: 50,
+        user: {
+          id: USER_CONN,
+          profile: {
+            displayName: 'Connections Only',
+            username: 'conn_only',
+            headline: null,
+            visibility: 'CONNECTIONS',
+          },
+        },
+      },
+    ]);
+
+    const prisma = {
+      reputationEvent: { findMany },
+    } as unknown as PrismaService;
+
+    const service = new ValidationService(prisma, new UsersService(prisma));
+    const res = await service.getLeaderboard(5);
+
+    expect(findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { user: { profile: { is: { visibility: 'PUBLIC' } } } },
+      }),
+    );
+    expect(res.limit).toBe(5);
+    expect(res.items).toHaveLength(2);
+    expect(res.items[0]).toEqual({
+      userId: USER_TOP,
+      displayName: 'Top Public',
+      username: 'top_pub',
+      headline: 'Lead Validator',
+      totalReputationPoints: 15,
+      verifiedFeedbackCount: 1,
+      retestedImprovementsCount: 1,
+    });
+    expect(res.items[1]).toEqual({
+      userId: USER_SECOND,
+      displayName: 'Second Public',
+      username: 'second_pub',
+      headline: 'QA Engineer',
+      totalReputationPoints: 10,
+      verifiedFeedbackCount: 1,
+      retestedImprovementsCount: 0,
+    });
+    for (const item of res.items) {
+      expect('email' in item).toBe(false);
+    }
+  });
+});

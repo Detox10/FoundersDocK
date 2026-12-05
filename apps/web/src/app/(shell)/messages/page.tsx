@@ -1,10 +1,22 @@
 'use client';
 
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { Avatar, Badge, Button, Card, LoadMoreBar, StateNotice, TableRowSkeleton } from '@innovanta/ui';
-import { CalmReveal } from '../../../components/motion/MotionSystem';
+import { MessageSquare, Send, Users } from 'lucide-react';
+import {
+  AuthPromptCard,
+  Avatar,
+  Badge,
+  Button,
+  Card,
+  LoadMoreBar,
+  PageHeader,
+  StateNotice,
+  TableRowSkeleton,
+} from '@innovanta/ui';
 import { ApiErrorBanner } from '../../../components/ApiErrorBanner';
-import { apiFetch, buildQueryPath, type CursorPage } from '../../../lib/api';
+import { useToast } from '../../../components/ToastProvider';
+import { UserPicker, type PickerUser } from '../../../components/UserPicker';
+import { apiFetch, buildQueryPath, isAuthRequiredError, type CursorPage } from '../../../lib/api';
 import { createRealtimeClient, type RealtimeClient } from '../../../lib/realtime';
 
 interface ConversationItem {
@@ -27,16 +39,20 @@ interface MessageItem {
 }
 
 export default function MessagesPage() {
+  const { pushToast } = useToast();
   const [conversations, setConversations] = useState<ConversationItem[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [messages, setMessages] = useState<MessageItem[]>([]);
   const [messagesNextCursor, setMessagesNextCursor] = useState<string | null>(null);
   const [loadingMoreMessages, setLoadingMoreMessages] = useState(false);
   const [sendingMessage, setSendingMessage] = useState(false);
+  const [creatingConv, setCreatingConv] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<unknown>(null);
+  const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  const [currentUserId, setCurrentUserId] = useState<string | undefined>(undefined);
 
-  const [participantIdsRaw, setParticipantIdsRaw] = useState('');
+  const [selectedParticipants, setSelectedParticipants] = useState<PickerUser[]>([]);
   const [convTitle, setConvTitle] = useState('');
   const [messageBody, setMessageBody] = useState('');
   const [realtimeStatus, setRealtimeStatus] = useState<'disconnected' | 'connected'>('disconnected');
@@ -91,6 +107,11 @@ export default function MessagesPage() {
 
   useEffect(() => {
     let active = true;
+    apiFetch<{ user: { id: string } }>('/auth/me')
+      .then((res) => {
+        if (active) setCurrentUserId(res.user.id);
+      })
+      .catch(() => undefined);
     void loadConversations().then((authenticated) => {
       if (!active || !authenticated) return;
       const socket = createRealtimeClient();
@@ -103,6 +124,9 @@ export default function MessagesPage() {
         }
       });
       socket.on('disconnect', () => {
+        if (active) setRealtimeStatus('disconnected');
+      });
+      socket.on('connect_error', () => {
         if (active) setRealtimeStatus('disconnected');
       });
       socket.on('message:new', (evt) => {
@@ -152,12 +176,12 @@ export default function MessagesPage() {
 
   async function handleCreateConversation(e: FormEvent) {
     e.preventDefault();
+    if (creatingConv || selectedParticipants.length === 0) return;
+    setCreatingConv(true);
     setError(null);
+    setSuccessMessage(null);
     try {
-      const participantIds = participantIdsRaw
-        .split(',')
-        .map((s) => s.trim())
-        .filter(Boolean);
+      const participantIds = selectedParticipants.map((u) => u.id);
       const created = await apiFetch<{ id: string }>('/conversations', {
         method: 'POST',
         body: JSON.stringify({
@@ -165,12 +189,20 @@ export default function MessagesPage() {
           participantIds,
         }),
       });
-      setParticipantIdsRaw('');
+      setSelectedParticipants([]);
       setConvTitle('');
+      setSuccessMessage('Conversation started.');
+      pushToast({
+        title: 'Conversation started',
+        description: 'Thread ready for real-time collaboration.',
+        tone: 'lime',
+      });
       await loadConversations();
       await openConversation(created.id);
     } catch (err) {
       setError(err);
+    } finally {
+      setCreatingConv(false);
     }
   }
 
@@ -188,7 +220,7 @@ export default function MessagesPage() {
         body: draft,
         createdAt: new Date().toISOString(),
         pending: true,
-        sender: { id: 'me', profile: { displayName: 'You' } },
+        sender: { id: currentUserId ?? 'me', profile: { displayName: 'You' } },
       },
     ]);
     try {
@@ -198,6 +230,11 @@ export default function MessagesPage() {
       });
       await openConversation(selectedId);
       await loadConversations();
+      pushToast({
+        title: 'Message sent',
+        description: 'Delivered to conversation participants.',
+        tone: 'obsidian',
+      });
     } catch (err) {
       setMessages((prev) => prev.filter((m) => m.id !== tempId));
       setMessageBody(draft);
@@ -207,126 +244,248 @@ export default function MessagesPage() {
     }
   }
 
+  const activeConversation = conversations.find((c) => c.id === selectedId);
+  const authBlocked = !loading && isAuthRequiredError(error);
+
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-slate-900">Messages</h1>
-          <p className="text-sm text-slate-600">
-            Authorized conversations protected by server-side membership checks.
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <Badge tone={realtimeStatus === 'connected' ? 'success' : 'neutral'}>
-            {realtimeStatus === 'connected' ? 'Live' : 'Polling/Offline'}
+      <PageHeader
+        title="Messages"
+        description="Coordinate sprints, product feedback, and direct builder threads in real time."
+        badge={
+          <Badge tone={realtimeStatus === 'connected' ? 'lime' : 'neutral'}>
+            <span
+              aria-hidden="true"
+              className={`h-2 w-2 rounded-full ${
+                realtimeStatus === 'connected'
+                  ? 'animate-pulse bg-emerald-600 motion-reduce:animate-none'
+                  : 'bg-[#6B7280]'
+              }`}
+            />
+            <span>{realtimeStatus === 'connected' ? 'Live' : 'Auto-sync / Offline'}</span>
           </Badge>
-          <Badge tone="blue">BUILD</Badge>
-        </div>
-      </div>
+        }
+      />
 
-      <ApiErrorBanner error={error} title="Messaging notice" />
-
-      <Card className="space-y-3">
-        <h2 className="text-base font-semibold text-slate-900">Start a conversation</h2>
-        <form onSubmit={handleCreateConversation} className="grid gap-3 sm:grid-cols-3">
-          <input
-            type="text"
-            placeholder="Optional conversation title"
-            value={convTitle}
-            onChange={(e) => setConvTitle(e.target.value)}
-            className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
-          />
-          <input
-            type="text"
-            required
-            placeholder="Participant User UUID(s), comma-separated"
-            value={participantIdsRaw}
-            onChange={(e) => setParticipantIdsRaw(e.target.value)}
-            className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
-          />
-          <Button type="submit" size="sm">
-            Create conversation
-          </Button>
-        </form>
-      </Card>
-
-      {loading ? (
-        <div className="space-y-3" aria-label="Loading conversations">
-          <TableRowSkeleton />
-          <TableRowSkeleton />
-          <TableRowSkeleton />
-        </div>
-      ) : conversations.length === 0 ? (
-        <StateNotice
-          kind="empty"
-          title="No conversations yet"
-          description="Sign in at /auth and start a conversation with a collaborator UUID."
+      {authBlocked ? (
+        <AuthPromptCard
+          title="Sign in to view your messages"
+          description="Direct threads and team conversations require an authenticated builder session."
         />
       ) : (
-        <div className="grid gap-4 lg:grid-cols-3">
-          <div className="space-y-2">
-            {conversations.map((c, idx) => {
-              const label =
-                c.title ?? c.members.map((m) => m.user.profile?.displayName ?? 'Member').join(', ');
-              return (
-                <CalmReveal key={c.id} delay={Math.min(idx * 0.02, 0.1)}>
-                  <Card
-                    className={`cursor-pointer space-y-1 ${selectedId === c.id ? 'border-sky-300 bg-sky-50/40' : ''}`}
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex min-w-0 items-center gap-2.5">
-                        <Avatar name={label} size="sm" />
-                        <div className="min-w-0">
-                          <h3 className="truncate text-sm font-semibold text-slate-900">{label}</h3>
-                          {(c.unreadCount ?? 0) > 0 && (
-                            <Badge tone="blue">{c.unreadCount} unread</Badge>
-                          )}
-                        </div>
-                      </div>
-                      <Button size="sm" variant="ghost" onClick={() => void openConversation(c.id)}>
-                        Open
-                      </Button>
-                    </div>
-                    {c.messages[0] && (
-                      <p className="truncate text-xs text-slate-500">{c.messages[0].body}</p>
-                    )}
-                  </Card>
-                </CalmReveal>
-              );
-            })}
-          </div>
+        <>
+          <ApiErrorBanner error={error} />
+          {successMessage && (
+            <StateNotice
+              kind="success"
+              title={successMessage}
+              description="Thread is active and synced with participants."
+            />
+          )}
 
-          <Card className="space-y-4 lg:col-span-2">
-            {!selectedId ? (
-              <p className="text-sm text-slate-500">Select a conversation to view messages.</p>
-            ) : (
-              <>
-                <div className="max-h-80 space-y-2 overflow-y-auto">
-                  {messages.length === 0 ? (
-                    <p className="text-sm text-slate-500">No messages in this thread yet.</p>
-                  ) : (
-                    messages.map((m) => (
-                      <div
-                        key={m.id}
-                        className={`rounded-lg border p-3 text-sm ${
-                          m.pending
-                            ? 'border-sky-200 bg-sky-50/50 opacity-80'
-                            : 'border-slate-200 bg-slate-50'
-                        }`}
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <p className="text-xs font-semibold text-slate-700">
-                            {m.sender?.profile?.displayName ?? m.sender?.id ?? 'Deleted user'}
-                          </p>
-                          {m.pending ? (
-                            <span className="text-[11px] font-medium text-sky-700">Sending...</span>
-                          ) : null}
-                        </div>
-                        <p className="text-slate-900">{m.body}</p>
-                      </div>
-                    ))
-                  )}
+          <div className="grid gap-5 lg:grid-cols-[360px_minmax(0,1fr)]">
+            <div className="space-y-4">
+              <Card className="space-y-3.5">
+                <div className="flex items-center gap-2">
+                  <Users className="h-4 w-4 text-[#111318]" aria-hidden="true" />
+                  <h2 className="text-sm font-semibold text-[#111318]">Start Conversation</h2>
                 </div>
+                <form onSubmit={handleCreateConversation} className="space-y-3">
+                  <UserPicker
+                    id="msg-participants"
+                    mode="multiple"
+                    label="Collaborators"
+                    placeholder="Search builders by name, @username, or skill..."
+                    value={selectedParticipants}
+                    onChange={setSelectedParticipants}
+                    excludeUserIds={currentUserId ? [currentUserId] : []}
+                  />
+                  <div>
+                    <label
+                      htmlFor="msg-conv-title"
+                      className="block text-xs font-medium text-[#4B5563]"
+                    >
+                      Thread title (optional)
+                    </label>
+                    <input
+                      id="msg-conv-title"
+                      type="text"
+                      placeholder="Optional title (e.g., Launch Sync)"
+                      value={convTitle}
+                      onChange={(e) => setConvTitle(e.target.value)}
+                      className="mt-1 w-full rounded-full border border-[#E2E5EB] bg-[#F5F6F8]/60 px-4 py-2 text-sm text-[#111318] placeholder:text-[#4B5563]/70 focus:border-[#111318] focus:bg-white focus:outline-none"
+                    />
+                  </div>
+                  <Button
+                    type="submit"
+                    size="sm"
+                    disabled={creatingConv || selectedParticipants.length === 0}
+                    className="w-full"
+                  >
+                    {creatingConv ? 'Creating...' : 'Create conversation'}
+                  </Button>
+                </form>
+              </Card>
+
+              <Card className="space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="text-sm font-semibold text-[#111318]">Conversations</h2>
+                  <Badge tone="neutral">{conversations.length}</Badge>
+                </div>
+
+                {loading ? (
+                  <TableRowSkeleton />
+                ) : conversations.length === 0 ? (
+                  <StateNotice
+                    kind="empty"
+                    title="No conversations yet"
+                    description="Create a thread above with a collaborator to get started."
+                  />
+                ) : (
+                  <div className="space-y-2">
+                    {conversations.map((c) => {
+                      const isActive = c.id === selectedId;
+                      const names = c.members
+                        .map((m) => m.user.profile?.displayName ?? 'Builder')
+                        .join(', ');
+                      const lastMsg = c.messages[0]?.body;
+                      return (
+                        <div
+                          key={c.id}
+                          className={`rounded-2xl border p-3.5 transition-colors ${
+                            isActive
+                              ? 'border-[#111318] bg-[#111318] text-white'
+                              : 'border-[#E6E8EC] bg-[#F5F6F8] text-[#111318] hover:border-[#111318]/25'
+                          }`}
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-1.5">
+                                <p
+                                  className={`truncate text-sm font-semibold ${
+                                    isActive ? 'text-white' : 'text-[#111318]'
+                                  }`}
+                                >
+                                  {c.title || 'Direct Thread'}
+                                </p>
+                                {(c.unreadCount ?? 0) > 0 ? (
+                                  <Badge tone="lime">{c.unreadCount}</Badge>
+                                ) : null}
+                              </div>
+                              <p
+                                className={`mt-0.5 truncate text-xs ${
+                                  isActive ? 'text-white/75' : 'text-[#4B5563]'
+                                }`}
+                              >
+                                {names || 'Team chat'}
+                              </p>
+                              {lastMsg ? (
+                                <p
+                                  className={`mt-1 truncate text-xs ${
+                                    isActive ? 'text-white/60' : 'text-[#4B5563]/80'
+                                  }`}
+                                >
+                                  {lastMsg}
+                                </p>
+                              ) : null}
+                            </div>
+                            <Button
+                              size="sm"
+                              variant={isActive ? 'accent' : 'secondary'}
+                              onClick={() => openConversation(c.id)}
+                            >
+                              {isActive ? 'Active' : 'Open'}
+                            </Button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </Card>
+            </div>
+
+            <Card className="flex min-h-[460px] flex-col justify-between gap-4">
+              <div className="space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E6E8EC] pb-3.5">
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#111318] text-[#C8F352]">
+                      <MessageSquare className="h-4 w-4" aria-hidden="true" />
+                    </div>
+                    <div className="min-w-0">
+                      <h2 className="truncate text-base font-semibold text-[#111318]">
+                        {activeConversation?.title || 'Direct Thread'}
+                      </h2>
+                      <p className="truncate text-xs text-[#4B5563]">
+                        {activeConversation
+                          ? activeConversation.members
+                              .map((m) => m.user.profile?.displayName ?? 'Builder')
+                              .join(', ')
+                          : 'Select a conversation on the left to inspect messages.'}
+                      </p>
+                    </div>
+                  </div>
+                  <Badge tone={realtimeStatus === 'connected' ? 'lime' : 'neutral'} dot>
+                    {realtimeStatus === 'connected' ? 'Realtime Synced' : 'Polling Fallback'}
+                  </Badge>
+                </div>
+
+                {!selectedId ? (
+                  <StateNotice
+                    kind="empty"
+                    title="No thread selected"
+                    description="Open an existing conversation or start a new one with a teammate."
+                  />
+                ) : messages.length === 0 ? (
+                  <StateNotice
+                    kind="empty"
+                    title="No messages yet"
+                    description="Send the first message below to kick off collaboration."
+                  />
+                ) : (
+                  <div className="max-h-[420px] space-y-3 overflow-y-auto pr-1">
+                    {messages.map((m) => {
+                      const isSelf = Boolean(
+                        currentUserId && (m.sender?.id === currentUserId || m.pending),
+                      );
+                      const senderName = m.sender?.profile?.displayName ?? 'Builder';
+                      return (
+                        <div
+                          key={m.id}
+                          className={`flex items-end gap-2.5 ${isSelf ? 'justify-end' : 'justify-start'}`}
+                        >
+                          {!isSelf ? <Avatar name={senderName} size="sm" /> : null}
+                          <div
+                            className={`max-w-[82%] rounded-2xl px-4 py-2.5 text-sm shadow-xs ${
+                              isSelf
+                                ? 'rounded-br-sm bg-[#111318] text-white'
+                                : 'rounded-bl-sm bg-[#EEF0F4] text-[#111318]'
+                            }`}
+                          >
+                            <div
+                              className={`mb-1 flex items-center gap-2 text-[11px] ${
+                                isSelf ? 'text-white/65' : 'text-[#4B5563]'
+                              }`}
+                            >
+                              <span className="font-semibold">{senderName}</span>
+                              <span>·</span>
+                              <span className="tabular-nums">
+                                {new Date(m.createdAt).toLocaleTimeString([], {
+                                  hour: '2-digit',
+                                  minute: '2-digit',
+                                })}
+                              </span>
+                            </div>
+                            <p className="whitespace-pre-wrap break-words leading-relaxed">
+                              {m.body}
+                            </p>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+
                 <LoadMoreBar
                   nextCursor={messagesNextCursor}
                   loadingMore={loadingMoreMessages}
@@ -337,7 +496,13 @@ export default function MessagesPage() {
                   label="Load more messages"
                   endLabel="End of thread"
                 />
-                <form onSubmit={handleSendMessage} className="flex gap-2">
+              </div>
+
+              {selectedId && (
+                <form
+                  onSubmit={handleSendMessage}
+                  className="flex flex-col gap-2.5 border-t border-[#E6E8EC] pt-3.5 sm:flex-row sm:items-center"
+                >
                   <input
                     type="text"
                     required
@@ -345,16 +510,17 @@ export default function MessagesPage() {
                     placeholder="Write a message..."
                     value={messageBody}
                     onChange={(e) => setMessageBody(e.target.value)}
-                    className="flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm disabled:opacity-60"
+                    className="w-full min-w-0 rounded-full border border-[#E2E5EB] bg-[#F5F6F8]/70 px-4 py-2.5 text-sm text-[#111318] placeholder:text-[#4B5563]/70 focus:border-[#111318] focus:bg-white focus:outline-none disabled:opacity-60 sm:flex-1"
                   />
-                  <Button type="submit" size="sm" disabled={sendingMessage}>
-                    {sendingMessage ? 'Sending...' : 'Send'}
+                  <Button type="submit" size="sm" disabled={sendingMessage || !messageBody.trim()}>
+                    <Send className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>{sendingMessage ? 'Sending...' : 'Send'}</span>
                   </Button>
                 </form>
-              </>
-            )}
-          </Card>
-        </div>
+              )}
+            </Card>
+          </div>
+        </>
       )}
     </div>
   );

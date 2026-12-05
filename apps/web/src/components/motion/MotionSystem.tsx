@@ -1,6 +1,6 @@
 'use client';
 
-import { motion, MotionConfig } from 'framer-motion';
+import { motion, MotionConfig, useReducedMotion } from 'framer-motion';
 import type { ReactNode } from 'react';
 import type { JourneyStage } from '@innovanta/types';
 import { springs } from '@innovanta/ui';
@@ -52,6 +52,30 @@ export function InteractiveSurface({
       whileTap={{ scale: 0.992 }}
       transition={springs.snappy}
       className={className}
+    >
+      {children}
+    </motion.div>
+  );
+}
+
+/**
+ * Tactile Bento card wrapper adding subtle -2px hover lift, soft shadow expansion,
+ * and reduced-motion guard while exposing CSS group hover for arrow nudges.
+ */
+export function InteractiveBentoCard({
+  children,
+  className = '',
+}: {
+  children: ReactNode;
+  className?: string;
+}) {
+  const prefersReduced = useReducedMotion();
+  return (
+    <motion.div
+      whileHover={prefersReduced ? undefined : { y: -2 }}
+      whileTap={prefersReduced ? undefined : { scale: 0.994 }}
+      transition={prefersReduced ? { duration: 0 } : springs.snappy}
+      className={`group rounded-[24px] transition-shadow hover:shadow-[0_12px_28px_rgba(17,19,24,0.08)] ${className}`.trim()}
     >
       {children}
     </motion.div>
@@ -139,7 +163,11 @@ export function JourneyStageRibbon({
 
   return (
     <div
-      className={`relative flex items-center ${compact ? 'gap-1.5' : 'w-full justify-between gap-2 rounded-2xl border border-slate-200/80 bg-white/85 px-4 py-3 backdrop-blur-md shadow-[0_1px_2px_rgba(15,23,42,0.03)]'}`}
+      className={`relative flex items-center ${
+        compact
+          ? 'gap-1 rounded-full bg-[#111318] p-1 text-white shadow-sm'
+          : 'w-full flex-wrap justify-center gap-2 rounded-[20px] border border-[#E6E8EC] bg-white px-4 py-3 shadow-[0_2px_10px_rgba(17,19,24,0.03)] sm:justify-between'
+      }`}
       aria-label="Innovation journey stage progression"
     >
       {!compact && (
@@ -149,26 +177,19 @@ export function JourneyStageRibbon({
           preserveAspectRatio="none"
           aria-hidden="true"
         >
-          <line x1="0" y1="2" x2="400" y2="2" stroke="#E2E8F0" strokeWidth="2" strokeLinecap="round" />
+          <line x1="0" y1="2" x2="400" y2="2" stroke="#E5E7EB" strokeWidth="2" strokeLinecap="round" />
           <motion.line
             x1="0"
             y1="2"
             x2="400"
             y2="2"
-            stroke="url(#innovanta-ribbon-grad)"
+            stroke="#111318"
             strokeWidth="2.5"
             strokeLinecap="round"
             initial={{ pathLength: 0 }}
             animate={{ pathLength: 1 }}
             transition={{ duration: 0.9, ease: [0.22, 1, 0.36, 1] }}
           />
-          <defs>
-            <linearGradient id="innovanta-ribbon-grad" x1="0%" y1="0%" x2="100%" y2="0%">
-              <stop offset="0%" stopColor="#0284C7" />
-              <stop offset="50%" stopColor="#7C3AED" />
-              <stop offset="100%" stopColor="#06B6D4" />
-            </linearGradient>
-          </defs>
         </svg>
       )}
 
@@ -176,28 +197,40 @@ export function JourneyStageRibbon({
         const isActive = activeStage === stage;
         const isReached = activeIdx >= idx;
         return (
-          <div key={stage} className="relative z-10 flex items-center gap-1.5">
+          <div key={stage} className="relative z-10 flex items-center gap-1">
             <motion.span
               initial={false}
               animate={{
-                scale: isActive ? 1.05 : 1,
+                scale: isActive ? 1.03 : 1,
               }}
               transition={springs.snappy}
-              className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold tracking-wide transition-colors ${
-                isActive
-                  ? 'border-sky-300 bg-sky-50 text-sky-800 shadow-sm shadow-sky-500/10'
-                  : isReached
-                    ? 'border-violet-200/80 bg-violet-50/80 text-violet-700'
-                    : 'border-slate-200/80 bg-white text-slate-500'
+              className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold tracking-wide transition-colors ${
+                compact
+                  ? isActive
+                    ? 'bg-[#C8F352] text-[#111318] shadow-sm'
+                    : isReached
+                      ? 'bg-[#1B1F27] text-white'
+                      : 'text-slate-300'
+                  : isActive
+                    ? 'border border-[#B6E13D] bg-[#C8F352] text-[#111318] shadow-sm'
+                    : isReached
+                      ? 'border border-[#111318] bg-[#111318] text-white'
+                      : 'border border-[#E5E7EB] bg-[#F5F6F8] text-[#4B5563]'
               }`}
             >
               <span
                 className={`h-1.5 w-1.5 rounded-full ${
-                  isActive
-                    ? 'bg-cyan-500'
-                    : isReached
-                      ? 'bg-sky-500'
-                      : 'bg-slate-300'
+                  compact
+                    ? isActive
+                      ? 'bg-[#111318]'
+                      : isReached
+                        ? 'bg-[#C8F352]'
+                        : 'bg-slate-500'
+                    : isActive
+                      ? 'bg-[#111318]'
+                      : isReached
+                        ? 'bg-[#C8F352]'
+                        : 'bg-slate-400'
                 }`}
               />
               {stage}

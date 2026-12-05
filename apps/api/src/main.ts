@@ -10,6 +10,7 @@ import { setupOpenApi } from './openapi/openapi';
 async function bootstrap(): Promise<void> {
   const env = loadApiEnv();
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
+  app.set('trust proxy', 1);
 
   app.use(
     helmet({
@@ -34,7 +35,7 @@ async function bootstrap(): Promise<void> {
   server.setTimeout(env.REQUEST_TIMEOUT_MS);
   server.requestTimeout = env.REQUEST_TIMEOUT_MS;
 
-  await app.listen(env.PORT);
+  await app.listen(env.PORT, '0.0.0.0');
 }
 
 void bootstrap();

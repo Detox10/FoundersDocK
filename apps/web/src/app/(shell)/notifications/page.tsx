@@ -66,6 +66,9 @@ export default function NotificationsPage() {
       socket.on('disconnect', () => {
         if (active) setRealtimeLive(false);
       });
+      socket.on('connect_error', () => {
+        if (active) setRealtimeLive(false);
+      });
       socket.on('notification:new', (evt) => {
         if (!active) return;
         setItems((prev) => (prev.some((n) => n.id === evt.id) ? prev : [evt, ...prev]));
@@ -126,7 +129,7 @@ export default function NotificationsPage() {
         </div>
         <div className="flex items-center gap-2">
           <Badge tone={realtimeLive ? 'success' : 'neutral'}>
-            {realtimeLive ? 'Live' : 'Standard'}
+            {realtimeLive ? 'Live' : 'Auto-sync / Offline'}
           </Badge>
           <Badge tone={unreadCount > 0 ? 'blue' : 'neutral'}>{unreadCount} unread</Badge>
           {unreadCount > 0 && (

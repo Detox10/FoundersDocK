@@ -59,10 +59,175 @@ export interface ServerToClientEvents {
   'message:read': (payload: RealtimeMessageReadEvent) => void;
 }
 
+export interface RealtimeTokenResponse {
+  token: string;
+  expiresInSeconds: number;
+}
+
 export interface ClientToServerEvents {
   'conversation:join': (
     payload: { conversationId: string },
     ack?: (res: { ok: boolean; error?: string }) => void,
   ) => void;
   'conversation:leave': (payload: { conversationId: string }) => void;
+}
+
+export type CampaignStatus = 'DRAFT' | 'PUBLISHED' | 'CLOSED';
+export type FeedbackSeverity = 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL';
+export type SubmissionStatus = 'SUBMITTED' | 'HELPFUL' | 'NEEDS_CLARIFICATION' | 'REJECTED';
+export type ReputationEventType = 'VERIFIED_FEEDBACK' | 'IMPROVEMENT_RETESTED';
+
+export interface ValidationPublicUser {
+  id: string;
+  profile: {
+    displayName: string;
+    username: string | null;
+  } | null;
+}
+
+export interface ValidationCampaignSummary {
+  id: string;
+  projectId: string;
+  creatorId: string;
+  title: string;
+  summary: string;
+  targetUrl: string | null;
+  status: CampaignStatus;
+  publishedAt: string | null;
+  closedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  project: {
+    id: string;
+    name: string;
+    slug: string;
+    stage: string;
+    isPrivate: boolean;
+  };
+  creator: ValidationPublicUser;
+  _count: {
+    missions: number;
+    submissions: number;
+    improvements: number;
+  };
+}
+
+export interface ValidationMissionDto {
+  id: string;
+  campaignId: string;
+  title: string;
+  instructions: string;
+  expectedOutcome: string;
+  orderIndex: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ValidationSubmissionDto {
+  id: string;
+  campaignId: string;
+  missionId: string;
+  testerId: string;
+  findings: string;
+  severity: FeedbackSeverity;
+  evidenceUrl: string | null;
+  status: SubmissionStatus;
+  reviewedById: string | null;
+  reviewedAt: string | null;
+  reviewNote: string | null;
+  createdAt: string;
+  updatedAt: string;
+  tester: ValidationPublicUser;
+  mission?: {
+    id: string;
+    title: string;
+  };
+}
+
+export interface ValidationImprovementDto {
+  id: string;
+  campaignId: string;
+  projectId: string;
+  submissionId: string | null;
+  authorId: string;
+  title: string;
+  description: string;
+  releaseUrl: string | null;
+  shippedAt: string;
+  retestedById: string | null;
+  retestedAt: string | null;
+  retestNote: string | null;
+  author: ValidationPublicUser;
+  retestedBy: ValidationPublicUser | null;
+  submission: {
+    id: string;
+    findings: string;
+    tester: ValidationPublicUser;
+  } | null;
+}
+
+export interface ValidationCampaignDetail extends ValidationCampaignSummary {
+  missions: ValidationMissionDto[];
+  submissions: ValidationSubmissionDto[];
+  improvements: ValidationImprovementDto[];
+  viewerCanManage: boolean;
+}
+
+export interface ProofOfImpactEventDto {
+  id: string;
+  type: ReputationEventType;
+  points: number;
+  reason: string;
+  createdAt: string;
+  project: {
+    id: string;
+    name: string;
+    slug: string;
+  };
+  campaign: {
+    id: string;
+    title: string;
+  };
+  submission: {
+    id: string;
+    severity: FeedbackSeverity;
+    status: SubmissionStatus;
+    mission: {
+      id: string;
+      title: string;
+    };
+  } | null;
+  improvement: {
+    id: string;
+    title: string;
+    shippedAt: string;
+  } | null;
+  verifiedBy: ValidationPublicUser;
+}
+
+export interface ProofOfImpactResponse {
+  userId: string;
+  username: string | null;
+  displayName: string;
+  visibility: 'PUBLIC' | 'CONNECTIONS' | 'PRIVATE';
+  totalReputationPoints: number;
+  verifiedFeedbackCount: number;
+  retestedImprovementsCount: number;
+  shippedImprovementsLinkedCount: number;
+  events: ProofOfImpactEventDto[];
+}
+
+export interface ValidationLeaderboardEntry {
+  userId: string;
+  displayName: string;
+  username: string | null;
+  headline: string | null;
+  totalReputationPoints: number;
+  verifiedFeedbackCount: number;
+  retestedImprovementsCount: number;
+}
+
+export interface ValidationLeaderboardResponse {
+  items: ValidationLeaderboardEntry[];
+  limit: number;
 }

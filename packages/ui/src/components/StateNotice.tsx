@@ -1,8 +1,8 @@
-import { AlertCircle, CheckCircle2, Inbox, Loader2, ShieldAlert } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Inbox, Info, Loader2, ShieldAlert } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Card } from './Card';
 
-export type ViewStateKind = 'loading' | 'empty' | 'error' | 'success' | 'permission-denied';
+export type ViewStateKind = 'loading' | 'empty' | 'error' | 'success' | 'permission-denied' | 'info';
 
 export interface StateNoticeProps {
   kind: ViewStateKind;
@@ -17,6 +17,7 @@ const STATE_CONFIG: Record<ViewStateKind, { icon: typeof Inbox; iconClass: strin
   error: { icon: AlertCircle, iconClass: 'text-red-700', role: 'alert' },
   success: { icon: CheckCircle2, iconClass: 'text-emerald-700', role: 'status' },
   'permission-denied': { icon: ShieldAlert, iconClass: 'text-amber-700', role: 'alert' },
+  info: { icon: Info, iconClass: 'text-sky-600', role: 'status' },
 };
 
 /**

@@ -2,8 +2,8 @@ import type { INestApplication } from '@nestjs/common';
 import { DocumentBuilder, SwaggerModule, type OpenAPIObject } from '@nestjs/swagger';
 
 export const OPENAPI_CONFIG = {
-  title: 'INNOVANTA 2.0 API',
-  description: 'Modular-monolith REST API for INNOVANTA 2.0 (IDEA -> CONNECT -> BUILD -> LAUNCH -> GROW)',
+  title: 'FoundersDocK API',
+  description: 'Modular-monolith REST API for FoundersDocK (IDEA -> CONNECT -> BUILD -> LAUNCH -> GROW)',
   version: '0.8.0',
   docsPath: 'api/docs',
   jsonPath: '/api/docs-json',

@@ -89,17 +89,17 @@ export function ProfileHeaderSkeleton() {
  */
 export function TableRowSkeleton() {
   return (
-    <Card className="flex items-center justify-between gap-3 py-4" aria-busy="true" aria-label="Loading row">
-      <div className="flex items-center gap-3">
+    <Card className="flex items-center justify-between gap-3 overflow-hidden py-4" aria-busy="true" aria-label="Loading row">
+      <div className="flex min-w-0 flex-1 items-center gap-3">
         <SkeletonBlock rounded="full" className="h-9 w-9 shrink-0" />
-        <div className="space-y-1.5">
-          <SkeletonBlock className="h-4 w-36" />
-          <SkeletonBlock className="h-3 w-28" />
+        <div className="min-w-0 flex-1 space-y-1.5">
+          <SkeletonBlock className="h-4 w-28 max-w-full sm:w-36" />
+          <SkeletonBlock className="h-3 w-20 max-w-full sm:w-28" />
         </div>
       </div>
-      <div className="flex gap-2">
-        <SkeletonBlock className="h-8 w-16" />
-        <SkeletonBlock className="h-8 w-16" />
+      <div className="flex shrink-0 gap-2">
+        <SkeletonBlock className="h-8 w-14 sm:w-16" />
+        <SkeletonBlock className="hidden h-8 w-16 sm:block" />
       </div>
     </Card>
   );

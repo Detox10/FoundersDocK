@@ -390,3 +390,67 @@ export const connectionFilterSchema = paginationQuerySchema.extend({
 });
 
 export type ConnectionFilterQuery = z.infer<typeof connectionFilterSchema>;
+
+export const campaignStatusSchema = z.enum(['DRAFT', 'PUBLISHED', 'CLOSED']);
+export const feedbackSeveritySchema = z.enum(['LOW', 'MEDIUM', 'HIGH', 'CRITICAL']);
+export const submissionReviewStatusSchema = z.enum(['HELPFUL', 'NEEDS_CLARIFICATION', 'REJECTED']);
+
+export const listValidationCampaignsQuerySchema = paginationQuerySchema.extend({
+  q: z.string().trim().max(100).optional(),
+  mine: z
+    .union([z.boolean(), z.enum(['true', 'false'])])
+    .transform((v) => v === true || v === 'true')
+    .default(false),
+});
+
+export type ListValidationCampaignsQuery = z.infer<typeof listValidationCampaignsQuerySchema>;
+
+export const createTestMissionSchema = z.object({
+  title: z.string().trim().min(3).max(160),
+  instructions: z.string().trim().min(10).max(2000),
+  expectedOutcome: z.string().trim().min(5).max(1000),
+  orderIndex: z.coerce.number().int().min(0).max(100).default(0),
+});
+
+export type CreateTestMissionInput = z.infer<typeof createTestMissionSchema>;
+
+export const createTestCampaignSchema = z.object({
+  projectId: z.string().uuid(),
+  title: z.string().trim().min(3).max(140),
+  summary: z.string().trim().min(10).max(2000),
+  targetUrl: optionalSafeHttpUrlSchema,
+  missions: z.array(createTestMissionSchema).max(20).default([]),
+});
+
+export type CreateTestCampaignInput = z.infer<typeof createTestCampaignSchema>;
+
+export const createTestSubmissionSchema = z.object({
+  missionId: z.string().uuid(),
+  findings: z.string().trim().min(10).max(3000),
+  severity: feedbackSeveritySchema.default('MEDIUM'),
+  evidenceUrl: optionalSafeHttpUrlSchema,
+});
+
+export type CreateTestSubmissionInput = z.infer<typeof createTestSubmissionSchema>;
+
+export const reviewTestSubmissionSchema = z.object({
+  status: submissionReviewStatusSchema,
+  reviewNote: z.string().trim().max(1000).optional(),
+});
+
+export type ReviewTestSubmissionInput = z.infer<typeof reviewTestSubmissionSchema>;
+
+export const createImprovementSchema = z.object({
+  submissionId: z.string().uuid().optional(),
+  title: z.string().trim().min(3).max(160),
+  description: z.string().trim().min(10).max(2000),
+  releaseUrl: optionalSafeHttpUrlSchema,
+});
+
+export type CreateImprovementInput = z.infer<typeof createImprovementSchema>;
+
+export const retestImprovementSchema = z.object({
+  retestNote: z.string().trim().min(3).max(1000),
+});
+
+export type RetestImprovementInput = z.infer<typeof retestImprovementSchema>;

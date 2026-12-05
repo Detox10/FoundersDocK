@@ -181,6 +181,58 @@ export class AuthService {
     };
   }
 
+  async authenticateSessionById(
+    sessionId: string,
+    expectedUserId?: string,
+  ): Promise<AuthenticatedUser | null> {
+    if (!sessionId) return null;
+
+    const session = await this.prisma.session.findUnique({
+      where: { id: sessionId },
+      select: {
+        id: true,
+        userId: true,
+        revokedAt: true,
+        expiresAt: true,
+        lastSeenAt: true,
+        user: {
+          select: {
+            id: true,
+            email: true,
+            role: true,
+            isActive: true,
+            deletedAt: true,
+          },
+        },
+      },
+    });
+
+    const now = new Date();
+    if (!session || session.revokedAt !== null || session.expiresAt <= now) {
+      return null;
+    }
+    if (expectedUserId && session.userId !== expectedUserId) {
+      return null;
+    }
+    if (now.getTime() - session.lastSeenAt.getTime() > SESSION_IDLE_TTL_MS) {
+      await this.prisma.session.updateMany({
+        where: { id: session.id, revokedAt: null },
+        data: { revokedAt: now },
+      });
+      return null;
+    }
+    if (!session.user.isActive || session.user.deletedAt !== null) {
+      return null;
+    }
+
+    return {
+      id: session.user.id,
+      email: session.user.email,
+      role: session.user.role,
+      sessionId: session.id,
+    };
+  }
+
   async getMe(userId: string) {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },

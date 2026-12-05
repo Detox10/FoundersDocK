@@ -1,16 +1,25 @@
 /**
- * INNOVANTA 2.0 Design Tokens — Apple-inspired calm precision:
- * crisp architectural light surfaces, hairline borders, high-legibility dark slate ink,
- * and restrained electric blue, soft lavender, and crisp cyan accents.
+ * FoundersDocK Design Tokens — Modern Bento SaaS Aesthetic:
+ * crisp off-white canvas (#F5F6F8), pure-white rounded-[24px] cards (#FFFFFF),
+ * deep obsidian primary pills/panels (#111318), electric lime hero accent (#C8F352),
+ * and restrained pastel KPI surfaces paired with high-contrast #111318 ink.
  */
 
 export const colors = {
-  canvas: '#F8FAFC',
+  canvas: '#F5F6F8',
   surface: '#FFFFFF',
-  surfaceMuted: '#F1F5F9',
-  textPrimary: '#0F172A',
-  textSecondary: '#475569',
-  border: '#E2E8F0',
+  surfaceMuted: '#EEF0F4',
+  textPrimary: '#111318',
+  textSecondary: '#4B5563',
+  border: '#E5E7EB',
+  obsidian: '#111318',
+  obsidianSoft: '#1B1F27',
+  lime: '#C8F352',
+  limeSoft: '#E3FA9C',
+  pastelLavender: '#EAE4FF',
+  pastelSky: '#DFF2FF',
+  pastelBlush: '#FDE7EF',
+  pastelSand: '#FEF0D7',
   brandBlue: '#0284C7',
   brandBlueVibrant: '#2563EB',
   brandLavender: '#7C3AED',

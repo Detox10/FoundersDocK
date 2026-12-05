@@ -20,10 +20,12 @@ import {
 } from './index';
 
 describe('@innovanta/ui Design System & Skeleton Primitives (UI-001)', () => {
-  it('exports Apple-inspired surface tokens and calibrated spring presets', () => {
-    expect(colors.canvas).toBe('#F8FAFC');
+  it('exports Modern Bento surface tokens and calibrated spring presets', () => {
+    expect(colors.canvas).toBe('#F5F6F8');
     expect(colors.surface).toBe('#FFFFFF');
-    expect(colors.textPrimary).toBe('#0F172A');
+    expect(colors.textPrimary).toBe('#111318');
+    expect(colors.obsidian).toBe('#111318');
+    expect(colors.lime).toBe('#C8F352');
     expect(springs.taut.type).toBe('spring');
     expect(springs.taut.stiffness).toBeGreaterThan(300);
   });
@@ -50,14 +52,28 @@ describe('@innovanta/ui Design System & Skeleton Primitives (UI-001)', () => {
 
   it('renders Button, Card, Badge, StateNotice, and exports Modal cleanly', () => {
     const btn = Button({ variant: 'primary', children: 'Launch' });
+    const accentBtn = Button({ variant: 'accent', children: 'Validate' });
     const card = Card({ tone: 'glass', children: 'Content' });
-    const badge = Badge({ tone: 'cyan', children: 'IDEA' });
+    const obsidianCard = Card({ tone: 'obsidian', children: 'Pulse' });
+    const limeCard = Card({ tone: 'lime', children: 'Loop' });
+    const badge = Badge({ tone: 'lime', dot: true, children: 'IDEA' });
     const notice = StateNotice({ kind: 'empty', title: 'Empty', description: 'No records.' });
+    const infoNotice = StateNotice({
+      kind: 'info',
+      title: 'Preview',
+      description: 'Preview route scheduled for v0.2.0.',
+    });
 
     expect(btn.props.children).toBe('Launch');
+    expect(btn.props.className).toContain('bg-[#111318]');
+    expect(accentBtn.props.className).toContain('bg-[#C8F352]');
     expect(card.props.className).toContain('backdrop-blur-xl');
-    expect(badge.props.children).toBe('IDEA');
+    expect(obsidianCard.props.className).toContain('bg-[#111318]');
+    expect(limeCard.props.className).toContain('bg-[#C8F352]');
+    expect(badge.props.className).toContain('bg-[#C8F352]');
     expect(notice.props.role).toBe('status');
+    expect(infoNotice.props.role).toBe('status');
+    expect(JSON.stringify(infoNotice.props.children)).toContain('Preview route scheduled for v0.2.0.');
     expect(typeof Modal).toBe('function');
 
     const more = LoadMoreBar({

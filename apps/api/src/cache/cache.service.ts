@@ -1,9 +1,17 @@
 import { Injectable, OnModuleDestroy } from '@nestjs/common';
 import Redis from 'ioredis';
 
+export interface RedisMultiLike {
+  get(key: string): RedisMultiLike;
+  del(...keys: string[]): RedisMultiLike;
+  exec(): Promise<Array<[Error | null, unknown]> | null>;
+}
+
 export interface RedisLikeClient {
   status?: string;
   get(key: string): Promise<string | null>;
+  getdel?(key: string): Promise<string | null>;
+  multi?(): RedisMultiLike;
   set(key: string, value: string, mode: 'EX', duration: number): Promise<unknown>;
   del(...keys: string[]): Promise<number>;
   scan(cursor: string, matchArg: 'MATCH', pattern: string, countArg: 'COUNT', count: number): Promise<[string, string[]]>;

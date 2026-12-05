@@ -11,8 +11,11 @@ import {
   Post,
   Req,
   Res,
+  UnauthorizedException,
   UseGuards,
 } from '@nestjs/common';
+import type { RealtimeTokenResponse } from '@innovanta/api-contracts';
+import { ApiOkResponse, ApiOperation } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import { randomBytes } from 'node:crypto';
 import {
@@ -40,11 +43,15 @@ import {
 } from './auth.constants';
 import { AuthService } from './auth.service';
 import { CurrentUser } from './current-user.decorator';
+import { RealtimeTicketService } from './realtime-ticket.service';
 import { SessionAuthGuard } from './session-auth.guard';
 
 @Controller('auth')
 export class AuthController {
-  constructor(@Inject(AuthService) private readonly authService: AuthService) {}
+  constructor(
+    @Inject(AuthService) private readonly authService: AuthService,
+    @Inject(RealtimeTicketService) private readonly realtimeTickets: RealtimeTicketService,
+  ) {}
 
   @Get('csrf')
   getCsrfToken(@Res({ passthrough: true }) res: CookieResponseLike) {
@@ -132,6 +139,22 @@ export class AuthController {
     const { changed, token } = await this.authService.changePassword(user.id, body, userAgent);
     res.setHeader('Set-Cookie', serializeSessionCookie(token, Math.floor(SESSION_TTL_MS / 1000)));
     return { changed };
+  }
+
+  @Post('realtime-token')
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(SessionAuthGuard)
+  @Throttle({ default: { limit: 30, ttl: 60000 } })
+  @ApiOperation({ summary: 'Issue a 30s single-use Socket.IO handshake ticket' })
+  @ApiOkResponse({ description: 'Short-lived single-use realtime handshake ticket' })
+  issueRealtimeToken(@CurrentUser() user: AuthenticatedUser): Promise<RealtimeTokenResponse> {
+    if (!user.sessionId) {
+      throw new UnauthorizedException({
+        code: 'UNAUTHORIZED',
+        message: 'Active session is required for realtime authentication.',
+      });
+    }
+    return this.realtimeTickets.issueRealtimeToken(user.id, user.sessionId);
   }
 
   @Post('password-reset/request')
