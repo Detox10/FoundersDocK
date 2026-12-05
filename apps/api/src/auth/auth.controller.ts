@@ -21,14 +21,20 @@ import { randomBytes } from 'node:crypto';
 import {
   changePasswordSchema,
   confirmPasswordResetSchema,
+  deleteAccountSchema,
+  forgotPasswordSchema,
   loginSchema,
   registerSchema,
   requestPasswordResetSchema,
+  resetPasswordSchema,
   type ChangePasswordInput,
   type ConfirmPasswordResetInput,
+  type DeleteAccountInput,
+  type ForgotPasswordInput,
   type LoginInput,
   type RegisterInput,
   type RequestPasswordResetInput,
+  type ResetPasswordInput,
 } from '@innovanta/validators';
 import { ZodValidationPipe } from '../common/pipes/zod-validation.pipe';
 import {
@@ -128,6 +134,7 @@ export class AuthController {
   @Post('change-password')
   @HttpCode(HttpStatus.OK)
   @UseGuards(SessionAuthGuard)
+  @Throttle({ default: { limit: 5, ttl: 60000 } })
   async changePassword(
     @CurrentUser() user: AuthenticatedUser,
     @Body(new ZodValidationPipe(changePasswordSchema)) body: ChangePasswordInput,
@@ -136,9 +143,27 @@ export class AuthController {
   ) {
     const userAgent =
       typeof req.headers?.['user-agent'] === 'string' ? req.headers['user-agent'] : undefined;
-    const { changed, token } = await this.authService.changePassword(user.id, body, userAgent);
+    const { ok, changed, token, message } = await this.authService.changePassword(
+      user.id,
+      body,
+      userAgent,
+    );
     res.setHeader('Set-Cookie', serializeSessionCookie(token, Math.floor(SESSION_TTL_MS / 1000)));
-    return { changed };
+    return { ok, changed, message };
+  }
+
+  @Delete('account')
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(SessionAuthGuard)
+  @Throttle({ default: { limit: 3, ttl: 300000 } })
+  async deleteAccount(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body(new ZodValidationPipe(deleteAccountSchema)) body: DeleteAccountInput,
+    @Res({ passthrough: true }) res: CookieResponseLike,
+  ) {
+    const result = await this.authService.deleteAccount(user.id, body);
+    res.setHeader('Set-Cookie', [serializeSessionCookie('', 0), serializeCsrfCookie('', 0)]);
+    return result;
   }
 
   @Post('realtime-token')
@@ -155,6 +180,24 @@ export class AuthController {
       });
     }
     return this.realtimeTickets.issueRealtimeToken(user.id, user.sessionId);
+  }
+
+  @Post('forgot-password')
+  @HttpCode(HttpStatus.OK)
+  @Throttle({ default: { limit: 5, ttl: 60000 } })
+  forgotPassword(
+    @Body(new ZodValidationPipe(forgotPasswordSchema)) body: ForgotPasswordInput,
+  ) {
+    return this.authService.requestPasswordReset(body);
+  }
+
+  @Post('reset-password')
+  @HttpCode(HttpStatus.OK)
+  @Throttle({ default: { limit: 5, ttl: 60000 } })
+  resetPassword(
+    @Body(new ZodValidationPipe(resetPasswordSchema)) body: ResetPasswordInput,
+  ) {
+    return this.authService.confirmPasswordReset(body);
   }
 
   @Post('password-reset/request')

@@ -5,6 +5,8 @@ import {
   Inject,
   Injectable,
   NotFoundException,
+  Optional,
+  ServiceUnavailableException,
   UnauthorizedException,
 } from '@nestjs/common';
 import * as argon2 from 'argon2';
@@ -12,10 +14,12 @@ import { createHash, randomBytes } from 'node:crypto';
 import type {
   ChangePasswordInput,
   ConfirmPasswordResetInput,
+  DeleteAccountInput,
   LoginInput,
   RegisterInput,
   RequestPasswordResetInput,
 } from '@innovanta/validators';
+import { CacheService } from '../cache/cache.service';
 import { PrismaService } from '../prisma/prisma.service';
 import {
   PASSWORD_RESET_TTL_MS,
@@ -23,10 +27,17 @@ import {
   SESSION_TTL_MS,
   type AuthenticatedUser,
 } from './auth.constants';
+import { PasswordResetMailer } from './password-reset-mailer';
+
+const DELETED_EMAIL_SUFFIX = '@deleted.foundersdock.invalid';
 
 @Injectable()
 export class AuthService {
-  constructor(@Inject(PrismaService) private readonly prisma: PrismaService) {}
+  constructor(
+    @Inject(PrismaService) private readonly prisma: PrismaService,
+    @Optional() @Inject(PasswordResetMailer) private readonly mailer?: PasswordResetMailer,
+    @Optional() @Inject(CacheService) private readonly cache?: CacheService,
+  ) {}
 
   async hashPassword(password: string): Promise<string> {
     return argon2.hash(password, {
@@ -106,6 +117,7 @@ export class AuthService {
       !user ||
       !user.isActive ||
       user.deletedAt !== null ||
+      user.email.endsWith(DELETED_EMAIL_SUFFIX) ||
       !(await this.verifyPassword(input.password, user.passwordHash))
     ) {
       throw new UnauthorizedException({
@@ -240,18 +252,21 @@ export class AuthService {
         id: true,
         email: true,
         role: true,
+        isActive: true,
+        deletedAt: true,
         createdAt: true,
         profile: true,
       },
     });
 
-    if (!user) {
+    if (!user || user.isActive === false || user.deletedAt !== null) {
       throw new UnauthorizedException({
         code: 'SESSION_INVALID',
         message: 'Authenticated user no longer exists.',
       });
     }
-    return user;
+    const { isActive: _active, deletedAt: _deleted, ...safeUser } = user;
+    return safeUser;
   }
 
   async listSessions(userId: string) {
@@ -298,15 +313,21 @@ export class AuthService {
   async changePassword(userId: string, input: ChangePasswordInput, userAgent?: string) {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
-      select: { id: true, passwordHash: true, isActive: true },
+      select: { id: true, passwordHash: true, isActive: true, deletedAt: true },
     });
-    if (!user || !user.isActive) {
+    if (!user || !user.isActive || user.deletedAt != null) {
       throw new UnauthorizedException({ code: 'UNAUTHORIZED', message: 'Account unavailable.' });
     }
     if (!(await this.verifyPassword(input.currentPassword, user.passwordHash))) {
       throw new UnauthorizedException({
         code: 'INVALID_CREDENTIALS',
         message: 'Current password is incorrect.',
+      });
+    }
+    if (input.newPassword === input.currentPassword) {
+      throw new BadRequestException({
+        code: 'PASSWORD_UNCHANGED',
+        message: 'New password must be different from your current password.',
       });
     }
 
@@ -336,23 +357,43 @@ export class AuthService {
       });
     });
 
-    return { changed: true, token: rawToken };
+    return {
+      ok: true,
+      changed: true,
+      token: rawToken,
+      message: 'Password updated. All previous sessions were signed out.',
+    };
   }
 
   async requestPasswordReset(input: RequestPasswordResetInput) {
+    if (this.mailer) {
+      this.mailer.assertConfiguredForReset();
+    } else if (process.env.NODE_ENV === 'production' && !process.env.RESEND_API_KEY?.trim()) {
+      throw new ServiceUnavailableException(
+        'Password reset email delivery is not configured yet. Please contact support or sign in to change your password.',
+      );
+    }
+
     const genericResponse = {
+      ok: true,
       accepted: true,
-      message: 'If an account with that email exists, a password reset token has been issued.',
+      message: 'If an account exists for that email, a password reset link has been sent.',
     };
+    const normalizedEmail = input.email.trim().toLowerCase();
     const user = await this.prisma.user.findUnique({
-      where: { email: input.email.toLowerCase() },
-      select: { id: true, isActive: true, deletedAt: true },
+      where: { email: normalizedEmail },
+      select: { id: true, email: true, isActive: true, deletedAt: true },
     });
-    if (!user || !user.isActive || user.deletedAt !== null) {
+    if (
+      !user ||
+      !user.isActive ||
+      user.deletedAt !== null ||
+      user.email.endsWith(DELETED_EMAIL_SUFFIX)
+    ) {
       return genericResponse;
     }
 
-    const rawResetToken = randomBytes(32).toString('base64url');
+    const rawResetToken = randomBytes(32).toString('hex');
     const tokenHash = this.hashToken(rawResetToken);
     const now = new Date();
     const expiresAt = new Date(now.getTime() + PASSWORD_RESET_TTL_MS);
@@ -371,6 +412,13 @@ export class AuthService {
       });
     });
 
+    const primaryOrigin =
+      process.env.WEB_ORIGIN?.split(',')[0]?.trim().replace(/\/$/, '') || 'http://localhost:3000';
+    const resetUrl = `${primaryOrigin}/auth?mode=reset&token=${encodeURIComponent(rawResetToken)}`;
+    if (this.mailer) {
+      await this.mailer.sendPasswordReset(user.email, resetUrl);
+    }
+
     return genericResponse;
   }
 
@@ -379,13 +427,34 @@ export class AuthService {
     const now = new Date();
     const record = await this.prisma.passwordResetToken.findUnique({
       where: { tokenHash },
-      select: { id: true, userId: true, usedAt: true, expiresAt: true },
+      select: {
+        id: true,
+        userId: true,
+        usedAt: true,
+        expiresAt: true,
+        user: {
+          select: {
+            id: true,
+            email: true,
+            isActive: true,
+            deletedAt: true,
+          },
+        },
+      },
     });
 
-    if (!record || record.usedAt !== null || record.expiresAt <= now) {
+    if (
+      !record ||
+      record.usedAt !== null ||
+      record.expiresAt <= now ||
+      (record.user &&
+        (!record.user.isActive ||
+          record.user.deletedAt !== null ||
+          record.user.email.endsWith(DELETED_EMAIL_SUFFIX)))
+    ) {
       throw new BadRequestException({
         code: 'INVALID_RESET_TOKEN',
-        message: 'Password reset token is invalid or expired.',
+        message: 'Reset link is invalid or expired.',
       });
     }
 
@@ -398,7 +467,7 @@ export class AuthService {
       if (marked.count === 0) {
         throw new BadRequestException({
           code: 'INVALID_RESET_TOKEN',
-          message: 'Password reset token has already been used.',
+          message: 'Reset link is invalid or expired.',
         });
       }
       await tx.user.update({
@@ -411,7 +480,94 @@ export class AuthService {
       });
     });
 
-    return { reset: true };
+    return {
+      ok: true,
+      reset: true,
+      message: 'Password updated. Please sign in with your new password.',
+    };
+  }
+
+  async deleteAccount(userId: string, input: DeleteAccountInput) {
+    if (input.confirmation !== 'DELETE') {
+      throw new BadRequestException({
+        code: 'INVALID_CONFIRMATION',
+        message: 'Type DELETE to permanently delete your account.',
+      });
+    }
+
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: {
+        id: true,
+        passwordHash: true,
+        isActive: true,
+        deletedAt: true,
+        profile: { select: { username: true } },
+      },
+    });
+    if (!user || !user.isActive || user.deletedAt !== null) {
+      throw new UnauthorizedException({ code: 'UNAUTHORIZED', message: 'Account unavailable.' });
+    }
+    if (!(await this.verifyPassword(input.currentPassword, user.passwordHash))) {
+      throw new UnauthorizedException({
+        code: 'INVALID_CREDENTIALS',
+        message: 'Current password is incorrect.',
+      });
+    }
+
+    const now = new Date();
+    const deletedEmail = `deleted_${user.id}${DELETED_EMAIL_SUFFIX}`;
+    const revokedPasswordHash = `DELETED_ACCOUNT_${randomBytes(24).toString('hex')}`;
+
+    await this.prisma.$transaction(async (tx) => {
+      await tx.session.deleteMany({ where: { userId } });
+      await tx.passwordResetToken.deleteMany({ where: { userId } });
+      await tx.notification.deleteMany({ where: { userId } });
+      await tx.connectionRequest.deleteMany({
+        where: {
+          status: 'PENDING',
+          OR: [{ requesterId: userId }, { recipientId: userId }],
+        },
+      });
+      await tx.user.update({
+        where: { id: userId },
+        data: {
+          email: deletedEmail,
+          passwordHash: revokedPasswordHash,
+          isActive: false,
+          deletedAt: now,
+        },
+      });
+      await tx.profile.updateMany({
+        where: { userId },
+        data: {
+          displayName: 'Deleted User',
+          username: null,
+          headline: null,
+          bio: null,
+          location: null,
+          skills: [],
+          interests: [],
+          websiteUrl: null,
+          avatarUrl: null,
+          portfolioUrl: null,
+          visibility: 'PRIVATE',
+        },
+      });
+    });
+
+    await Promise.all([
+      this.cache?.del('profile', userId.toLowerCase()),
+      user.profile?.username
+        ? this.cache?.del('profile', user.profile.username.toLowerCase())
+        : Promise.resolve(),
+      this.cache?.invalidatePrefix('profile-list', ''),
+    ]);
+
+    return {
+      ok: true,
+      message: 'Your account and personal data have been permanently deleted.',
+    };
   }
 
   private async issueSession(userId: string, userAgent?: string): Promise<string> {

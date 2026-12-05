@@ -1,18 +1,22 @@
 'use client';
 
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
+  AlertTriangle,
   Check,
   Copy,
   Edit3,
   ExternalLink,
   FolderKanban,
   History,
+  KeyRound,
   Lightbulb,
   MapPin,
   Rocket,
   ShieldCheck,
+  Trash2,
 } from 'lucide-react';
 import {
   AuthPromptCard,
@@ -20,6 +24,7 @@ import {
   Badge,
   Button,
   Card,
+  Modal,
   PageHeader,
   ProfileHeaderSkeleton,
   StateNotice,
@@ -79,9 +84,10 @@ interface ShowcaseSummary {
   author: { id: string };
 }
 
-type ProfileTab = 'overview' | 'edit';
+type ProfileTab = 'overview' | 'edit' | 'security';
 
 export default function ProfilePage() {
+  const router = useRouter();
   const { pushToast } = useToast();
   const [activeTab, setActiveTab] = useState<ProfileTab>('overview');
   const [loading, setLoading] = useState(true);
@@ -91,6 +97,18 @@ export default function ProfilePage() {
   const [saveError, setSaveError] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<unknown>(null);
   const [authenticated, setAuthenticated] = useState(false);
+
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmNewPassword, setConfirmNewPassword] = useState('');
+  const [changingPassword, setChangingPassword] = useState(false);
+  const [securityError, setSecurityError] = useState<unknown>(null);
+
+  const [deleteModalOpen, setDeleteModalOpen] = useState(false);
+  const [deletePassword, setDeletePassword] = useState('');
+  const [deleteConfirmation, setDeleteConfirmation] = useState('');
+  const [deletingAccount, setDeletingAccount] = useState(false);
+  const [deleteError, setDeleteError] = useState<unknown>(null);
 
   const [userId, setUserId] = useState('');
   const [username, setUsername] = useState('');
@@ -295,6 +313,61 @@ export default function ProfilePage() {
   const publicIdentifier = username.trim() || userId;
   const reputationPoints = impact?.totalReputationPoints ?? 0;
 
+  async function handleSecurityPasswordChange(e: FormEvent) {
+    e.preventDefault();
+    setSecurityError(null);
+    if (newPassword !== confirmNewPassword) {
+      setSecurityError(new Error('New passwords do not match.'));
+      return;
+    }
+    setChangingPassword(true);
+    try {
+      await apiFetch('/auth/change-password', {
+        method: 'POST',
+        body: JSON.stringify({ currentPassword, newPassword }),
+      });
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmNewPassword('');
+      pushToast({
+        title: 'Password updated',
+        description: 'Other active sessions have been signed out.',
+        tone: 'lime',
+      });
+    } catch (err) {
+      setSecurityError(err);
+    } finally {
+      setChangingPassword(false);
+    }
+  }
+
+  async function handleDeleteAccount(e: FormEvent) {
+    e.preventDefault();
+    setDeleteError(null);
+    setDeletingAccount(true);
+    try {
+      await apiFetch('/auth/account', {
+        method: 'DELETE',
+        body: JSON.stringify({
+          currentPassword: deletePassword,
+          confirmation: deleteConfirmation.trim(),
+        }),
+      });
+      setDeleteModalOpen(false);
+      setAuthenticated(false);
+      pushToast({
+        title: 'Account permanently deleted',
+        description: 'Your personal credentials and profile have been erased.',
+        tone: 'obsidian',
+      });
+      router.push('/auth');
+    } catch (err) {
+      setDeleteError(err);
+    } finally {
+      setDeletingAccount(false);
+    }
+  }
+
   return (
     <div className="space-y-6">
       <PageHeader
@@ -316,6 +389,7 @@ export default function ProfilePage() {
                 tabs={[
                   { id: 'overview', label: 'Overview' },
                   { id: 'edit', label: 'Edit Profile' },
+                  { id: 'security', label: 'Security' },
                 ]}
               />
               <Button size="sm" variant="secondary" onClick={handleCopyProfileLink}>
@@ -739,6 +813,190 @@ export default function ProfilePage() {
               </ul>
             )}
           </Card>
+        </div>
+      ) : activeTab === 'security' ? (
+        <div className="space-y-5">
+          <Card className="max-w-xl space-y-4">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <span className="inline-flex h-8 w-8 items-center justify-center rounded-2xl bg-[#111318] text-[#C8F352]">
+                  <KeyRound className="h-4 w-4" aria-hidden="true" />
+                </span>
+                <div>
+                  <h2 className="text-base font-semibold text-[#111318]">Change Password</h2>
+                  <p className="text-xs text-[#525866]">
+                    Update your password anytime. Updating rotates your current session cleanly and
+                    revokes all older sessions.
+                  </p>
+                </div>
+              </div>
+              <Button size="sm" variant="ghost" onClick={() => setActiveTab('overview')}>
+                Back to Overview
+              </Button>
+            </div>
+
+            <ApiErrorBanner error={securityError} title="Password update error" />
+
+            <form onSubmit={handleSecurityPasswordChange} className="space-y-3">
+              <div>
+                <label
+                  htmlFor="sec-current-pw"
+                  className="block text-sm font-medium text-[#111318]"
+                >
+                  Current password
+                </label>
+                <input
+                  id="sec-current-pw"
+                  type="password"
+                  required
+                  value={currentPassword}
+                  onChange={(e) => setCurrentPassword(e.target.value)}
+                  className="mt-1 w-full rounded-full border border-[#E2E5EB] bg-[#F5F6F8]/60 px-4 py-2 text-sm text-[#111318] focus:border-[#111318] focus:bg-white focus:outline-none"
+                />
+              </div>
+
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div>
+                  <label htmlFor="sec-new-pw" className="block text-sm font-medium text-[#111318]">
+                    New password
+                  </label>
+                  <input
+                    id="sec-new-pw"
+                    type="password"
+                    required
+                    minLength={8}
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                    placeholder="Minimum 8 characters"
+                    className="mt-1 w-full rounded-full border border-[#E2E5EB] bg-[#F5F6F8]/60 px-4 py-2 text-sm text-[#111318] focus:border-[#111318] focus:bg-white focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label
+                    htmlFor="sec-confirm-pw"
+                    className="block text-sm font-medium text-[#111318]"
+                  >
+                    Confirm new password
+                  </label>
+                  <input
+                    id="sec-confirm-pw"
+                    type="password"
+                    required
+                    minLength={8}
+                    value={confirmNewPassword}
+                    onChange={(e) => setConfirmNewPassword(e.target.value)}
+                    className="mt-1 w-full rounded-full border border-[#E2E5EB] bg-[#F5F6F8]/60 px-4 py-2 text-sm text-[#111318] focus:border-[#111318] focus:bg-white focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <Button type="submit" size="sm" disabled={changingPassword}>
+                {changingPassword ? 'Updating...' : 'Update Password'}
+              </Button>
+            </form>
+          </Card>
+
+          <Card className="max-w-xl space-y-4 border-red-200 bg-white">
+            <div className="flex items-start gap-3">
+              <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-2xl bg-red-50 text-red-600">
+                <AlertTriangle className="h-4 w-4" aria-hidden="true" />
+              </span>
+              <div className="space-y-1">
+                <h2 className="text-base font-semibold text-[#111318]">
+                  Danger Zone — Delete Account
+                </h2>
+                <p className="text-xs leading-relaxed text-[#525866]">
+                  Permanently removes your email, login credentials, active sessions, notifications,
+                  pending connection requests, and profile fields (`username`, headline, bio, links,
+                  and skills), setting profile visibility to `PRIVATE`. Shared project/validation
+                  integrity records remain anonymized under `Deleted User`.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex justify-end">
+              <Button
+                type="button"
+                size="sm"
+                variant="danger"
+                onClick={() => {
+                  setDeleteError(null);
+                  setDeletePassword('');
+                  setDeleteConfirmation('');
+                  setDeleteModalOpen(true);
+                }}
+              >
+                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Delete Account</span>
+              </Button>
+            </div>
+          </Card>
+
+          <Modal
+            open={deleteModalOpen}
+            onClose={() => setDeleteModalOpen(false)}
+            title="Permanently Delete Account"
+          >
+            <form onSubmit={handleDeleteAccount} className="space-y-4">
+              <p className="text-xs leading-relaxed text-[#525866]">
+                This action cannot be undone. Your credentials and personal profile will be scrubbed
+                immediately across FoundersDocK.
+              </p>
+
+              <ApiErrorBanner error={deleteError} title="Deletion failed" />
+
+              <div>
+                <label
+                  htmlFor="del-current-pw"
+                  className="block text-xs font-semibold text-[#111318]"
+                >
+                  Current password
+                </label>
+                <input
+                  id="del-current-pw"
+                  type="password"
+                  required
+                  value={deletePassword}
+                  onChange={(e) => setDeletePassword(e.target.value)}
+                  className="mt-1 w-full rounded-full border border-[#E2E5EB] bg-[#F5F6F8] px-4 py-2 text-sm text-[#111318] focus:border-[#111318] focus:bg-white focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label htmlFor="del-confirm" className="block text-xs font-semibold text-[#111318]">
+                  Type <span className="font-mono">DELETE</span> to confirm
+                </label>
+                <input
+                  id="del-confirm"
+                  type="text"
+                  required
+                  placeholder="DELETE"
+                  value={deleteConfirmation}
+                  onChange={(e) => setDeleteConfirmation(e.target.value)}
+                  className="mt-1 w-full rounded-full border border-[#E2E5EB] bg-[#F5F6F8] px-4 py-2 font-mono text-sm text-[#111318] focus:border-[#111318] focus:bg-white focus:outline-none"
+                />
+              </div>
+
+              <div className="flex flex-wrap items-center justify-end gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => setDeleteModalOpen(false)}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  type="submit"
+                  size="sm"
+                  variant="danger"
+                  disabled={deletingAccount || deleteConfirmation.trim() !== 'DELETE'}
+                >
+                  {deletingAccount ? 'Deleting...' : 'Confirm Permanent Deletion'}
+                </Button>
+              </div>
+            </form>
+          </Modal>
         </div>
       ) : (
         <Card className="space-y-5">

@@ -314,6 +314,8 @@ export const apiEnvSchema = z
     SESSION_SECRET: z.string().trim().min(16).optional(),
     BODY_LIMIT: z.string().trim().min(2).max(20).default('1mb'),
     REQUEST_TIMEOUT_MS: z.coerce.number().int().min(1000).max(300000).default(30000),
+    RESEND_API_KEY: z.string().trim().min(1).optional(),
+    EMAIL_FROM: z.string().trim().min(3).default('FoundersDocK <no-reply@foundersdock.app>'),
   })
   .superRefine((env, ctx) => {
     if (env.NODE_ENV === 'production') {
@@ -372,10 +374,25 @@ export const changePasswordSchema = z.object({
 export type ChangePasswordInput = z.infer<typeof changePasswordSchema>;
 
 export const requestPasswordResetSchema = z.object({
-  email: z.string().trim().email().max(255),
+  email: z
+    .string()
+    .trim()
+    .email()
+    .max(255)
+    .transform((v) => v.toLowerCase()),
 });
 
 export type RequestPasswordResetInput = z.infer<typeof requestPasswordResetSchema>;
+
+export const forgotPasswordSchema = requestPasswordResetSchema;
+export type ForgotPasswordInput = RequestPasswordResetInput;
+
+export const resetPasswordSchema = z.object({
+  token: z.string().trim().min(32).max(128),
+  newPassword: z.string().min(8).max(128),
+});
+
+export type ResetPasswordInput = z.infer<typeof resetPasswordSchema>;
 
 export const confirmPasswordResetSchema = z.object({
   token: z.string().trim().min(16).max(256),
@@ -383,6 +400,13 @@ export const confirmPasswordResetSchema = z.object({
 });
 
 export type ConfirmPasswordResetInput = z.infer<typeof confirmPasswordResetSchema>;
+
+export const deleteAccountSchema = z.object({
+  currentPassword: z.string().min(1).max(128),
+  confirmation: z.literal('DELETE'),
+});
+
+export type DeleteAccountInput = z.infer<typeof deleteAccountSchema>;
 
 export const connectionFilterSchema = paginationQuerySchema.extend({
   status: z.enum(['PENDING', 'ACCEPTED', 'REJECTED', 'CANCELLED', 'DECLINED', 'BLOCKED']).optional(),

@@ -67,6 +67,7 @@ test.describe('FoundersDocK Focused 5-Tab Shell, Command Bar, Responsive & Reduc
     expect(desktopOnboardingOverflow).toBe(false);
 
     for (const [route, heading] of [
+      ['/auth', 'Account & Session'],
       ['/discover', 'Discover'],
       ['/validate', 'Validation Lab'],
       ['/workspace', 'Project Workspace'],
@@ -149,6 +150,7 @@ test.describe('FoundersDocK Focused 5-Tab Shell, Command Bar, Responsive & Reduc
     expect(mobileOnboardingOverflow).toBe(false);
 
     for (const [route, heading] of [
+      ['/auth', 'Account & Session'],
       ['/discover', 'Discover'],
       ['/validate', 'Validation Lab'],
       ['/workspace', 'Project Workspace'],

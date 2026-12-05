@@ -666,6 +666,8 @@ export class ValidationService {
         user: {
           select: {
             id: true,
+            isActive: true,
+            deletedAt: true,
             profile: {
               select: {
                 displayName: true,
@@ -694,6 +696,8 @@ export class ValidationService {
     >();
 
     for (const ev of events) {
+      if (ev.user && 'isActive' in ev.user && ev.user.isActive === false) continue;
+      if (ev.user && 'deletedAt' in ev.user && ev.user.deletedAt) continue;
       const prof = ev.user?.profile;
       if (!prof || prof.visibility !== 'PUBLIC') continue;
 

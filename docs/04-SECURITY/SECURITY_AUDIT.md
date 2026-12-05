@@ -37,8 +37,8 @@
   - Verified by 7 security assertions in `apps/api/src/realtime/realtime.spec.ts`.
 - **Open Operational / Security Checks Before Public Beta:**
   - Verify live production TLS, CORS, Helmet CSP, `/api/v1` proxy headers, and cross-origin Socket.IO upgrade against deployed Render/Vercel (`NOT VERIFIED` locally due to sandbox cert chain).
-  - Confirm `DATABASE_URL` / Neon PostgreSQL credentials, `REDIS_URL`, and `SESSION_SECRET` (`>= 32` chars) are rotated and scoped exclusively in Render/Vercel secret stores (`.env` files absent and ignored locally).
-  - Automated password-reset email delivery (`requestPasswordReset` / `StubEmailTransport`) remains deferred to `v0.2.0`; `/auth` shows an honest beta manual-recovery notice.
+  - Confirm `DATABASE_URL` / Neon PostgreSQL credentials, `REDIS_URL`, `SESSION_SECRET` (`>= 32` chars), and optional `RESEND_API_KEY` / `EMAIL_FROM` are rotated and scoped exclusively in Render/Vercel secret stores (`.env` files absent and ignored locally).
+  - **Password Reset & Account Erasure (`FDK-SEC-001`):** Implemented optional Resend HTTP transport (`PasswordResetMailer` with `10s` `AbortController` timeout, `[DEV PASSWORD RESET]` stdout fallback in dev, and `503 ServiceUnavailableException` fail-closed gate when `NODE_ENV=production` lacks `RESEND_API_KEY`), single-use `30m` SHA-256 tokens stored in Prisma `PasswordResetToken` (never returned in HTTP JSON), same-password guard + session rotation on `POST /auth/change-password`, and atomic PII erasure (`email: deleted_<id>@deleted.foundersdock.invalid`, revoked `passwordHash`, `isActive: false`, `deletedAt`, scrubbed `Profile` + `visibility: 'PRIVATE'`, deleted sessions/reset tokens/notifications/pending connections, and cleared cookies) on `DELETE /api/v1/auth/account` (`7/7` tests in `apps/api/src/auth/auth.service.spec.ts`).
 
 ## 3. Validation Lab & Proof-of-Impact Security Controls (`INNO-UPG-003`)
 - **Authorization & Anti-Abuse (`apps/api/src/validation/validation.service.ts`):**

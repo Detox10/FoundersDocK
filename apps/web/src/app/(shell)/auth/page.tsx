@@ -1,9 +1,20 @@
 'use client';
 
-import { useEffect, useState, type FormEvent } from 'react';
+import { Suspense, useCallback, useEffect, useState, type FormEvent } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
-import { Avatar, Badge, Button, Card, ProfileHeaderSkeleton, StateNotice } from '@innovanta/ui';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { KeyRound, Lock, Mail, ShieldCheck } from 'lucide-react';
+import {
+  Avatar,
+  Badge,
+  Button,
+  Card,
+  PageHeader,
+  ProfileHeaderSkeleton,
+  StateNotice,
+} from '@innovanta/ui';
+import { ApiErrorBanner } from '../../../components/ApiErrorBanner';
+import { useToast } from '../../../components/ToastProvider';
 import { apiFetch, formatApiError } from '../../../lib/api';
 
 interface AuthMeResponse {
@@ -27,21 +38,55 @@ interface SessionRecord {
   expiresAt: string;
 }
 
+type AuthMode = 'login' | 'register' | 'forgot' | 'reset';
+
+function AuthResetParamsWatcher({
+  onResetToken,
+}: {
+  onResetToken: (token: string) => void;
+}) {
+  const searchParams = useSearchParams();
+  useEffect(() => {
+    const modeParam = searchParams.get('mode');
+    const tokenParam = searchParams.get('token')?.trim();
+    if (modeParam === 'reset' && tokenParam) {
+      onResetToken(tokenParam);
+    }
+  }, [searchParams, onResetToken]);
+  return null;
+}
+
 export default function AuthPage() {
   const router = useRouter();
-  const [mode, setMode] = useState<'login' | 'register'>('login');
+  const { pushToast } = useToast();
+
+  const [mode, setMode] = useState<AuthMode>('login');
   const [user, setUser] = useState<AuthMeResponse['user'] | null>(null);
   const [sessions, setSessions] = useState<SessionRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [errorObj, setErrorObj] = useState<unknown>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [displayName, setDisplayName] = useState('');
+
+  const [forgotEmail, setForgotEmail] = useState('');
+  const [resetToken, setResetToken] = useState('');
+  const [resetPassword, setResetPassword] = useState('');
+  const [confirmResetPassword, setConfirmResetPassword] = useState('');
+
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
+  const [confirmNewPassword, setConfirmNewPassword] = useState('');
+
+  const handleResetTokenParam = useCallback((token: string) => {
+    setResetToken(token);
+    setMode('reset');
+    setErrorObj(null);
+    setNotice(null);
+  }, []);
 
   async function loadSessions() {
     try {
@@ -57,7 +102,7 @@ export default function AuthPage() {
     try {
       const res = await apiFetch<AuthMeResponse>('/auth/me');
       setUser(res.user);
-      setError(null);
+      setErrorObj(null);
       await loadSessions();
     } catch {
       setUser(null);
@@ -71,10 +116,17 @@ export default function AuthPage() {
     void loadSession();
   }, []);
 
+  function switchMode(nextMode: AuthMode) {
+    setMode(nextMode);
+    setErrorObj(null);
+    setNotice(null);
+  }
+
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     setSubmitting(true);
-    setError(null);
+    setErrorObj(null);
+    setNotice(null);
     try {
       if (mode === 'register') {
         const res = await apiFetch<AuthMeResponse>('/auth/register', {
@@ -85,17 +137,75 @@ export default function AuthPage() {
         setPassword('');
         router.push('/onboarding');
         return;
-      } else {
-        const res = await apiFetch<AuthMeResponse>('/auth/login', {
-          method: 'POST',
-          body: JSON.stringify({ email, password }),
-        });
-        setUser(res.user);
-        await loadSessions();
       }
+      const res = await apiFetch<AuthMeResponse>('/auth/login', {
+        method: 'POST',
+        body: JSON.stringify({ email, password }),
+      });
+      setUser(res.user);
       setPassword('');
+      await loadSessions();
     } catch (err) {
-      setError(formatApiError(err));
+      setErrorObj(err);
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function handleForgotSubmit(e: FormEvent) {
+    e.preventDefault();
+    setSubmitting(true);
+    setErrorObj(null);
+    setNotice(null);
+    try {
+      const res = await apiFetch<{ ok: boolean; message: string }>('/auth/forgot-password', {
+        method: 'POST',
+        body: JSON.stringify({ email: forgotEmail }),
+      });
+      setNotice(
+        res.message ||
+          'If an account exists for that email, a password reset link has been sent.',
+      );
+      pushToast({
+        title: 'Reset request accepted',
+        description: 'Check your email inbox (or server console in local dev).',
+        tone: 'obsidian',
+      });
+    } catch (err) {
+      setErrorObj(err);
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function handleResetSubmit(e: FormEvent) {
+    e.preventDefault();
+    setErrorObj(null);
+    setNotice(null);
+
+    if (resetPassword !== confirmResetPassword) {
+      setErrorObj(new Error('Passwords do not match.'));
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const res = await apiFetch<{ ok: boolean; message: string }>('/auth/reset-password', {
+        method: 'POST',
+        body: JSON.stringify({ token: resetToken, newPassword: resetPassword }),
+      });
+      setResetPassword('');
+      setConfirmResetPassword('');
+      setResetToken('');
+      setMode('login');
+      setNotice(res.message || 'Password updated. Please sign in with your new password.');
+      pushToast({
+        title: 'Password reset — please sign in',
+        description: 'All previous sessions were signed out for your security.',
+        tone: 'lime',
+      });
+    } catch (err) {
+      setErrorObj(err);
     } finally {
       setSubmitting(false);
     }
@@ -103,36 +213,40 @@ export default function AuthPage() {
 
   async function handleLogout() {
     setSubmitting(true);
-    setError(null);
+    setErrorObj(null);
     setNotice(null);
     try {
       await apiFetch('/auth/logout', { method: 'POST' });
       setUser(null);
       setSessions([]);
     } catch (err) {
-      setError(formatApiError(err));
+      setErrorObj(err);
     } finally {
       setSubmitting(false);
     }
   }
 
   async function handleRevokeSession(sessionId: string) {
-    setError(null);
+    setErrorObj(null);
     setNotice(null);
     try {
       await apiFetch(`/auth/sessions/${sessionId}`, { method: 'DELETE' });
       setNotice('Session revoked.');
       await loadSessions();
     } catch (err) {
-      setError(formatApiError(err));
+      setErrorObj(err);
     }
   }
 
   async function handleChangePassword(e: FormEvent) {
     e.preventDefault();
-    setSubmitting(true);
-    setError(null);
+    setErrorObj(null);
     setNotice(null);
+    if (confirmNewPassword && newPassword !== confirmNewPassword) {
+      setErrorObj(new Error('New passwords do not match.'));
+      return;
+    }
+    setSubmitting(true);
     try {
       await apiFetch('/auth/change-password', {
         method: 'POST',
@@ -140,28 +254,40 @@ export default function AuthPage() {
       });
       setCurrentPassword('');
       setNewPassword('');
-      setNotice('Password changed. Other sessions were revoked.');
+      setConfirmNewPassword('');
+      setNotice('Password changed. Other sessions were signed out.');
+      pushToast({
+        title: 'Password updated',
+        description: 'Your current session stayed active.',
+        tone: 'lime',
+      });
       await loadSessions();
     } catch (err) {
-      setError(formatApiError(err));
+      setErrorObj(err);
     } finally {
       setSubmitting(false);
     }
   }
 
+  const formattedError = errorObj ? formatApiError(errorObj) : null;
+
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-slate-900">Account & Session</h1>
-          <p className="text-sm text-slate-600">
-            Authenticated via server-side HttpOnly session cookies.
-          </p>
-        </div>
-        <Badge tone="blue">Auth / Session</Badge>
-      </div>
+      <Suspense fallback={null}>
+        <AuthResetParamsWatcher onResetToken={handleResetTokenParam} />
+      </Suspense>
 
-      {notice && <StateNotice kind="empty" title="Account notice" description={notice} />}
+      <PageHeader
+        title="Account & Session"
+        description="Authenticated via server-side HttpOnly session cookies and SHA-256 single-use recovery tokens."
+        badge={
+          <Badge tone="obsidian" dot>
+            Auth / Session
+          </Badge>
+        }
+      />
+
+      {notice ? <StateNotice kind="success" title="Account notice" description={notice} /> : null}
 
       {loading ? (
         <ProfileHeaderSkeleton />
@@ -169,28 +295,31 @@ export default function AuthPage() {
         <div className="space-y-6">
           <Card className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-3">
+              <div className="flex min-w-0 items-center gap-3">
                 <Avatar name={user.profile?.displayName ?? user.email} size="md" />
-                <div>
-                  <h2 className="text-lg font-semibold text-slate-900">
+                <div className="min-w-0">
+                  <h2 className="truncate text-lg font-semibold text-[#111318]">
                     {user.profile?.displayName ?? user.email}
                   </h2>
-                  <p className="text-sm text-slate-600">
+                  <p className="truncate text-sm text-[#525866]">
                     {user.email} · Role: {user.role}
                   </p>
                 </div>
               </div>
-              <Badge tone="success">Active Session</Badge>
+              <Badge tone="lime" dot>
+                Active Session
+              </Badge>
             </div>
             <div className="flex flex-wrap gap-3">
-              <Link href="/feed">
-                <Button size="sm">Continue to Feed</Button>
+              <Link href="/validate">
+                <Button size="sm" variant="primary">
+                  Open Test Lab
+                </Button>
               </Link>
-              <Link
-                href="/profile"
-                className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
-              >
-                Edit Profile
+              <Link href="/profile">
+                <Button size="sm" variant="secondary">
+                  Profile & Security
+                </Button>
               </Link>
               <Button variant="secondary" size="sm" onClick={handleLogout} disabled={submitting}>
                 {submitting ? 'Signing out...' : 'Sign out'}
@@ -199,20 +328,24 @@ export default function AuthPage() {
           </Card>
 
           <Card className="space-y-4">
-            <h2 className="text-base font-semibold text-slate-900">Active Sessions ({sessions.length})</h2>
-            {error && <StateNotice kind="error" title="Session error" description={error} />}
+            <h2 className="text-base font-semibold text-[#111318]">
+              Active Sessions ({sessions.length})
+            </h2>
+            {formattedError ? <ApiErrorBanner error={errorObj} title="Session error" /> : null}
             {sessions.length === 0 ? (
-              <p className="text-sm text-slate-500">No active sessions found.</p>
+              <p className="text-sm text-[#525866]">No active sessions found.</p>
             ) : (
               <div className="space-y-2">
                 {sessions.map((s) => (
                   <div
                     key={s.id}
-                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 p-3 text-sm"
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#E5E7EB] bg-[#F6F7F8] p-3 text-sm"
                   >
-                    <div>
-                      <p className="font-medium text-slate-900">{s.userAgent ?? 'Browser session'}</p>
-                      <p className="text-xs text-slate-500">
+                    <div className="min-w-0">
+                      <p className="truncate font-medium text-[#111318]">
+                        {s.userAgent ?? 'Browser session'}
+                      </p>
+                      <p className="text-xs text-[#525866]">
                         Last seen {new Date(s.lastSeenAt).toLocaleDateString()} · Expires{' '}
                         {new Date(s.expiresAt).toLocaleDateString()}
                       </p>
@@ -227,24 +360,39 @@ export default function AuthPage() {
           </Card>
 
           <Card className="max-w-lg space-y-4">
-            <h2 className="text-base font-semibold text-slate-900">Change Password</h2>
+            <div className="flex items-center gap-2">
+              <ShieldCheck className="h-4 w-4 text-[#111318]" aria-hidden="true" />
+              <h2 className="text-base font-semibold text-[#111318]">Change Password</h2>
+            </div>
             <form onSubmit={handleChangePassword} className="space-y-3">
               <input
                 type="password"
                 required
                 placeholder="Current password"
+                aria-label="Current password"
                 value={currentPassword}
                 onChange={(e) => setCurrentPassword(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                className="w-full rounded-full border border-[#E5E7EB] bg-[#F6F7F8] px-4 py-2 text-sm text-[#111318] focus:border-[#111318] focus:bg-white focus:outline-none"
               />
               <input
                 type="password"
                 required
                 minLength={8}
                 placeholder="New password (min 8 chars)"
+                aria-label="New password"
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                className="w-full rounded-full border border-[#E5E7EB] bg-[#F6F7F8] px-4 py-2 text-sm text-[#111318] focus:border-[#111318] focus:bg-white focus:outline-none"
+              />
+              <input
+                type="password"
+                required
+                minLength={8}
+                placeholder="Confirm new password"
+                aria-label="Confirm new password"
+                value={confirmNewPassword}
+                onChange={(e) => setConfirmNewPassword(e.target.value)}
+                className="w-full rounded-full border border-[#E5E7EB] bg-[#F6F7F8] px-4 py-2 text-sm text-[#111318] focus:border-[#111318] focus:bg-white focus:outline-none"
               />
               <Button type="submit" size="sm" disabled={submitting}>
                 Update password
@@ -254,90 +402,219 @@ export default function AuthPage() {
         </div>
       ) : (
         <Card className="max-w-lg space-y-5">
-          <div className="flex gap-2 border-b border-slate-200 pb-3">
+          <div className="flex flex-wrap gap-2 border-b border-[#E5E7EB] pb-3">
             <Button
               variant={mode === 'login' ? 'primary' : 'ghost'}
               size="sm"
-              onClick={() => setMode('login')}
+              onClick={() => switchMode('login')}
             >
               Sign in
             </Button>
             <Button
               variant={mode === 'register' ? 'primary' : 'ghost'}
               size="sm"
-              onClick={() => setMode('register')}
+              onClick={() => switchMode('register')}
             >
               Create account
             </Button>
+            <Button
+              variant={mode === 'forgot' || mode === 'reset' ? 'primary' : 'ghost'}
+              size="sm"
+              onClick={() => switchMode('forgot')}
+            >
+              Reset password
+            </Button>
           </div>
 
-          {error && <StateNotice kind="error" title="Authentication error" description={error} />}
+          {errorObj ? <ApiErrorBanner error={errorObj} title="Authentication notice" /> : null}
 
-          <form onSubmit={handleSubmit} className="space-y-4">
-            {mode === 'register' && (
+          {mode === 'forgot' ? (
+            <form onSubmit={handleForgotSubmit} className="space-y-4">
+              <div className="space-y-1">
+                <div className="flex items-center gap-2">
+                  <Mail className="h-4 w-4 text-[#111318]" aria-hidden="true" />
+                  <h2 className="text-base font-semibold text-[#111318]">Forgot your password?</h2>
+                </div>
+                <p className="text-xs leading-relaxed text-[#525866]">
+                  Enter your account email and we&apos;ll send a single-use password reset link valid
+                  for 30 minutes.
+                </p>
+              </div>
+
               <div>
-                <label htmlFor="displayName" className="block text-sm font-medium text-slate-700">
-                  Display name
+                <label htmlFor="forgot-email" className="block text-sm font-medium text-[#111318]">
+                  Email address
                 </label>
                 <input
-                  id="displayName"
-                  type="text"
+                  id="forgot-email"
+                  type="email"
                   required
-                  minLength={2}
-                  value={displayName}
-                  onChange={(e) => setDisplayName(e.target.value)}
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900"
+                  value={forgotEmail}
+                  onChange={(e) => setForgotEmail(e.target.value)}
+                  placeholder="you@example.com"
+                  className="mt-1 w-full rounded-full border border-[#E5E7EB] bg-[#F6F7F8] px-4 py-2 text-sm text-[#111318] focus:border-[#111318] focus:bg-white focus:outline-none"
                 />
               </div>
-            )}
 
-            <div>
-              <label htmlFor="email" className="block text-sm font-medium text-slate-700">
-                Email
-              </label>
-              <input
-                id="email"
-                type="email"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900"
-              />
-            </div>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <Button type="submit" disabled={submitting}>
+                  {submitting ? 'Sending link...' : 'Send reset link'}
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => switchMode('login')}
+                >
+                  Back to Sign in
+                </Button>
+              </div>
+            </form>
+          ) : mode === 'reset' ? (
+            <form onSubmit={handleResetSubmit} className="space-y-4">
+              <div className="space-y-1">
+                <div className="flex items-center gap-2">
+                  <KeyRound className="h-4 w-4 text-[#111318]" aria-hidden="true" />
+                  <h2 className="text-base font-semibold text-[#111318]">Set a new password</h2>
+                </div>
+                <p className="text-xs leading-relaxed text-[#525866]">
+                  Choose a strong password (minimum 8 characters). Submitting revokes all previous
+                  sessions.
+                </p>
+              </div>
 
-            <div>
-              <label htmlFor="password" className="block text-sm font-medium text-slate-700">
-                Password
-              </label>
-              <input
-                id="password"
-                type="password"
-                required
-                minLength={mode === 'register' ? 8 : 1}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900"
-              />
-            </div>
+              {!resetToken ? (
+                <div>
+                  <label htmlFor="reset-token" className="block text-sm font-medium text-[#111318]">
+                    Reset token
+                  </label>
+                  <input
+                    id="reset-token"
+                    type="text"
+                    required
+                    minLength={32}
+                    value={resetToken}
+                    onChange={(e) => setResetToken(e.target.value)}
+                    placeholder="Paste token from reset link"
+                    className="mt-1 w-full rounded-full border border-[#E5E7EB] bg-[#F6F7F8] px-4 py-2 font-mono text-xs text-[#111318] focus:border-[#111318] focus:bg-white focus:outline-none"
+                  />
+                </div>
+              ) : null}
 
-            <Button type="submit" disabled={submitting}>
-              {submitting
-                ? 'Submitting...'
-                : mode === 'register'
-                  ? 'Create account'
-                  : 'Sign in'}
-            </Button>
-          </form>
+              <div>
+                <label htmlFor="reset-new-password" className="block text-sm font-medium text-[#111318]">
+                  New password
+                </label>
+                <input
+                  id="reset-new-password"
+                  type="password"
+                  required
+                  minLength={8}
+                  value={resetPassword}
+                  onChange={(e) => setResetPassword(e.target.value)}
+                  className="mt-1 w-full rounded-full border border-[#E5E7EB] bg-[#F6F7F8] px-4 py-2 text-sm text-[#111318] focus:border-[#111318] focus:bg-white focus:outline-none"
+                />
+              </div>
 
-          <div className="space-y-2 border-t border-slate-200 pt-4">
-            <h2 className="text-sm font-semibold text-slate-900">Password Recovery (Beta)</h2>
-            <p className="text-xs leading-relaxed text-slate-600">
-              Signed-in users can change their password directly in Account settings above.
-              Automated password-reset email delivery is scheduled for post-beta; during
-              Controlled Beta, locked-out testers should contact the FoundersDocK team for manual
-              recovery.
-            </p>
-          </div>
+              <div>
+                <label
+                  htmlFor="reset-confirm-password"
+                  className="block text-sm font-medium text-[#111318]"
+                >
+                  Confirm new password
+                </label>
+                <input
+                  id="reset-confirm-password"
+                  type="password"
+                  required
+                  minLength={8}
+                  value={confirmResetPassword}
+                  onChange={(e) => setConfirmResetPassword(e.target.value)}
+                  className="mt-1 w-full rounded-full border border-[#E5E7EB] bg-[#F6F7F8] px-4 py-2 text-sm text-[#111318] focus:border-[#111318] focus:bg-white focus:outline-none"
+                />
+              </div>
+
+              <Button type="submit" disabled={submitting}>
+                {submitting ? 'Updating...' : 'Reset password'}
+              </Button>
+            </form>
+          ) : (
+            <form onSubmit={handleSubmit} className="space-y-4">
+              {mode === 'register' && (
+                <div>
+                  <label htmlFor="displayName" className="block text-sm font-medium text-[#111318]">
+                    Display name
+                  </label>
+                  <input
+                    id="displayName"
+                    type="text"
+                    required
+                    minLength={2}
+                    value={displayName}
+                    onChange={(e) => setDisplayName(e.target.value)}
+                    className="mt-1 w-full rounded-full border border-[#E5E7EB] bg-[#F6F7F8] px-4 py-2 text-sm text-[#111318] focus:border-[#111318] focus:bg-white focus:outline-none"
+                  />
+                </div>
+              )}
+
+              <div>
+                <label htmlFor="email" className="block text-sm font-medium text-[#111318]">
+                  Email
+                </label>
+                <input
+                  id="email"
+                  type="email"
+                  required
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  className="mt-1 w-full rounded-full border border-[#E5E7EB] bg-[#F6F7F8] px-4 py-2 text-sm text-[#111318] focus:border-[#111318] focus:bg-white focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between gap-2">
+                  <label htmlFor="password" className="block text-sm font-medium text-[#111318]">
+                    Password
+                  </label>
+                  {mode === 'login' ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setForgotEmail(email);
+                        switchMode('forgot');
+                      }}
+                      className="text-xs font-medium text-[#111318] hover:underline"
+                    >
+                      Forgot password?
+                    </button>
+                  ) : null}
+                </div>
+                <input
+                  id="password"
+                  type="password"
+                  required
+                  minLength={mode === 'register' ? 8 : 1}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  className="mt-1 w-full rounded-full border border-[#E5E7EB] bg-[#F6F7F8] px-4 py-2 text-sm text-[#111318] focus:border-[#111318] focus:bg-white focus:outline-none"
+                />
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <Button type="submit" disabled={submitting}>
+                  {submitting
+                    ? 'Submitting...'
+                    : mode === 'register'
+                      ? 'Create account'
+                      : 'Sign in'}
+                </Button>
+                <span className="inline-flex items-center gap-1 text-xs text-[#525866]">
+                  <Lock className="h-3.5 w-3.5" aria-hidden="true" />
+                  HttpOnly session cookie
+                </span>
+              </div>
+            </form>
+          )}
         </Card>
       )}
     </div>
