@@ -1,8 +1,18 @@
 'use client';
 
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { motion, useReducedMotion } from 'framer-motion';
-import { FolderKanban, MapPin, PenTool, Plus, RotateCcw } from 'lucide-react';
+import {
+  ArrowUpRight,
+  FolderKanban,
+  MapPin,
+  PenTool,
+  Plus,
+  RotateCcw,
+  Search,
+  X,
+} from 'lucide-react';
 import {
   useCallback,
   useEffect,
@@ -36,13 +46,60 @@ export interface ProjectLassoCanvasProps {
   viewerId?: string | null;
 }
 
+type ChipField = (typeof siteConfig.lasso.chipFields)[number];
+
+interface LassoChip {
+  key: string;
+  field: ChipField;
+  value: string;
+  label: string;
+  count: number;
+}
+
+interface DragState {
+  id: string;
+  pointerId: number;
+  startClientX: number;
+  startClientY: number;
+  originX: number;
+  originY: number;
+  moved: boolean;
+}
+
 const CARD_WIDTH = 212;
-const CARD_HEIGHT = 118;
+const CARD_HEIGHT = 122;
 const CANVAS_PAD_X = 24;
 const CANVAS_TOP_SAFE = 64;
 const CANVAS_PAD_BOTTOM = 28;
 const DEFAULT_BOUNDS = { width: 920, height: 540 };
 const MIN_POINT_STEP_SQ = 9; // 3px spacing keeps SVG polygons smooth without noisy vertices
+const CAPTURE_DRAG_THRESHOLD_SQ = 16; // 4px movement distinguishes clicks/dblclicks from drags
+
+/**
+ * Ray-casting point-in-polygon hit-test against a closed polygon vertex list.
+ */
+export function isPointInPolygon(
+  point: CanvasPoint,
+  polygon: ReadonlyArray<CanvasPoint>,
+): boolean {
+  if (polygon.length < 3) return false;
+  let inside = false;
+  for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+    const pi = polygon[i];
+    const pj = polygon[j];
+    if (!pi || !pj) continue;
+    const xi = pi.x;
+    const yi = pi.y;
+    const xj = pj.x;
+    const yj = pj.y;
+
+    const intersects =
+      yi > point.y !== yj > point.y &&
+      point.x < ((xj - xi) * (point.y - yi)) / (yj - yi) + xi;
+    if (intersects) inside = !inside;
+  }
+  return inside;
+}
 
 /**
  * Deterministic 32-bit FNV-1a hash so every project receives a repeatable starting slot.
@@ -129,15 +186,48 @@ function readStoredPositions(storageKey: string): Record<string, CanvasPoint> {
   }
 }
 
+function writeStoredPositions(storageKey: string, positions: Record<string, CanvasPoint>) {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(storageKey, JSON.stringify(positions));
+  } catch {
+    // Ignore storage quota / private mode failures
+  }
+}
+
+function matchesProjectChip(project: LassoProjectItem, chip: Pick<LassoChip, 'field' | 'value'>): boolean {
+  const target = chip.value.toLowerCase();
+  if (chip.field === 'stage') {
+    return project.stage.toLowerCase() === target;
+  }
+  if (chip.field === 'need') {
+    return project.requiredRoles.some((role) => role.trim().toLowerCase() === target);
+  }
+  if (chip.field === 'city') {
+    return (project.location ?? '').trim().toLowerCase() === target;
+  }
+  return false;
+}
+
 export function ProjectLassoCanvas({ projects, viewerId }: ProjectLassoCanvasProps) {
+  const router = useRouter();
   const prefersReduced = useReducedMotion();
   const canvasRef = useRef<HTMLDivElement | null>(null);
+  const drawPointerIdRef = useRef<number | null>(null);
+  const drawStartRef = useRef<CanvasPoint | null>(null);
+
   const [bounds, setBounds] = useState(DEFAULT_BOUNDS);
   const [storedPositions, setStoredPositions] = useState<Record<string, CanvasPoint>>({});
 
   const [isDrawing, setIsDrawing] = useState(false);
   const [activePoints, setActivePoints] = useState<CanvasPoint[]>([]);
   const [closedPolygon, setClosedPolygon] = useState<CanvasPoint[] | null>(null);
+
+  const [selectionSource, setSelectionSource] = useState<'none' | 'lasso' | 'text'>('none');
+  const [baseSelectedIds, setBaseSelectedIds] = useState<string[]>([]);
+  const [textQuery, setTextQuery] = useState('');
+  const [activeChipKey, setActiveChipKey] = useState<string | null>(null);
+  const [dragState, setDragState] = useState<DragState | null>(null);
 
   const storageKey = `${siteConfig.lasso.storageKeyPrefix}${viewerId || 'guest'}`;
 
@@ -182,7 +272,140 @@ export function ProjectLassoCanvas({ projects, viewerId }: ProjectLassoCanvasPro
     return map;
   }, [projects, storedPositions, bounds]);
 
-  const pointFromEvent = useCallback((e: ReactPointerEvent<HTMLDivElement>): CanvasPoint | null => {
+  // Keep selections synchronized if upstream /discover filters narrow available projects
+  const projectMap = useMemo(() => {
+    const map = new Map<string, LassoProjectItem>();
+    for (const p of projects) map.set(p.id, p);
+    return map;
+  }, [projects]);
+
+  const baseSelectedProjects = useMemo(
+    () =>
+      baseSelectedIds
+        .map((id) => projectMap.get(id))
+        .filter((p): p is LassoProjectItem => Boolean(p)),
+    [baseSelectedIds, projectMap],
+  );
+
+  // Aggregate shared tag chips strictly from base-selected projects across configured chipFields
+  const sharedChips = useMemo<LassoChip[]>(() => {
+    if (baseSelectedProjects.length === 0) return [];
+    const counts = new Map<string, LassoChip>();
+
+    const recordChip = (field: ChipField, rawValue: string) => {
+      const clean = rawValue.trim();
+      if (!clean) return;
+      const key = `${field}:${clean.toLowerCase()}`;
+      const existing = counts.get(key);
+      if (existing) {
+        existing.count += 1;
+      } else {
+        counts.set(key, {
+          key,
+          field,
+          value: clean,
+          label: clean,
+          count: 1,
+        });
+      }
+    };
+
+    for (const proj of baseSelectedProjects) {
+      for (const field of siteConfig.lasso.chipFields) {
+        if (field === 'stage') {
+          recordChip('stage', proj.stage);
+        } else if (field === 'need') {
+          for (const role of proj.requiredRoles) {
+            recordChip('need', role);
+          }
+        } else if (field === 'city' && proj.location) {
+          recordChip('city', proj.location);
+        }
+      }
+    }
+
+    return Array.from(counts.values()).sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
+  }, [baseSelectedProjects]);
+
+  const activeChip = useMemo(
+    () => sharedChips.find((c) => c.key === activeChipKey) ?? null,
+    [sharedChips, activeChipKey],
+  );
+
+  const visibleSelectedIds = useMemo(() => {
+    const ids = new Set<string>();
+    for (const proj of baseSelectedProjects) {
+      if (!activeChip || matchesProjectChip(proj, activeChip)) {
+        ids.add(proj.id);
+      }
+    }
+    return ids;
+  }, [baseSelectedProjects, activeChip]);
+
+  const hasAnyActiveState = Boolean(
+    closedPolygon || textQuery.trim() || activeChipKey || baseSelectedProjects.length > 0,
+  );
+
+  const clearAll = useCallback(() => {
+    setIsDrawing(false);
+    setActivePoints([]);
+    setClosedPolygon(null);
+    setSelectionSource('none');
+    setBaseSelectedIds([]);
+    setTextQuery('');
+    setActiveChipKey(null);
+    setDragState(null);
+    drawPointerIdRef.current = null;
+    drawStartRef.current = null;
+  }, []);
+
+  useEffect(() => {
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === 'Escape') {
+        clearAll();
+      }
+    }
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [clearAll]);
+
+  function handleTextFilterChange(value: string) {
+    setTextQuery(value);
+    setActivePoints([]);
+    setClosedPolygon(null);
+    setActiveChipKey(null);
+
+    const terms = value
+      .split(',')
+      .map((term) => term.trim().toLowerCase())
+      .filter(Boolean);
+
+    if (terms.length === 0) {
+      setSelectionSource('none');
+      setBaseSelectedIds([]);
+      return;
+    }
+
+    const matchedIds = projects
+      .filter((proj) => {
+        const haystack = [
+          proj.name,
+          proj.description,
+          proj.stage,
+          ...proj.requiredRoles,
+          proj.location ?? '',
+        ]
+          .join(' ')
+          .toLowerCase();
+        return terms.every((term) => haystack.includes(term));
+      })
+      .map((proj) => proj.id);
+
+    setSelectionSource('text');
+    setBaseSelectedIds(matchedIds);
+  }
+
+  const pointFromEvent = useCallback((e: ReactPointerEvent<HTMLElement>): CanvasPoint | null => {
     const el = canvasRef.current;
     if (!el) return null;
     const rect = el.getBoundingClientRect();
@@ -192,30 +415,40 @@ export function ProjectLassoCanvas({ projects, viewerId }: ProjectLassoCanvasPro
     };
   }, []);
 
-  function handlePointerDown(e: ReactPointerEvent<HTMLDivElement>) {
-    if (projects.length === 0) return;
+  function handleCanvasPointerDown(e: ReactPointerEvent<HTMLDivElement>) {
+    if (projects.length === 0 || dragState) return;
     const target = e.target as HTMLElement | null;
-    if (target?.closest('button, a')) return;
+    if (target?.closest('button, a, input')) return;
     if (e.button !== 0 && e.pointerType === 'mouse') return;
 
     const pt = pointFromEvent(e);
     if (!pt) return;
 
-    try {
-      e.currentTarget.setPointerCapture(e.pointerId);
-    } catch {
-      // Ignore synthetic events without active pointer ids
-    }
-
-    setClosedPolygon(null);
+    drawPointerIdRef.current = e.pointerId;
+    drawStartRef.current = pt;
     setIsDrawing(true);
     setActivePoints([pt]);
   }
 
-  function handlePointerMove(e: ReactPointerEvent<HTMLDivElement>) {
+  function handleCanvasPointerMove(e: ReactPointerEvent<HTMLDivElement>) {
     if (!isDrawing) return;
     const pt = pointFromEvent(e);
     if (!pt) return;
+
+    // Delay setPointerCapture until real movement begins so fast clicks/dblclicks reach cards
+    const startPt = drawStartRef.current;
+    if (startPt && drawPointerIdRef.current !== null) {
+      const distSq = (pt.x - startPt.x) ** 2 + (pt.y - startPt.y) ** 2;
+      if (distSq >= CAPTURE_DRAG_THRESHOLD_SQ) {
+        try {
+          if (!e.currentTarget.hasPointerCapture(drawPointerIdRef.current)) {
+            e.currentTarget.setPointerCapture(drawPointerIdRef.current);
+          }
+        } catch {
+          // Ignore synthetic pointer events
+        }
+      }
+    }
 
     setActivePoints((prev) => {
       const last = prev[prev.length - 1];
@@ -227,7 +460,7 @@ export function ProjectLassoCanvas({ projects, viewerId }: ProjectLassoCanvasPro
     });
   }
 
-  function finishStroke(e: ReactPointerEvent<HTMLDivElement>) {
+  function finishCanvasStroke(e: ReactPointerEvent<HTMLDivElement>) {
     if (!isDrawing) return;
     try {
       if (e.currentTarget.hasPointerCapture(e.pointerId)) {
@@ -238,20 +471,129 @@ export function ProjectLassoCanvas({ projects, viewerId }: ProjectLassoCanvasPro
     }
 
     setIsDrawing(false);
+    drawPointerIdRef.current = null;
+    drawStartRef.current = null;
+
     setActivePoints((prev) => {
       if (prev.length >= siteConfig.lasso.minPolygonPoints) {
         setClosedPolygon(prev);
-      } else {
-        setClosedPolygon(null);
+        setTextQuery('');
+        setActiveChipKey(null);
+        setSelectionSource('lasso');
+
+        const selected = projects
+          .filter((proj) => {
+            const pos = cardPositions[proj.id];
+            if (!pos) return false;
+            const center: CanvasPoint = {
+              x: pos.x + CARD_WIDTH / 2,
+              y: pos.y + CARD_HEIGHT / 2,
+            };
+            return isPointInPolygon(center, prev);
+          })
+          .map((proj) => proj.id);
+
+        setBaseSelectedIds(selected);
       }
       return [];
     });
   }
 
-  function clearLoop() {
-    setActivePoints([]);
-    setClosedPolygon(null);
-    setIsDrawing(false);
+  function handleSelectedCardPointerDown(
+    e: ReactPointerEvent<HTMLElement>,
+    projId: string,
+    isSelected: boolean,
+  ) {
+    if (!isSelected) return;
+    if (e.button !== 0 && e.pointerType === 'mouse') return;
+    e.stopPropagation();
+
+    const pos = cardPositions[projId];
+    if (!pos) return;
+
+    setDragState({
+      id: projId,
+      pointerId: e.pointerId,
+      startClientX: e.clientX,
+      startClientY: e.clientY,
+      originX: pos.x,
+      originY: pos.y,
+      moved: false,
+    });
+  }
+
+  function handleSelectedCardPointerMove(e: ReactPointerEvent<HTMLElement>, projId: string) {
+    if (!dragState || dragState.id !== projId || dragState.pointerId !== e.pointerId) return;
+    e.stopPropagation();
+
+    const dx = e.clientX - dragState.startClientX;
+    const dy = e.clientY - dragState.startClientY;
+    const distSq = dx * dx + dy * dy;
+
+    if (!dragState.moved && distSq >= CAPTURE_DRAG_THRESHOLD_SQ) {
+      try {
+        if (!e.currentTarget.hasPointerCapture(e.pointerId)) {
+          e.currentTarget.setPointerCapture(e.pointerId);
+        }
+      } catch {
+        // Ignore synthetic pointer capture issues
+      }
+    }
+
+    const nextX = Math.round(
+      clamp(dragState.originX + dx, CANVAS_PAD_X, bounds.width - CARD_WIDTH - CANVAS_PAD_X),
+    );
+    const nextY = Math.round(
+      clamp(dragState.originY + dy, CANVAS_TOP_SAFE, bounds.height - CARD_HEIGHT - CANVAS_PAD_BOTTOM),
+    );
+
+    if (distSq >= CAPTURE_DRAG_THRESHOLD_SQ) {
+      setDragState((prev) => (prev ? { ...prev, moved: true } : null));
+      setStoredPositions((prev) => ({
+        ...prev,
+        [projId]: { x: nextX, y: nextY },
+      }));
+    }
+  }
+
+  function finishSelectedCardDrag(e: ReactPointerEvent<HTMLElement>, projId: string) {
+    if (!dragState || dragState.id !== projId || dragState.pointerId !== e.pointerId) return;
+    e.stopPropagation();
+
+    try {
+      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      }
+    } catch {
+      // Ignore capture release errors
+    }
+
+    if (dragState.moved) {
+      const dx = e.clientX - dragState.startClientX;
+      const dy = e.clientY - dragState.startClientY;
+      const finalPos: CanvasPoint = {
+        x: Math.round(
+          clamp(dragState.originX + dx, CANVAS_PAD_X, bounds.width - CARD_WIDTH - CANVAS_PAD_X),
+        ),
+        y: Math.round(
+          clamp(
+            dragState.originY + dy,
+            CANVAS_TOP_SAFE,
+            bounds.height - CARD_HEIGHT - CANVAS_PAD_BOTTOM,
+          ),
+        ),
+      };
+
+      const nextPositions = {
+        ...cardPositions,
+        ...storedPositions,
+        [projId]: finalPos,
+      };
+      setStoredPositions(nextPositions);
+      writeStoredPositions(storageKey, nextPositions);
+    }
+
+    setDragState(null);
   }
 
   if (projects.length === 0) {
@@ -292,161 +634,287 @@ export function ProjectLassoCanvas({ projects, viewerId }: ProjectLassoCanvasPro
     ? closedPolygon.map((p) => `${p.x},${p.y}`).join(' ')
     : '';
   const driftPx = siteConfig.lasso.driftDistancePx;
+  const visibleSelectedCount = visibleSelectedIds.size;
+  const hasAnySelection = visibleSelectedCount > 0;
 
   return (
-    <div
-      ref={canvasRef}
-      aria-label="Interactive project lasso canvas"
-      onPointerDown={handlePointerDown}
-      onPointerMove={handlePointerMove}
-      onPointerUp={finishStroke}
-      onPointerCancel={finishStroke}
-      className="relative min-h-[540px] w-full cursor-crosshair select-none touch-none overflow-hidden rounded-[24px] border border-[#E5E7EB] bg-[#F6F7F8]"
-      style={{
-        backgroundImage: 'radial-gradient(#D1D5DB 1px, transparent 1px)',
-        backgroundSize: '20px 20px',
-      }}
-    >
-      {/* Top Helper Caption & Clear Control */}
-      <div className="pointer-events-none relative z-20 flex flex-wrap items-center justify-between gap-2 p-4">
-        <div className="pointer-events-auto inline-flex items-center gap-2 rounded-full border border-[#E5E7EB] bg-white/95 px-3.5 py-1.5 text-xs font-medium text-[#111318] shadow-[0_2px_8px_rgba(17,19,24,0.04)]">
-          <span
-            className="h-2 w-2 rounded-full"
-            style={{ backgroundColor: siteConfig.lasso.strokeAccentColor }}
-            aria-hidden="true"
+    <div className="space-y-3">
+      {/* Top Single-Row Lasso Filter & Clear Control Bar */}
+      <div className="flex flex-col gap-2 rounded-[20px] border border-[#E5E7EB] bg-white p-2.5 sm:flex-row sm:items-center">
+        <div className="flex min-w-0 flex-1 items-center gap-2 rounded-full border border-[#E5E7EB] bg-[#F6F7F8] px-3.5 py-2 focus-within:border-[#111318] focus-within:bg-white">
+          <Search className="h-3.5 w-3.5 shrink-0 text-[#525866]" aria-hidden="true" />
+          <input
+            type="search"
+            value={textQuery}
+            onChange={(e) => handleTextFilterChange(e.target.value)}
+            placeholder="Filter by name, stage, role, or city (e.g. MVP, Frontend)..."
+            aria-label="Lasso quick filter"
+            className="w-full min-w-0 bg-transparent text-xs text-[#111318] placeholder:text-[#525866] focus:outline-none"
           />
-          <span>Draw a loop around projects to explore</span>
         </div>
 
-        {closedPolygon ? (
+        {hasAnyActiveState ? (
           <Button
             type="button"
             size="sm"
             variant="secondary"
-            onClick={clearLoop}
-            className="pointer-events-auto"
+            onClick={clearAll}
+            className="shrink-0"
           >
-            <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Clear loop</span>
+            <X className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Clear</span>
           </Button>
         ) : null}
       </div>
 
-      {/* Floating Project Nodes with Staggered Idle Drift */}
-      {projects.map((proj, idx) => {
-        const pos = cardPositions[proj.id] ?? { x: CANVAS_PAD_X, y: CANVAS_TOP_SAFE };
-        const topRole = proj.requiredRoles[0];
-        const xDir = idx % 2 === 0 ? 1 : -1;
-        const yDir = idx % 3 === 0 ? -1 : 1;
+      {/* Summary Bar & Interactive Shared Tag Chips */}
+      {baseSelectedProjects.length > 0 ? (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-[20px] border border-[#E5E7EB] bg-white px-4 py-2.5">
+          <div className="flex items-center gap-2">
+            <span
+              className="h-2 w-2 shrink-0 rounded-full"
+              style={{ backgroundColor: siteConfig.lasso.strokeAccentColor }}
+              aria-hidden="true"
+            />
+            <p className="text-xs font-semibold text-[#111318]">
+              {selectionSource === 'text'
+                ? `${visibleSelectedCount} ${visibleSelectedCount === 1 ? 'matching project' : 'matching projects'}`
+                : `${visibleSelectedCount} ${visibleSelectedCount === 1 ? 'project' : 'projects'} in your loop`}
+            </p>
+          </div>
 
-        return (
-          <motion.article
-            key={proj.id}
-            style={{
-              left: pos.x,
-              top: pos.y,
-              width: CARD_WIDTH,
-            }}
-            animate={
-              prefersReduced
-                ? { x: 0, y: 0 }
-                : {
-                    x: [-driftPx * xDir * 0.5, driftPx * xDir * 0.5, -driftPx * xDir * 0.5],
-                    y: [-driftPx * yDir, driftPx * yDir, -driftPx * yDir],
-                  }
-            }
-            transition={
-              prefersReduced
-                ? { duration: 0 }
-                : {
-                    duration: siteConfig.lasso.driftDurationSec,
-                    repeat: Infinity,
-                    ease: 'easeInOut',
-                    delay: (idx % 6) * 0.4,
-                  }
-            }
-            className="pointer-events-none absolute z-10 rounded-[20px] border border-[#E5E7EB] bg-white p-3.5 shadow-[0_4px_14px_rgba(17,19,24,0.05)]"
-          >
-            <div className="flex items-start justify-between gap-2">
-              <div className="flex min-w-0 items-center gap-2">
-                <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-xl border border-[#E5E7EB] bg-[#F6F7F8] text-[#111318]">
-                  <FolderKanban className="h-3.5 w-3.5" aria-hidden="true" />
-                </span>
-                <h3 className="truncate text-xs font-semibold text-[#111318]">{proj.name}</h3>
-              </div>
-              <Badge tone="obsidian" className="shrink-0">
-                {proj.stage}
-              </Badge>
+          {sharedChips.length > 0 ? (
+            <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Loop tag filters">
+              {sharedChips.map((chip) => {
+                const isActive = activeChipKey === chip.key;
+                return (
+                  <button
+                    key={chip.key}
+                    type="button"
+                    aria-pressed={isActive}
+                    onClick={() => setActiveChipKey(isActive ? null : chip.key)}
+                    className={`inline-flex min-h-[32px] items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
+                      isActive
+                        ? 'border-[#111318] bg-[#111318] text-white'
+                        : 'border-[#E5E7EB] bg-[#F6F7F8] text-[#111318] hover:border-[#111318]/30'
+                    }`}
+                  >
+                    <span>{chip.label}</span>
+                    <span
+                      className={`rounded-full px-1.5 py-0.5 text-[10px] font-semibold tabular-nums ${
+                        isActive ? 'bg-[#C8F352] text-[#111318]' : 'bg-white text-[#525866]'
+                      }`}
+                    >
+                      {chip.count}
+                    </span>
+                  </button>
+                );
+              })}
             </div>
+          ) : null}
+        </div>
+      ) : null}
 
-            <div className="mt-2.5 flex flex-wrap items-center gap-1.5 text-[11px] text-[#525866]">
-              {topRole ? (
-                <span className="max-w-full truncate rounded-full border border-[#E5E7EB] bg-[#F6F7F8] px-2 py-0.5 font-medium text-[#111318]">
-                  {topRole}
-                </span>
-              ) : (
-                <span className="truncate font-mono">/{proj.slug}</span>
-              )}
-              {proj.location ? (
-                <span className="inline-flex items-center gap-0.5 truncate">
-                  <MapPin className="h-3 w-3 shrink-0" aria-hidden="true" />
-                  <span className="truncate">{proj.location}</span>
-                </span>
-              ) : null}
-            </div>
-          </motion.article>
-        );
-      })}
-
-      {/* Freehand SVG Overlay */}
-      <svg
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 z-30 h-full w-full"
+      {/* Bounded Freehand Lasso Canvas */}
+      <div
+        ref={canvasRef}
+        aria-label="Interactive project lasso canvas"
+        onPointerDown={handleCanvasPointerDown}
+        onPointerMove={handleCanvasPointerMove}
+        onPointerUp={finishCanvasStroke}
+        onPointerCancel={finishCanvasStroke}
+        className="relative min-h-[540px] w-full cursor-crosshair select-none touch-none overflow-hidden rounded-[24px] border border-[#E5E7EB] bg-[#F6F7F8]"
+        style={{
+          backgroundImage: 'radial-gradient(#D1D5DB 1px, transparent 1px)',
+          backgroundSize: '20px 20px',
+        }}
       >
-        {isDrawing && activePoints.length >= 2 ? (
-          <>
-            <polyline
-              points={activePointsAttr}
-              fill={siteConfig.lasso.fillColor}
-              stroke={siteConfig.lasso.strokeAccentColor}
-              strokeOpacity={0.35}
-              strokeWidth={5}
-              strokeLinecap="round"
-              strokeLinejoin="round"
+        {/* Top Helper Caption & Clear Loop Control */}
+        <div className="pointer-events-none relative z-20 flex flex-wrap items-center justify-between gap-2 p-4">
+          <div className="pointer-events-auto inline-flex items-center gap-2 rounded-full border border-[#E5E7EB] bg-white/95 px-3.5 py-1.5 text-xs font-medium text-[#111318] shadow-[0_2px_8px_rgba(17,19,24,0.04)]">
+            <span
+              className="h-2 w-2 rounded-full"
+              style={{ backgroundColor: siteConfig.lasso.strokeAccentColor }}
+              aria-hidden="true"
             />
-            <polyline
-              points={activePointsAttr}
-              fill="none"
-              stroke={siteConfig.lasso.strokeColor}
-              strokeWidth={2.5}
-              strokeDasharray="6 6"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </>
-        ) : null}
+            <span>
+              {hasAnySelection
+                ? 'Drag selected cards to arrange · Double-click to open'
+                : 'Draw a loop around projects to explore'}
+            </span>
+          </div>
 
-        {closedPolygon && closedPolygon.length >= siteConfig.lasso.minPolygonPoints ? (
-          <>
-            <polygon
-              points={closedPointsAttr}
-              fill={siteConfig.lasso.fillColor}
-              stroke={siteConfig.lasso.strokeAccentColor}
-              strokeOpacity={0.4}
-              strokeWidth={5}
-              strokeLinejoin="round"
-            />
-            <polygon
-              points={closedPointsAttr}
-              fill="none"
-              stroke={siteConfig.lasso.strokeColor}
-              strokeWidth={2.5}
-              strokeDasharray="6 5"
-              strokeLinejoin="round"
-            />
-          </>
-        ) : null}
-      </svg>
+          {closedPolygon ? (
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              onClick={clearAll}
+              className="pointer-events-auto"
+            >
+              <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Clear loop</span>
+            </Button>
+          ) : null}
+        </div>
+
+        {/* Floating Project Nodes */}
+        {projects.map((proj, idx) => {
+          const pos = cardPositions[proj.id] ?? { x: CANVAS_PAD_X, y: CANVAS_TOP_SAFE };
+          const topRole = proj.requiredRoles[0];
+          const isSelected = visibleSelectedIds.has(proj.id);
+          const isDraggingThis = dragState?.id === proj.id;
+          const xDir = idx % 2 === 0 ? 1 : -1;
+          const yDir = idx % 3 === 0 ? -1 : 1;
+          const pauseDrift = Boolean(prefersReduced) || isSelected || isDraggingThis;
+
+          return (
+            <motion.article
+              key={proj.id}
+              title="Double-click to open in Workspace"
+              onPointerDown={(e) => handleSelectedCardPointerDown(e, proj.id, isSelected)}
+              onPointerMove={(e) => handleSelectedCardPointerMove(e, proj.id)}
+              onPointerUp={(e) => finishSelectedCardDrag(e, proj.id)}
+              onPointerCancel={(e) => finishSelectedCardDrag(e, proj.id)}
+              onDoubleClick={(e) => {
+                e.stopPropagation();
+                router.push(`/workspace?projectId=${encodeURIComponent(proj.id)}`);
+              }}
+              style={{
+                left: pos.x,
+                top: pos.y,
+                width: CARD_WIDTH,
+                zIndex: isDraggingThis ? 40 : isSelected ? 25 : 10,
+                backgroundColor: isSelected ? siteConfig.lasso.selectedBgColor : '#FFFFFF',
+                boxShadow: isSelected
+                  ? `0 0 0 2px ${siteConfig.lasso.selectedRingColor}, 0 12px 24px rgba(17,19,24,0.10)`
+                  : '0 4px 14px rgba(17,19,24,0.05)',
+              }}
+              animate={
+                pauseDrift
+                  ? {
+                      x: 0,
+                      y: 0,
+                      scale: isSelected ? siteConfig.lasso.selectedScale : 1,
+                      opacity: hasAnySelection && !isSelected ? 0.75 : 1,
+                    }
+                  : {
+                      x: [-driftPx * xDir * 0.5, driftPx * xDir * 0.5, -driftPx * xDir * 0.5],
+                      y: [-driftPx * yDir, driftPx * yDir, -driftPx * yDir],
+                      scale: 1,
+                      opacity: hasAnySelection ? 0.75 : 1,
+                    }
+              }
+              transition={
+                prefersReduced
+                  ? { duration: 0 }
+                  : pauseDrift
+                    ? { type: 'spring', stiffness: 360, damping: 28 }
+                    : {
+                        x: {
+                          duration: siteConfig.lasso.driftDurationSec,
+                          repeat: Infinity,
+                          ease: 'easeInOut',
+                          delay: (idx % 6) * 0.4,
+                        },
+                        y: {
+                          duration: siteConfig.lasso.driftDurationSec,
+                          repeat: Infinity,
+                          ease: 'easeInOut',
+                          delay: (idx % 6) * 0.4,
+                        },
+                        scale: { type: 'spring', stiffness: 360, damping: 28 },
+                        opacity: { duration: 0.2 },
+                      }
+              }
+              className={`absolute rounded-[20px] border border-[#E5E7EB] p-3.5 ${
+                isSelected ? 'cursor-grab active:cursor-grabbing' : 'cursor-crosshair'
+              }`}
+            >
+              <div className="flex items-start justify-between gap-1.5">
+                <div className="flex min-w-0 items-center gap-2">
+                  <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-xl border border-[#E5E7EB] bg-white text-[#111318]">
+                    <FolderKanban className="h-3.5 w-3.5" aria-hidden="true" />
+                  </span>
+                  <h3 className="truncate text-xs font-semibold text-[#111318]">{proj.name}</h3>
+                </div>
+                <div className="flex shrink-0 items-center gap-1">
+                  <Badge tone="obsidian" className="shrink-0">
+                    {proj.stage}
+                  </Badge>
+                  <ArrowUpRight className="h-3 w-3 text-[#525866]" aria-hidden="true" />
+                </div>
+              </div>
+
+              <div className="mt-2.5 flex flex-wrap items-center gap-1.5 text-[11px] text-[#525866]">
+                {topRole ? (
+                  <span className="max-w-full truncate rounded-full border border-[#E5E7EB] bg-white/80 px-2 py-0.5 font-medium text-[#111318]">
+                    {topRole}
+                  </span>
+                ) : (
+                  <span className="truncate font-mono">/{proj.slug}</span>
+                )}
+                {proj.location ? (
+                  <span className="inline-flex items-center gap-0.5 truncate">
+                    <MapPin className="h-3 w-3 shrink-0" aria-hidden="true" />
+                    <span className="truncate">{proj.location}</span>
+                  </span>
+                ) : null}
+              </div>
+            </motion.article>
+          );
+        })}
+
+        {/* Freehand SVG Overlay */}
+        <svg
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 z-30 h-full w-full"
+        >
+          {isDrawing && activePoints.length >= 2 ? (
+            <>
+              <polyline
+                points={activePointsAttr}
+                fill={siteConfig.lasso.fillColor}
+                stroke={siteConfig.lasso.strokeAccentColor}
+                strokeOpacity={0.35}
+                strokeWidth={5}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+              <polyline
+                points={activePointsAttr}
+                fill="none"
+                stroke={siteConfig.lasso.strokeColor}
+                strokeWidth={2.5}
+                strokeDasharray="6 6"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </>
+          ) : null}
+
+          {closedPolygon && closedPolygon.length >= siteConfig.lasso.minPolygonPoints ? (
+            <>
+              <polygon
+                points={closedPointsAttr}
+                fill={siteConfig.lasso.fillColor}
+                stroke={siteConfig.lasso.strokeAccentColor}
+                strokeOpacity={0.4}
+                strokeWidth={5}
+                strokeLinejoin="round"
+              />
+              <polygon
+                points={closedPointsAttr}
+                fill="none"
+                stroke={siteConfig.lasso.strokeColor}
+                strokeWidth={2.5}
+                strokeDasharray="6 5"
+                strokeLinejoin="round"
+              />
+            </>
+          ) : null}
+        </svg>
+      </div>
     </div>
   );
 }
