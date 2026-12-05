@@ -25,6 +25,7 @@ import { Badge, Button, Modal, StateNotice, TableRowSkeleton, springs } from '@i
 import type { JourneyStage } from '@innovanta/types';
 import { apiFetch, formatApiError } from '../lib/api';
 import { JourneyStageRibbon } from './motion/MotionSystem';
+import { ToastProvider } from './ToastProvider';
 
 interface NavItem {
   href: string;
@@ -177,6 +178,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   }, [searchOpen, searchQuery]);
 
   return (
+    <ToastProvider>
     <div className="min-h-screen bg-[#F5F6F8] text-[#111318] md:flex">
       <a
         href="#main-content"
@@ -509,5 +511,6 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
       </Modal>
     </div>
+    </ToastProvider>
   );
 }

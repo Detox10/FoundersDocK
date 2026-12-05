@@ -27,6 +27,9 @@ import {
 import type { ProofOfImpactResponse } from '@innovanta/api-contracts';
 import type { JourneyStage } from '@innovanta/types';
 import { ApiErrorBanner } from '../../../components/ApiErrorBanner';
+import { InteractiveTabs } from '../../../components/InteractiveTabs';
+import { ProofMilestoneBadges } from '../../../components/ProofMilestoneBadges';
+import { useToast } from '../../../components/ToastProvider';
 import { apiFetch, formatApiError, isAuthRequiredError, type CursorPage } from '../../../lib/api';
 import { safeExternalUrl } from '../../../lib/url';
 
@@ -77,6 +80,7 @@ interface ShowcaseSummary {
 type ProfileTab = 'overview' | 'edit';
 
 export default function ProfilePage() {
+  const { pushToast } = useToast();
   const [activeTab, setActiveTab] = useState<ProfileTab>('overview');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -193,6 +197,11 @@ export default function ProfilePage() {
       });
       setUsername(updated.username ?? '');
       setMessage('Profile updated.');
+      pushToast({
+        title: 'Profile saved',
+        description: 'Your builder card and visibility settings are live.',
+        tone: 'lime',
+      });
     } catch (err) {
       setSaveError(formatApiError(err));
     } finally {
@@ -211,9 +220,19 @@ export default function ProfilePage() {
     try {
       await navigator.clipboard.writeText(shareUrl);
       setCopied(true);
+      pushToast({
+        title: 'Profile link copied!',
+        description: `/u/${cleanHandle}`,
+        tone: 'lime',
+      });
       setTimeout(() => setCopied(false), 2500);
     } catch {
       setMessage(`Shareable profile URL: ${shareUrl}`);
+      pushToast({
+        title: 'Public link ready',
+        description: `/u/${cleanHandle}`,
+        tone: 'obsidian',
+      });
     }
   }
 
@@ -278,39 +297,16 @@ export default function ProfilePage() {
         actions={
           authenticated ? (
             <div className="flex flex-wrap items-center gap-2">
-              <div
-                role="tablist"
-                aria-label="Profile sections"
-                className="inline-flex rounded-full border border-[#E6E8EC] bg-white p-1 shadow-xs"
-              >
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={activeTab === 'overview'}
-                  onClick={() => setActiveTab('overview')}
-                  className={`min-h-[36px] rounded-full px-3.5 text-xs font-medium transition-colors ${
-                    activeTab === 'overview'
-                      ? 'bg-[#111318] text-white'
-                      : 'text-[#4B5563] hover:text-[#111318]'
-                  }`}
-                >
-                  Overview
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={activeTab === 'edit'}
-                  onClick={() => setActiveTab('edit')}
-                  className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-full px-3.5 text-xs font-medium transition-colors ${
-                    activeTab === 'edit'
-                      ? 'bg-[#111318] text-white'
-                      : 'text-[#4B5563] hover:text-[#111318]'
-                  }`}
-                >
-                  <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Edit Profile</span>
-                </button>
-              </div>
+              <InteractiveTabs
+                layoutId="profile-section-tabs"
+                ariaLabel="Profile sections"
+                activeId={activeTab}
+                onChange={setActiveTab}
+                tabs={[
+                  { id: 'overview', label: 'Overview' },
+                  { id: 'edit', label: 'Edit Profile' },
+                ]}
+              />
               <Button size="sm" variant="secondary" onClick={handleCopyProfileLink}>
                 {copied ? (
                   <Check className="h-3.5 w-3.5 text-emerald-700" aria-hidden="true" />
@@ -469,6 +465,9 @@ export default function ProfilePage() {
               <span className="absolute right-0 bottom-0 left-0 h-1.5 bg-[#C8F352]" aria-hidden="true" />
             </Card>
           </div>
+
+          {/* Earned Proof-of-Work Milestone Badges */}
+          <ProofMilestoneBadges impact={impact} />
 
           {/* 2-Column Proof-of-Impact Dark Obsidian Card + Skills/Work Grid */}
           <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_340px]">

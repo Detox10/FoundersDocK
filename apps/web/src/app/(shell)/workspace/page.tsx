@@ -22,8 +22,9 @@ import {
   WorkspaceCardSkeleton,
 } from '@innovanta/ui';
 import type { JourneyStage } from '@innovanta/types';
-import { CalmReveal } from '../../../components/motion/MotionSystem';
+import { CalmReveal, InteractiveBentoCard } from '../../../components/motion/MotionSystem';
 import { ApiErrorBanner } from '../../../components/ApiErrorBanner';
+import { useToast } from '../../../components/ToastProvider';
 import { UserPicker, type PickerUser } from '../../../components/UserPicker';
 import { apiFetch } from '../../../lib/api';
 
@@ -104,6 +105,7 @@ const NEXT_TASK_STATUS: Record<TaskStatus, { next: TaskStatus; label: string } |
 };
 
 export default function WorkspacePage() {
+  const { pushToast } = useToast();
   const [projects, setProjects] = useState<ProjectSummary[]>([]);
   const [selected, setSelected] = useState<ProjectDetail | null>(null);
   const [loading, setLoading] = useState(true);
@@ -177,6 +179,11 @@ export default function WorkspacePage() {
       setIsPrivate(false);
       setCreateOpen(false);
       setSuccessMessage(`Project "${created.name}" created.`);
+      pushToast({
+        title: `Project "${created.name}" created`,
+        description: 'Workspace ready for tasks, milestones, and team members.',
+        tone: 'lime',
+      });
       await loadProjects(created.id);
     } catch (err) {
       setError(err);
@@ -198,6 +205,11 @@ export default function WorkspacePage() {
       });
       setTaskTitle('');
       setSuccessMessage('Task added.');
+      pushToast({
+        title: 'Task added',
+        description: 'Added to the TODO board column.',
+        tone: 'obsidian',
+      });
       await openProject(selected.id);
     } catch (err) {
       setError(err);
@@ -213,6 +225,10 @@ export default function WorkspacePage() {
       await apiFetch(`/projects/${selected.id}/tasks/${taskId}`, {
         method: 'PATCH',
         body: JSON.stringify({ status }),
+      });
+      pushToast({
+        title: `Task moved to ${status.replace('_', ' ')}`,
+        tone: status === 'DONE' ? 'lime' : 'obsidian',
       });
       await openProject(selected.id);
     } catch (err) {
@@ -233,6 +249,11 @@ export default function WorkspacePage() {
       });
       setMilestoneTitle('');
       setSuccessMessage('Milestone added.');
+      pushToast({
+        title: 'Milestone added',
+        description: 'Tracked on your Workspace progress bar.',
+        tone: 'obsidian',
+      });
       await openProject(selected.id);
     } catch (err) {
       setError(err);
@@ -248,6 +269,10 @@ export default function WorkspacePage() {
       await apiFetch(`/projects/${selected.id}/milestones/${milestoneId}`, {
         method: 'PATCH',
         body: JSON.stringify({ completed }),
+      });
+      pushToast({
+        title: completed ? 'Milestone completed!' : 'Milestone reopened',
+        tone: completed ? 'lime' : 'obsidian',
       });
       await openProject(selected.id);
     } catch (err) {
@@ -541,6 +566,7 @@ export default function WorkspacePage() {
                 const isSelected = selected?.id === p.id;
                 return (
                   <CalmReveal key={p.id} delay={Math.min(idx * 0.02, 0.1)}>
+                    <InteractiveBentoCard>
                     <div
                       className={`flex items-center justify-between gap-3 rounded-2xl border p-3 transition-colors ${
                         isSelected
@@ -566,6 +592,7 @@ export default function WorkspacePage() {
                         {isSelected ? 'Active' : 'Open'}
                       </Button>
                     </div>
+                    </InteractiveBentoCard>
                   </CalmReveal>
                 );
               })}
@@ -891,6 +918,11 @@ export default function WorkspacePage() {
                         });
                         setSelectedCollaborator([]);
                         setSuccessMessage(`Added ${picked.displayName} to ${selected.name}.`);
+                        pushToast({
+                          title: 'Collaborator added',
+                          description: `${picked.displayName} joined ${selected.name}.`,
+                          tone: 'lime',
+                        });
                         await openProject(selected.id);
                       } catch (err) {
                         setError(err);

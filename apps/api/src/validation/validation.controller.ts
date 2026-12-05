@@ -144,4 +144,11 @@ export class ValidationController {
   ) {
     return this.validationService.getImpactByIdentifier(identifier, user?.id);
   }
+
+  @Get('leaderboard')
+  @UseGuards(OptionalAuthGuard)
+  getLeaderboard(@Query('limit') limitRaw?: string) {
+    const parsed = limitRaw !== undefined ? Number(limitRaw) : undefined;
+    return this.validationService.getLeaderboard(parsed);
+  }
 }

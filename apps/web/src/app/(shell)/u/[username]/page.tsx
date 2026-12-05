@@ -15,6 +15,8 @@ import {
   StateNotice,
 } from '@innovanta/ui';
 import { ApiErrorBanner } from '../../../../components/ApiErrorBanner';
+import { ProofMilestoneBadges } from '../../../../components/ProofMilestoneBadges';
+import { useToast } from '../../../../components/ToastProvider';
 import { apiFetch, ApiClientError } from '../../../../lib/api';
 import { safeExternalUrl } from '../../../../lib/url';
 
@@ -36,6 +38,7 @@ interface PublicProfile {
 }
 
 export default function PublicProfilePage() {
+  const { pushToast } = useToast();
   const params = useParams<{ username: string }>();
   const identifier = typeof params?.username === 'string' ? decodeURIComponent(params.username) : '';
 
@@ -98,6 +101,11 @@ export default function PublicProfilePage() {
         body: JSON.stringify({ recipientId: profile.userId }),
       });
       setConnectMessage('Connection request sent.');
+      pushToast({
+        title: 'Connection request sent',
+        description: `Sent to ${profile.displayName}.`,
+        tone: 'lime',
+      });
     } catch (err) {
       if (err instanceof ApiClientError) {
         setConnectMessage(err.message);
@@ -289,6 +297,9 @@ export default function PublicProfilePage() {
               </div>
             )}
           </Card>
+
+          {/* Earned Proof-of-Work Milestone Badges */}
+          <ProofMilestoneBadges impact={impact} />
 
           {/* Dark Obsidian Proof-of-Impact Graph */}
           <Card tone="obsidian" className="space-y-4">

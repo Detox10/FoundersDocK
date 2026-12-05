@@ -4,7 +4,7 @@
 > **Single Source of Truth:** All implementation agents and reviewers MUST read this file before starting work on `innovanta-monorepo/`.
 
 ## 1. Release Context
-- **Target Release:** `v0.1.0-beta.1` (Launch Gate: Controlled Public Beta; `v0.2.0` Bento UI overhaul Waves 1 & 2 completed and locally E2E-certified on `feat/v0.2-bento-ui-overhaul`, branched from `feat/v0.2-ui-validation-mvp` @ `371568e`)
+- **Target Release:** `v0.1.0-beta.1` (Launch Gate: Controlled Public Beta; `v0.2.0` Bento UI overhaul Waves 1 & 2 + Leaderboard/Milestone Badges implemented on `feat/v0.2-bento-ui-overhaul`; Wave 2 base E2E certified @ `a8d2f27`, post-leaderboard localhost E2E blocked by host commit memory `FreeVirtMB=857 < 1500`)
 - **Repository:** `https://github.com/Detox10/innovanta-2.0.git`
 - **Active Branch:** `feat/v0.2-bento-ui-overhaul` (branched cleanly from `feat/v0.2-ui-validation-mvp` @ `371568e`)
 - **Primary Runtimes & Verified Manifest Versions:**

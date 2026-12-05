@@ -14,6 +14,7 @@ import {
   TableRowSkeleton,
 } from '@innovanta/ui';
 import { ApiErrorBanner } from '../../../components/ApiErrorBanner';
+import { useToast } from '../../../components/ToastProvider';
 import { UserPicker, type PickerUser } from '../../../components/UserPicker';
 import { apiFetch, buildQueryPath, isAuthRequiredError, type CursorPage } from '../../../lib/api';
 import { createRealtimeClient, type RealtimeClient } from '../../../lib/realtime';
@@ -38,6 +39,7 @@ interface MessageItem {
 }
 
 export default function MessagesPage() {
+  const { pushToast } = useToast();
   const [conversations, setConversations] = useState<ConversationItem[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [messages, setMessages] = useState<MessageItem[]>([]);
@@ -190,6 +192,11 @@ export default function MessagesPage() {
       setSelectedParticipants([]);
       setConvTitle('');
       setSuccessMessage('Conversation started.');
+      pushToast({
+        title: 'Conversation started',
+        description: 'Thread ready for real-time collaboration.',
+        tone: 'lime',
+      });
       await loadConversations();
       await openConversation(created.id);
     } catch (err) {
@@ -223,6 +230,11 @@ export default function MessagesPage() {
       });
       await openConversation(selectedId);
       await loadConversations();
+      pushToast({
+        title: 'Message sent',
+        description: 'Delivered to conversation participants.',
+        tone: 'obsidian',
+      });
     } catch (err) {
       setMessages((prev) => prev.filter((m) => m.id !== tempId));
       setMessageBody(draft);
@@ -241,8 +253,16 @@ export default function MessagesPage() {
         title="Messages"
         description="Coordinate sprints, product feedback, and direct builder threads in real time."
         badge={
-          <Badge tone={realtimeStatus === 'connected' ? 'lime' : 'neutral'} dot>
-            {realtimeStatus === 'connected' ? 'Live' : 'Auto-sync / Offline'}
+          <Badge tone={realtimeStatus === 'connected' ? 'lime' : 'neutral'}>
+            <span
+              aria-hidden="true"
+              className={`h-2 w-2 rounded-full ${
+                realtimeStatus === 'connected'
+                  ? 'animate-pulse bg-emerald-600 motion-reduce:animate-none'
+                  : 'bg-[#6B7280]'
+              }`}
+            />
+            <span>{realtimeStatus === 'connected' ? 'Live' : 'Auto-sync / Offline'}</span>
           </Badge>
         }
       />

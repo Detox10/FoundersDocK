@@ -25,6 +25,9 @@ import {
 } from '@innovanta/ui';
 import type { JourneyStage } from '@innovanta/types';
 import { ApiErrorBanner } from '../../../components/ApiErrorBanner';
+import { InteractiveTabs } from '../../../components/InteractiveTabs';
+import { InteractiveBentoCard } from '../../../components/motion/MotionSystem';
+import { useToast } from '../../../components/ToastProvider';
 import { apiFetch, buildQueryPath, type CursorPage } from '../../../lib/api';
 import { safeExternalUrl } from '../../../lib/url';
 
@@ -106,6 +109,7 @@ function normalizeSet(values: string[] | undefined): Map<string, string> {
 }
 
 export default function DiscoverPage() {
+  const { pushToast } = useToast();
   const [tab, setTab] = useState<DiscoverTab>('builders');
   const [q, setQ] = useState('');
   const [skillFilter, setSkillFilter] = useState('');
@@ -207,6 +211,11 @@ export default function DiscoverPage() {
         body: JSON.stringify({ recipientId }),
       });
       setSuccessMessage('Connection request sent.');
+      pushToast({
+        title: 'Connection request sent',
+        description: 'The builder will see your request in Network.',
+        tone: 'lime',
+      });
     } catch (err) {
       setError(err);
     } finally {
@@ -454,37 +463,17 @@ export default function DiscoverPage() {
 
       <FilterToolbar className="sm:flex-col sm:items-stretch gap-3.5">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div
-            role="tablist"
-            aria-label="Discovery categories"
-            className="inline-flex w-fit flex-wrap gap-1.5 rounded-full border border-[#E5E7EB] bg-[#F5F6F8] p-1"
-          >
-            {(
-              [
-                { id: 'builders', label: 'Builders' },
-                { id: 'projects', label: 'Projects' },
-                { id: 'opportunities', label: 'Opportunities' },
-              ] as const
-            ).map(({ id, label }) => {
-              const selected = tab === id;
-              return (
-                <button
-                  key={id}
-                  type="button"
-                  role="tab"
-                  aria-selected={selected}
-                  onClick={() => setTab(id)}
-                  className={`min-h-[38px] rounded-full px-4 py-1.5 text-xs font-medium transition-colors ${
-                    selected
-                      ? 'bg-[#111318] text-white shadow-sm'
-                      : 'text-[#4B5563] hover:text-[#111318]'
-                  }`}
-                >
-                  {label}
-                </button>
-              );
-            })}
-          </div>
+          <InteractiveTabs
+            layoutId="discover-category-tabs"
+            ariaLabel="Discovery categories"
+            activeId={tab}
+            onChange={setTab}
+            tabs={[
+              { id: 'builders', label: 'Builders', count: builders.length },
+              { id: 'projects', label: 'Projects', count: projects.length },
+              { id: 'opportunities', label: 'Opportunities', count: opportunities.length },
+            ]}
+          />
 
           <form onSubmit={handleSearch} className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
             <input
@@ -628,9 +617,9 @@ export default function DiscoverPage() {
               const reasons = getBuilderMatchReasons(person);
               const safeWeb = safeExternalUrl(person.portfolioUrl ?? person.websiteUrl);
               return (
+                <InteractiveBentoCard key={person.id} className="h-full">
                 <Card
-                  key={person.id}
-                  className="flex flex-col justify-between gap-4 transition-colors hover:border-[#111318]/20"
+                  className="flex h-full flex-col justify-between gap-4 transition-colors hover:border-[#111318]/20"
                 >
                   <div className="space-y-3">
                     <div className="flex flex-wrap items-start justify-between gap-2">
@@ -734,6 +723,7 @@ export default function DiscoverPage() {
                     </Button>
                   </div>
                 </Card>
+                </InteractiveBentoCard>
               );
             })}
           </div>
@@ -750,9 +740,9 @@ export default function DiscoverPage() {
             {filteredProjects.map((proj) => {
               const reasons = getProjectMatchReasons(proj);
               return (
+                <InteractiveBentoCard key={proj.id} className="h-full">
                 <Card
-                  key={proj.id}
-                  className="flex flex-col justify-between gap-4 transition-colors hover:border-[#111318]/20"
+                  className="flex h-full flex-col justify-between gap-4 transition-colors hover:border-[#111318]/20"
                 >
                   <div className="space-y-3">
                     <div className="flex flex-wrap items-start justify-between gap-2">
@@ -809,10 +799,14 @@ export default function DiscoverPage() {
                       className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-[#111318] px-3.5 text-xs font-medium text-white hover:bg-[#232732]"
                     >
                       <span>Open Workspace</span>
-                      <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                      <ArrowRight
+                        className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5"
+                        aria-hidden="true"
+                      />
                     </Link>
                   </div>
                 </Card>
+                </InteractiveBentoCard>
               );
             })}
           </div>
@@ -828,9 +822,9 @@ export default function DiscoverPage() {
           {filteredOpportunities.map((opp) => {
             const reasons = getOpportunityMatchReasons(opp);
             return (
+              <InteractiveBentoCard key={opp.id} className="h-full">
               <Card
-                key={opp.id}
-                className="flex flex-col justify-between gap-4 transition-colors hover:border-[#111318]/20"
+                className="flex h-full flex-col justify-between gap-4 transition-colors hover:border-[#111318]/20"
               >
                 <div className="space-y-2.5">
                   <div className="flex flex-wrap items-start justify-between gap-2">
@@ -873,10 +867,14 @@ export default function DiscoverPage() {
                     className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-[#111318] px-3.5 text-xs font-medium text-white hover:bg-[#232732]"
                   >
                     <span>View & apply</span>
-                    <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                    <ArrowRight
+                      className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5"
+                      aria-hidden="true"
+                    />
                   </Link>
                 </div>
               </Card>
+              </InteractiveBentoCard>
             );
           })}
         </div>

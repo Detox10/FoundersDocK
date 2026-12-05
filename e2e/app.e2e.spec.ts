@@ -212,9 +212,23 @@ test.describe('INNOVANTA 2.0 Full-Stack BUILD -> VALIDATE -> PROVE End-to-End Ce
     await pageB.getByRole('button', { name: /Confirm Retest \(\+5 Rep\)/i }).click();
     await expect(pageB.getByText(/Retested \(\+5 Rep\)/i).first()).toBeVisible({ timeout: 15000 });
 
-    // Verify User B /profile and public /u/<handleB> show 15 Rep (+10 + +5) and zero email leak
+    // Verify User B (15 Rep) appears on the live Verified Testers Leaderboard on /validate
+    const leaderboardHeadingB = pageB.getByRole('heading', { name: 'Verified Testers Leaderboard' });
+    await expect(leaderboardHeadingB).toBeVisible({ timeout: 15000 });
+    await expect(pageB.locator(`aside a[href="/u/${handleB}"]`).first()).toBeVisible({
+      timeout: 15000,
+    });
+    await expect(pageB.locator('aside').getByText('15 Rep').first()).toBeVisible({
+      timeout: 15000,
+    });
+
+    // Verify User B /profile and public /u/<handleB> show 15 Rep, Earned Milestone Badges, and zero email leak
     await pageB.goto('/profile');
     await expect(pageB.getByText('15 Rep')).toBeVisible({ timeout: 15000 });
+    await expect(pageB.getByText('First Verified Impact')).toBeVisible();
+    await expect(pageB.getByText('Retest Verifier')).toBeVisible();
+    await expect(pageB.getByText(/\d+ \/ 4 Earned/)).toBeVisible();
+    await expect(pageB.getByText('Earned', { exact: true }).first()).toBeVisible();
     await expect(pageB.getByText(soloProjectName).first()).toBeVisible();
 
     await pageA.goto(`/u/${handleB}`);
@@ -222,6 +236,9 @@ test.describe('INNOVANTA 2.0 Full-Stack BUILD -> VALIDATE -> PROVE End-to-End Ce
       timeout: 15000,
     });
     await expect(pageA.getByText('15 Rep')).toBeVisible({ timeout: 15000 });
+    await expect(pageA.getByText('First Verified Impact')).toBeVisible();
+    await expect(pageA.getByText('Retest Verifier')).toBeVisible();
+    await expect(pageA.getByText('Earned', { exact: true }).first()).toBeVisible();
     await expect(pageA.getByText(soloProjectName).first()).toBeVisible();
     const publicProfileText = await pageA.locator('body').innerText();
     expect(publicProfileText).not.toContain(emailB);

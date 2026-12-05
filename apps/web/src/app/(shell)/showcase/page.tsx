@@ -19,8 +19,9 @@ import {
   PageHeader,
   StateNotice,
 } from '@innovanta/ui';
-import { CalmReveal } from '../../../components/motion/MotionSystem';
+import { CalmReveal, InteractiveBentoCard } from '../../../components/motion/MotionSystem';
 import { ApiErrorBanner } from '../../../components/ApiErrorBanner';
+import { useToast } from '../../../components/ToastProvider';
 import { apiFetch } from '../../../lib/api';
 import { safeExternalUrl } from '../../../lib/url';
 
@@ -46,6 +47,7 @@ interface ShowcaseDetail extends ShowcaseItem {
 }
 
 export default function ShowcasePage() {
+  const { pushToast } = useToast();
   const [items, setItems] = useState<ShowcaseItem[]>([]);
   const [selected, setSelected] = useState<ShowcaseDetail | null>(null);
   const [composerOpen, setComposerOpen] = useState(false);
@@ -107,6 +109,11 @@ export default function ShowcasePage() {
       setEvidenceUrl('');
       setComposerOpen(false);
       setSuccessMessage('Showcase published.');
+      pushToast({
+        title: 'Showcase published',
+        description: 'Added to the live Product & Impact Showcase.',
+        tone: 'lime',
+      });
       await loadShowcases();
     } catch (err) {
       setError(err);
@@ -128,6 +135,11 @@ export default function ShowcasePage() {
       });
       setComment('');
       setSuccessMessage('Feedback submitted.');
+      pushToast({
+        title: 'Feedback posted',
+        description: 'Your critique is now visible on this showcase.',
+        tone: 'obsidian',
+      });
       await inspectShowcase(selected.id);
       await loadShowcases();
     } catch (err) {
@@ -244,6 +256,7 @@ export default function ShowcasePage() {
             const useSand = idx % 2 === 1;
             return (
               <CalmReveal key={item.id} delay={Math.min(idx * 0.03, 0.12)}>
+                <InteractiveBentoCard className="h-full">
                 <Card className="flex h-full flex-col justify-between gap-4 transition-colors hover:border-[#111318]/20">
                   <div className="space-y-3.5">
                     <div className="flex flex-wrap items-start justify-between gap-2">
@@ -318,7 +331,10 @@ export default function ShowcasePage() {
                           className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-[#111318] px-3.5 text-xs font-medium text-white transition-colors hover:bg-[#232732]"
                         >
                           <span>Repository / Evidence</span>
-                          <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+                          <ArrowUpRight
+                            className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5"
+                            aria-hidden="true"
+                          />
                         </a>
                       ) : null}
                     </div>
@@ -334,6 +350,7 @@ export default function ShowcasePage() {
                     </Button>
                   </div>
                 </Card>
+                </InteractiveBentoCard>
               </CalmReveal>
             );
           })}

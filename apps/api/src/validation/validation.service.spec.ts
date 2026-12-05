@@ -342,4 +342,121 @@ describe('ValidationService (Validation Lab & Proof-of-Impact Anti-Abuse)', () =
       ForbiddenException,
     );
   });
+
+  it('ranks public contributors by ReputationEvent sum while excluding PRIVATE/CONNECTIONS profiles and never exposing email', async () => {
+    const USER_TOP = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+    const USER_SECOND = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+    const USER_PRIVATE = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+    const USER_CONN = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
+
+    const findMany = vi.fn().mockResolvedValue([
+      {
+        userId: USER_SECOND,
+        type: 'VERIFIED_FEEDBACK',
+        points: 10,
+        user: {
+          id: USER_SECOND,
+          email: 'leak-check@innovanta.test',
+          profile: {
+            displayName: 'Second Public',
+            username: 'second_pub',
+            headline: 'QA Engineer',
+            visibility: 'PUBLIC',
+          },
+        },
+      },
+      {
+        userId: USER_TOP,
+        type: 'VERIFIED_FEEDBACK',
+        points: 10,
+        user: {
+          id: USER_TOP,
+          profile: {
+            displayName: 'Top Public',
+            username: 'top_pub',
+            headline: 'Lead Validator',
+            visibility: 'PUBLIC',
+          },
+        },
+      },
+      {
+        userId: USER_TOP,
+        type: 'IMPROVEMENT_RETESTED',
+        points: 5,
+        user: {
+          id: USER_TOP,
+          profile: {
+            displayName: 'Top Public',
+            username: 'top_pub',
+            headline: 'Lead Validator',
+            visibility: 'PUBLIC',
+          },
+        },
+      },
+      {
+        userId: USER_PRIVATE,
+        type: 'VERIFIED_FEEDBACK',
+        points: 100,
+        user: {
+          id: USER_PRIVATE,
+          profile: {
+            displayName: 'Hidden Private',
+            username: 'hidden_priv',
+            headline: null,
+            visibility: 'PRIVATE',
+          },
+        },
+      },
+      {
+        userId: USER_CONN,
+        type: 'VERIFIED_FEEDBACK',
+        points: 50,
+        user: {
+          id: USER_CONN,
+          profile: {
+            displayName: 'Connections Only',
+            username: 'conn_only',
+            headline: null,
+            visibility: 'CONNECTIONS',
+          },
+        },
+      },
+    ]);
+
+    const prisma = {
+      reputationEvent: { findMany },
+    } as unknown as PrismaService;
+
+    const service = new ValidationService(prisma, new UsersService(prisma));
+    const res = await service.getLeaderboard(5);
+
+    expect(findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { user: { profile: { is: { visibility: 'PUBLIC' } } } },
+      }),
+    );
+    expect(res.limit).toBe(5);
+    expect(res.items).toHaveLength(2);
+    expect(res.items[0]).toEqual({
+      userId: USER_TOP,
+      displayName: 'Top Public',
+      username: 'top_pub',
+      headline: 'Lead Validator',
+      totalReputationPoints: 15,
+      verifiedFeedbackCount: 1,
+      retestedImprovementsCount: 1,
+    });
+    expect(res.items[1]).toEqual({
+      userId: USER_SECOND,
+      displayName: 'Second Public',
+      username: 'second_pub',
+      headline: 'QA Engineer',
+      totalReputationPoints: 10,
+      verifiedFeedbackCount: 1,
+      retestedImprovementsCount: 0,
+    });
+    for (const item of res.items) {
+      expect('email' in item).toBe(false);
+    }
+  });
 });

@@ -216,3 +216,18 @@ export interface ProofOfImpactResponse {
   shippedImprovementsLinkedCount: number;
   events: ProofOfImpactEventDto[];
 }
+
+export interface ValidationLeaderboardEntry {
+  userId: string;
+  displayName: string;
+  username: string | null;
+  headline: string | null;
+  totalReputationPoints: number;
+  verifiedFeedbackCount: number;
+  retestedImprovementsCount: number;
+}
+
+export interface ValidationLeaderboardResponse {
+  items: ValidationLeaderboardEntry[];
+  limit: number;
+}

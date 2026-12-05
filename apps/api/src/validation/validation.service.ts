@@ -642,6 +642,101 @@ export class ValidationService {
     };
   }
 
+  async getLeaderboard(limitParam?: number) {
+    const limit =
+      typeof limitParam === 'number' && Number.isFinite(limitParam)
+        ? Math.min(10, Math.max(1, Math.trunc(limitParam)))
+        : 5;
+
+    const events = await this.prisma.reputationEvent.findMany({
+      where: {
+        user: {
+          profile: {
+            is: {
+              visibility: 'PUBLIC',
+            },
+          },
+        },
+      },
+      select: {
+        userId: true,
+        type: true,
+        points: true,
+        createdAt: true,
+        user: {
+          select: {
+            id: true,
+            profile: {
+              select: {
+                displayName: true,
+                username: true,
+                headline: true,
+                visibility: true,
+              },
+            },
+          },
+        },
+      },
+    });
+
+    const grouped = new Map<
+      string,
+      {
+        userId: string;
+        displayName: string;
+        username: string | null;
+        headline: string | null;
+        totalReputationPoints: number;
+        verifiedFeedbackCount: number;
+        retestedImprovementsCount: number;
+        latestAwardedAt: number;
+      }
+    >();
+
+    for (const ev of events) {
+      const prof = ev.user?.profile;
+      if (!prof || prof.visibility !== 'PUBLIC') continue;
+
+      const evTime = ev.createdAt ? new Date(ev.createdAt).getTime() : 0;
+      const existing = grouped.get(ev.userId) ?? {
+        userId: ev.userId,
+        displayName: prof.displayName,
+        username: prof.username ?? null,
+        headline: prof.headline ?? null,
+        totalReputationPoints: 0,
+        verifiedFeedbackCount: 0,
+        retestedImprovementsCount: 0,
+        latestAwardedAt: 0,
+      };
+      existing.totalReputationPoints += ev.points;
+      if (ev.type === 'VERIFIED_FEEDBACK') existing.verifiedFeedbackCount += 1;
+      if (ev.type === 'IMPROVEMENT_RETESTED') existing.retestedImprovementsCount += 1;
+      if (evTime > existing.latestAwardedAt) existing.latestAwardedAt = evTime;
+      grouped.set(ev.userId, existing);
+    }
+
+    const items = Array.from(grouped.values())
+      .sort((a, b) => {
+        if (b.totalReputationPoints !== a.totalReputationPoints) {
+          return b.totalReputationPoints - a.totalReputationPoints;
+        }
+        if (b.latestAwardedAt !== a.latestAwardedAt) {
+          return b.latestAwardedAt - a.latestAwardedAt;
+        }
+        if (b.verifiedFeedbackCount !== a.verifiedFeedbackCount) {
+          return b.verifiedFeedbackCount - a.verifiedFeedbackCount;
+        }
+        if (b.retestedImprovementsCount !== a.retestedImprovementsCount) {
+          return b.retestedImprovementsCount - a.retestedImprovementsCount;
+        }
+        return a.displayName.localeCompare(b.displayName);
+      })
+      .slice(0, limit)
+      .map(({ latestAwardedAt: _latestAwardedAt, ...entry }) => entry);
+
+    return { items, limit };
+  }
+
   private async requireProjectManager(projectId: string, userId: string) {
     const project = await this.prisma.project.findUnique({
       where: { id: projectId },

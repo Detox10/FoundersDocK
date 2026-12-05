@@ -20,6 +20,8 @@ import type {
   SubmissionStatus,
   ValidationCampaignDetail,
   ValidationCampaignSummary,
+  ValidationLeaderboardEntry,
+  ValidationLeaderboardResponse,
 } from '@innovanta/api-contracts';
 import {
   Avatar,
@@ -32,6 +34,8 @@ import {
   StateNotice,
 } from '@innovanta/ui';
 import { ApiErrorBanner } from '../../../components/ApiErrorBanner';
+import { InteractiveTabs } from '../../../components/InteractiveTabs';
+import { useToast } from '../../../components/ToastProvider';
 import { apiFetch, buildQueryPath } from '../../../lib/api';
 import { safeExternalUrl } from '../../../lib/url';
 
@@ -65,9 +69,12 @@ function statusBadgeTone(
 }
 
 export default function ValidatePage() {
+  const { pushToast } = useToast();
   const [tab, setTab] = useState<'active' | 'mine'>('active');
   const [q, setQ] = useState('');
   const [campaigns, setCampaigns] = useState<ValidationCampaignSummary[]>([]);
+  const [leaderboard, setLeaderboard] = useState<ValidationLeaderboardEntry[]>([]);
+  const [loadingLeaderboard, setLoadingLeaderboard] = useState(true);
   const [selected, setSelected] = useState<ValidationCampaignDetail | null>(null);
   const [myProjects, setMyProjects] = useState<ProjectOption[]>([]);
 
@@ -141,9 +148,25 @@ export default function ValidatePage() {
     }
   }
 
+  async function loadLeaderboard() {
+    setLoadingLeaderboard(true);
+    try {
+      const res = await apiFetch<ValidationLeaderboardResponse>('/validation/leaderboard?limit=5');
+      setLeaderboard(res.items);
+    } catch {
+      setLeaderboard([]);
+    } finally {
+      setLoadingLeaderboard(false);
+    }
+  }
+
   useEffect(() => {
     void loadCampaigns(tab, q);
   }, [tab]);
+
+  useEffect(() => {
+    void loadLeaderboard();
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -194,8 +217,18 @@ export default function ValidatePage() {
       if (publishImmediately) {
         await apiFetch(`/validation/campaigns/${created.id}/publish`, { method: 'POST' });
         setSuccessMessage('Validation campaign created and published.');
+        pushToast({
+          title: 'Campaign published',
+          description: 'Testers can now submit findings for your missions.',
+          tone: 'lime',
+        });
       } else {
         setSuccessMessage('Validation campaign saved as draft.');
+        pushToast({
+          title: 'Draft saved',
+          description: 'Publish anytime when missions are finalized.',
+          tone: 'obsidian',
+        });
       }
 
       setTitle('');
@@ -288,6 +321,11 @@ export default function ValidatePage() {
       setEvidenceUrl('');
       setActiveMissionId(null);
       setSuccessMessage('Findings submitted. Reputation is awarded once verified as helpful.');
+      pushToast({
+        title: 'Findings submitted',
+        description: 'Founder review unlocks +10 Proof-of-Impact Rep.',
+        tone: 'obsidian',
+      });
       await openCampaign(selected.id);
     } catch (err) {
       setError(err);
@@ -314,7 +352,18 @@ export default function ValidatePage() {
           ? 'Submission verified as HELPFUL (+10 Proof-of-Impact points awarded).'
           : `Submission marked as ${status}.`,
       );
+      pushToast({
+        title: status === 'HELPFUL' ? 'Marked Helpful (+10 Rep)' : `Marked ${status}`,
+        description:
+          status === 'HELPFUL'
+            ? 'Atomic Proof-of-Impact points awarded to the tester.'
+            : 'Feedback status updated.',
+        tone: status === 'HELPFUL' ? 'lime' : 'obsidian',
+      });
       await openCampaign(selected.id);
+      if (status === 'HELPFUL') {
+        void loadLeaderboard();
+      }
     } catch (err) {
       setError(err);
     } finally {
@@ -343,6 +392,11 @@ export default function ValidatePage() {
       setImpSubmissionId('');
       setImpReleaseUrl('');
       setSuccessMessage('Shipped improvement logged.');
+      pushToast({
+        title: 'Improvement logged',
+        description: 'Ready for independent tester retest (+5 Rep).',
+        tone: 'obsidian',
+      });
       await openCampaign(selected.id);
     } catch (err) {
       setError(err);
@@ -365,7 +419,13 @@ export default function ValidatePage() {
       setRetestNote('');
       setActiveRetestId(null);
       setSuccessMessage('Retest confirmed (+5 Proof-of-Impact points awarded).');
+      pushToast({
+        title: 'Retest confirmed (+5 Rep)',
+        description: 'Added to your public Proof-of-Impact graph & leaderboard.',
+        tone: 'lime',
+      });
       await openCampaign(selected.id);
+      void loadLeaderboard();
     } catch (err) {
       setError(err);
     } finally {
@@ -616,36 +676,16 @@ export default function ValidatePage() {
       <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_320px]">
         <div className="min-w-0 space-y-5">
           <FilterToolbar>
-            <div
-              role="tablist"
-              aria-label="Validation campaign scope"
-              className="inline-flex flex-wrap gap-1 rounded-full border border-[#E5E7EB] bg-[#F5F6F8] p-1"
-            >
-              {(
-                [
-                  { id: 'active', label: 'Active Campaigns' },
-                  { id: 'mine', label: 'My Campaigns' },
-                ] as const
-              ).map(({ id, label }) => {
-                const active = tab === id;
-                return (
-                  <button
-                    key={id}
-                    type="button"
-                    role="tab"
-                    aria-selected={active}
-                    onClick={() => setTab(id)}
-                    className={`min-h-[38px] rounded-full px-4 py-1.5 text-xs font-medium transition-colors ${
-                      active
-                        ? 'bg-[#111318] text-white shadow-sm'
-                        : 'text-[#4B5563] hover:text-[#111318]'
-                    }`}
-                  >
-                    {label}
-                  </button>
-                );
-              })}
-            </div>
+            <InteractiveTabs
+              layoutId="validate-campaign-tabs"
+              ariaLabel="Validation campaign scope"
+              activeId={tab}
+              onChange={setTab}
+              tabs={[
+                { id: 'active', label: 'Active Campaigns' },
+                { id: 'mine', label: 'My Campaigns' },
+              ]}
+            />
 
             <form
               onSubmit={(e) => {
@@ -804,6 +844,44 @@ export default function ValidatePage() {
                     </Button>
                   </div>
                 </div>
+
+                {/* Interactive Mission Completion Stepper Bar */}
+                {selected.missions.length > 0 ? (() => {
+                  const totalMissions = selected.missions.length;
+                  const submittedMissionIds = new Set(selected.submissions.map((s) => s.missionId));
+                  const verifiedMissionIds = new Set(
+                    selected.submissions.filter((s) => s.status === 'HELPFUL').map((s) => s.missionId),
+                  );
+                  const submittedCount = submittedMissionIds.size;
+                  const verifiedCount = verifiedMissionIds.size;
+                  const pct = Math.round((submittedCount / totalMissions) * 100);
+                  return (
+                    <div className="space-y-2 rounded-2xl bg-[#111318]/10 p-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-semibold text-[#111318]">
+                        <span>
+                          Mission Completion Progress: {submittedCount} of {totalMissions} missions
+                          submitted
+                        </span>
+                        <span className="tabular-nums">
+                          {verifiedCount} verified · {pct}%
+                        </span>
+                      </div>
+                      <div
+                        role="progressbar"
+                        aria-label="Campaign mission completion"
+                        aria-valuemin={0}
+                        aria-valuemax={100}
+                        aria-valuenow={pct}
+                        className="h-2.5 w-full overflow-hidden rounded-full bg-white/70"
+                      >
+                        <div
+                          className="h-full rounded-full bg-[#111318] transition-all duration-300 motion-reduce:transition-none"
+                          style={{ width: `${pct}%` }}
+                        />
+                      </div>
+                    </div>
+                  );
+                })() : null}
               </Card>
 
               {/* Structured Mission Cards */}
@@ -1201,8 +1279,72 @@ export default function ValidatePage() {
           ) : null}
         </div>
 
-        {/* Right Rail: Dark Obsidian Proof-of-Impact Protocol */}
-        <aside aria-label="Proof-of-Impact Protocol" className="min-w-0 space-y-5">
+        {/* Right Rail: Live Verified Testers Leaderboard + Proof-of-Impact Protocol */}
+        <aside aria-label="Verified Testers Leaderboard and Protocol" className="min-w-0 space-y-5">
+          <Card tone="obsidian" className="space-y-4">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Award className="h-4 w-4 text-[#C8F352]" aria-hidden="true" />
+                <h2 className="text-base font-semibold text-white">
+                  Verified Testers Leaderboard
+                </h2>
+              </div>
+              <Badge tone="lime" dot>
+                Live
+              </Badge>
+            </div>
+
+            {loadingLeaderboard ? (
+              <p className="text-xs text-slate-300">Loading verified contributors...</p>
+            ) : leaderboard.length === 0 ? (
+              <p className="rounded-2xl border border-white/10 bg-[#1B1F27] p-3 text-xs leading-relaxed text-slate-300">
+                No verified reputation yet — complete a mission to claim #1
+              </p>
+            ) : (
+              <ol className="space-y-2">
+                {leaderboard.map((entry, idx) => (
+                  <li
+                    key={entry.userId}
+                    className="flex items-center justify-between gap-2 rounded-2xl border border-white/10 bg-[#1B1F27] px-3 py-2.5"
+                  >
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <span
+                        className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] font-bold tabular-nums ${
+                          idx === 0
+                            ? 'bg-[#C8F352] text-[#111318]'
+                            : 'bg-white/10 text-white'
+                        }`}
+                      >
+                        #{idx + 1}
+                      </span>
+                      <div className="min-w-0">
+                        {entry.username ? (
+                          <Link
+                            href={`/u/${encodeURIComponent(entry.username)}`}
+                            className="block truncate text-xs font-semibold text-white hover:text-[#C8F352] hover:underline"
+                          >
+                            {entry.displayName}
+                          </Link>
+                        ) : (
+                          <p className="truncate text-xs font-semibold text-white">
+                            {entry.displayName}
+                          </p>
+                        )}
+                        <p className="truncate text-[10px] text-slate-300">
+                          {entry.verifiedFeedbackCount} helpful · {entry.retestedImprovementsCount}{' '}
+                          retests
+                        </p>
+                      </div>
+                    </div>
+                    <Badge tone="lime" className="shrink-0 tabular-nums">
+                      {entry.totalReputationPoints} Rep
+                    </Badge>
+                  </li>
+                ))}
+              </ol>
+            )}
+          </Card>
+
           <Card tone="obsidian" className="space-y-4">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">

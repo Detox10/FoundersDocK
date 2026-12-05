@@ -1,6 +1,6 @@
 'use client';
 
-import { motion, MotionConfig } from 'framer-motion';
+import { motion, MotionConfig, useReducedMotion } from 'framer-motion';
 import type { ReactNode } from 'react';
 import type { JourneyStage } from '@innovanta/types';
 import { springs } from '@innovanta/ui';
@@ -52,6 +52,30 @@ export function InteractiveSurface({
       whileTap={{ scale: 0.992 }}
       transition={springs.snappy}
       className={className}
+    >
+      {children}
+    </motion.div>
+  );
+}
+
+/**
+ * Tactile Bento card wrapper adding subtle -2px hover lift, soft shadow expansion,
+ * and reduced-motion guard while exposing CSS group hover for arrow nudges.
+ */
+export function InteractiveBentoCard({
+  children,
+  className = '',
+}: {
+  children: ReactNode;
+  className?: string;
+}) {
+  const prefersReduced = useReducedMotion();
+  return (
+    <motion.div
+      whileHover={prefersReduced ? undefined : { y: -2 }}
+      whileTap={prefersReduced ? undefined : { scale: 0.994 }}
+      transition={prefersReduced ? { duration: 0 } : springs.snappy}
+      className={`group rounded-[24px] transition-shadow hover:shadow-[0_12px_28px_rgba(17,19,24,0.08)] ${className}`.trim()}
     >
       {children}
     </motion.div>
