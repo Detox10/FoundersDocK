@@ -28,7 +28,7 @@ const STAGES: {
     summary: 'Publish problem statements and spark candid peer critique.',
     href: '/feed',
     icon: Lightbulb,
-    tintClass: 'bg-[#EAE4FF] text-[#111318]',
+    tintClass: 'border border-[#E5E7EB] bg-[#F6F7F8] text-[#111318]',
   },
   {
     stage: 'CONNECT',
@@ -36,7 +36,7 @@ const STAGES: {
     summary: 'Discover teammates matched by real skills and location.',
     href: '/discover',
     icon: Users,
-    tintClass: 'bg-[#DFF2FF] text-[#111318]',
+    tintClass: 'border border-[#E5E7EB] bg-[#F6F7F8] text-[#111318]',
   },
   {
     stage: 'BUILD',
@@ -52,7 +52,7 @@ const STAGES: {
     summary: 'Publish shipped outcomes with verifiable repository links.',
     href: '/showcase',
     icon: Rocket,
-    tintClass: 'bg-[#FEF0D7] text-[#111318]',
+    tintClass: 'bg-[#111318] text-white',
   },
   {
     stage: 'GROW',
@@ -60,7 +60,7 @@ const STAGES: {
     summary: 'Build a public Proof-of-Impact profile backed by tested fixes.',
     href: '/profile',
     icon: Compass,
-    tintClass: 'bg-[#FDE7EF] text-[#111318]',
+    tintClass: 'border border-[#E5E7EB] bg-white text-[#111318]',
   },
 ];
 
@@ -76,7 +76,7 @@ function HeroPixelEmblem() {
       className="shrink-0 rounded-2xl bg-[#111318] p-2"
     >
       <rect width="84" height="84" rx="12" fill="#111318" />
-      <rect x="12" y="54" width="12" height="12" fill="#EAE4FF" />
+      <rect x="12" y="54" width="12" height="12" fill="#E5E7EB" />
       <rect x="28" y="58" width="8" height="4" fill="#6B7280" />
       <rect x="40" y="38" width="12" height="12" fill="#C8F352" />
       <rect x="56" y="42" width="6" height="4" fill="#6B7280" />
@@ -89,8 +89,8 @@ function HeroPixelEmblem() {
 
 export default function HomePage() {
   return (
-    <div className="min-h-screen bg-[#F5F6F8] text-[#111318]">
-      <header className="sticky top-0 z-20 border-b border-[#E5E7EB] bg-[#F5F6F8]/90 backdrop-blur-xl">
+    <div className="min-h-screen bg-[#F6F7F8] text-[#111318]">
+      <header className="sticky top-0 z-20 border-b border-[#E5E7EB] bg-[#F6F7F8]/90 backdrop-blur-xl">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
           <Link
             href="/"
@@ -149,27 +149,36 @@ export default function HomePage() {
             <Card className="flex flex-col justify-between gap-8 rounded-[28px] p-7 sm:p-10 lg:col-span-7">
               <div className="space-y-5">
                 <Badge tone="lime" dot>
-                  FoundersDocK · Builder Ecosystem
+                  Launch → Get Tested → Build Proof
                 </Badge>
                 <h1 className="text-3xl font-semibold tracking-tight text-[#111318] sm:text-5xl sm:leading-[1.06]">
                   Build something that matters.
                 </h1>
-                <p className="max-w-xl text-base leading-relaxed text-[#4B5563] sm:text-lg">
-                  Find builders. Collaborate on real projects. Validate with honest users. Prove
-                  your impact.
+                <p className="max-w-xl text-base leading-relaxed text-[#525866] sm:text-lg">
+                  Ship your product, get structured task-based feedback from real testers, fix what
+                  breaks, and earn public Proof-of-Impact reputation.
                 </p>
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl border border-[#E5E7EB] bg-[#F6F7F8] px-4 py-2.5 text-xs font-medium text-[#525866]">
+                  <span className="inline-flex items-center gap-1.5 text-[#111318]">
+                    <ShieldCheck className="h-3.5 w-3.5 text-[#111318]" aria-hidden="true" />
+                    Server-enforced trust:
+                  </span>
+                  <span>No self-testing</span>
+                  <span>No self-reviews</span>
+                  <span>One finding per task</span>
+                </div>
               </div>
 
               <div className="flex flex-wrap items-center gap-3">
-                <Link href="/feed">
+                <Link href="/validate">
                   <Button size="lg" variant="primary">
-                    <span>Start Building</span>
+                    <span>Start Testing</span>
                     <ArrowRight className="h-4 w-4" aria-hidden="true" />
                   </Button>
                 </Link>
                 <Link href="/discover">
                   <Button size="lg" variant="secondary">
-                    Browse Discover
+                    Explore Projects
                   </Button>
                 </Link>
                 <Link href="/auth">
@@ -203,7 +212,7 @@ export default function HomePage() {
 
                 <div className="flex items-center justify-between gap-4">
                   <p className="text-xs font-medium leading-relaxed text-[#111318]/90">
-                    Launch mission-driven test sprints, review actionable findings, and award
+                    Launch task-driven test sprints, review actionable findings, and award
                     verifiable reputation only on proven fixes.
                   </p>
                   <HeroPixelEmblem />
@@ -223,7 +232,7 @@ export default function HomePage() {
                 </div>
 
                 <div className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
-                  {['Project', 'Mission', 'Verified +10', 'Retest +5'].map((step) => (
+                  {['Project', 'Task', 'Verified +10', 'Retest +5'].map((step) => (
                     <div
                       key={step}
                       className="flex items-center gap-1.5 rounded-2xl border border-white/10 bg-[#1B1F27] px-2.5 py-2 font-medium text-white"

@@ -1,12 +1,12 @@
 # FoundersDocK (formerly INNOVANTA 2.0) — Project Sync & Master Governance Baseline
 
-> **Last Synchronized:** 2026-12-05 (Task `INNO-REL-001`, release `v0.2.0` -> `main`)
+> **Last Synchronized:** 2026-12-05 (Task `FDK-UX-001` on `feat/v0.3-focused-ux-lasso`)
 > **Single Source of Truth:** All implementation agents and reviewers MUST read this file before starting work on `innovanta-monorepo/`.
 
 ## 1. Release Context
-- **Target Release:** `v0.2.0` — **FoundersDocK** (Modern Bento SaaS UI, Validation Lab, Proof-of-Impact Graph, Verified Testers Leaderboard & Earned Milestone Badges) merged from `feat/v0.2-bento-ui-overhaul` into `main`; `release/v0.1.0-beta.1` (`f0a4394`) preserved intact for rollback.
+- **Target Release:** `v0.3.0-focused-ux` (on `feat/v0.3-focused-ux-lasso`, branched from `v0.2.0` `main` @ `22b9004`; immutable backup preserved on `backup/ui-v0.2.0-bento` and tag `ui-backup-v0.2.0`) — **FoundersDocK** Focused 5-Tab Architecture, Actionable Command Bar, Dedicated `/leaderboard`, Zero-State & Single-Accent UI Overhaul.
 - **Repository:** `https://github.com/Detox10/innovanta-2.0.git`
-- **Active Branch:** `main` (merged from `feat/v0.2-bento-ui-overhaul`)
+- **Active Branch:** `feat/v0.3-focused-ux-lasso`
 - **Primary Runtimes & Verified Manifest Versions:**
   - Frontend (`apps/web`): `next@15.5.29`, `react@19.0.0`, `react-dom@19.0.0`, `tailwindcss@3.4.17`, `framer-motion@14.14.0`, `lucide-react@0.468.0`, `socket.io-client@4.8.1`
   - API (`apps/api`): `@nestjs/core@10.4.15`, `@nestjs/platform-express@10.4.15`, `@nestjs/websockets@10.4.15`, `@nestjs/throttler@6.2.1`, `prisma@5.22.0` / `@prisma/client@5.22.0`, `argon2@0.41.1`, `helmet@8.0.0`, `socket.io@4.8.1`, `@socket.io/redis-adapter@8.3.0`, `ioredis@5.4.2`, `bullmq@5.34.3`

@@ -1,7 +1,8 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useSearchParams } from 'next/navigation';
 import {
   ArrowRight,
   ArrowUpRight,
@@ -31,6 +32,7 @@ import {
   FeedCardSkeleton,
   FilterToolbar,
   PageHeader,
+  SkeletonBlock,
   StateNotice,
 } from '@innovanta/ui';
 import { ApiErrorBanner } from '../../../components/ApiErrorBanner';
@@ -38,6 +40,16 @@ import { InteractiveTabs } from '../../../components/InteractiveTabs';
 import { useToast } from '../../../components/ToastProvider';
 import { apiFetch, buildQueryPath } from '../../../lib/api';
 import { safeExternalUrl } from '../../../lib/url';
+
+function LaunchParamWatcher({ onLaunch }: { onLaunch: () => void }) {
+  const searchParams = useSearchParams();
+  useEffect(() => {
+    if (searchParams.get('launch') === '1') {
+      onLaunch();
+    }
+  }, [searchParams, onLaunch]);
+  return null;
+}
 
 interface ProjectOption {
   id: string;
@@ -115,6 +127,11 @@ export default function ValidatePage() {
 
   const [activeRetestId, setActiveRetestId] = useState<string | null>(null);
   const [retestNote, setRetestNote] = useState('');
+  const [leaderboardError, setLeaderboardError] = useState(false);
+
+  const openLaunchComposer = useCallback(() => {
+    setComposerOpen(true);
+  }, []);
 
   async function loadCampaigns(activeTab = tab, query = q) {
     setLoading(true);
@@ -150,12 +167,19 @@ export default function ValidatePage() {
 
   async function loadLeaderboard() {
     setLoadingLeaderboard(true);
+    setLeaderboardError(false);
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 8000);
     try {
-      const res = await apiFetch<ValidationLeaderboardResponse>('/validation/leaderboard?limit=5');
+      const res = await apiFetch<ValidationLeaderboardResponse>('/validation/leaderboard?limit=5', {
+        signal: controller.signal,
+      });
       setLeaderboard(res.items);
     } catch {
       setLeaderboard([]);
+      setLeaderboardError(true);
     } finally {
+      clearTimeout(timer);
       setLoadingLeaderboard(false);
     }
   }
@@ -451,20 +475,34 @@ export default function ValidatePage() {
 
   return (
     <div className="space-y-6">
+      <Suspense fallback={null}>
+        <LaunchParamWatcher onLaunch={openLaunchComposer} />
+      </Suspense>
       <PageHeader
         title="Validation Lab"
         description="Structured test sprints where verified user feedback earns Proof-of-Impact reputation and guides shipped product fixes."
         badge={
           <div className="flex flex-wrap items-center gap-1.5">
-            <Badge tone="lavender" dot>
-              {campaigns.length} Campaigns
-            </Badge>
-            <Badge tone="blue" dot>
-              {totalStats.missions} Missions
-            </Badge>
-            <Badge tone="lime" dot>
-              {totalStats.improvements} Improvements
-            </Badge>
+            {campaigns.length > 0 ? (
+              <Badge tone="obsidian" dot>
+                {campaigns.length} {campaigns.length === 1 ? 'Campaign' : 'Campaigns'}
+              </Badge>
+            ) : null}
+            {totalStats.missions > 0 ? (
+              <Badge tone="neutral" dot>
+                {totalStats.missions} {totalStats.missions === 1 ? 'Task' : 'Tasks'}
+              </Badge>
+            ) : null}
+            {totalStats.improvements > 0 ? (
+              <Badge tone="lime" dot>
+                {totalStats.improvements} {totalStats.improvements === 1 ? 'Fix' : 'Fixes'}
+              </Badge>
+            ) : null}
+            {campaigns.length === 0 && totalStats.missions === 0 && totalStats.improvements === 0 ? (
+              <Badge tone="obsidian" dot>
+                Validation Lab
+              </Badge>
+            ) : null}
           </div>
         }
         actions={
@@ -573,7 +611,7 @@ export default function ValidatePage() {
               <div className="space-y-3 rounded-2xl border border-[#E5E7EB] bg-[#F5F6F8] p-3.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-xs font-semibold text-[#111318]">
-                    Structured Test Missions ({missionDrafts.length})
+                    Structured Test Tasks ({missionDrafts.length})
                   </span>
                   <Button
                     type="button"
@@ -586,18 +624,18 @@ export default function ValidatePage() {
                       ])
                     }
                   >
-                    + Add Mission
+                    + Add Task
                   </Button>
                 </div>
 
                 {missionDrafts.map((m, idx) => (
                   <div key={idx} className="space-y-2 rounded-2xl border border-[#E6E8EC] bg-white p-3.5">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-medium text-[#4B5563]">Mission #{idx + 1}</span>
+                      <span className="text-xs font-medium text-[#4B5563]">Task #{idx + 1}</span>
                       {missionDrafts.length > 1 ? (
                         <button
                           type="button"
-                          aria-label={`Remove mission ${idx + 1}`}
+                          aria-label={`Remove task ${idx + 1}`}
                           onClick={() =>
                             setMissionDrafts((prev) => prev.filter((_, i) => i !== idx))
                           }
@@ -611,7 +649,7 @@ export default function ValidatePage() {
                       type="text"
                       required
                       minLength={3}
-                      placeholder="Mission title (e.g., Complete onboarding on 390px mobile)"
+                      placeholder="Task title (e.g., Complete onboarding on 390px mobile)"
                       value={m.title}
                       onChange={(e) =>
                         setMissionDrafts((prev) =>
@@ -761,9 +799,13 @@ export default function ValidatePage() {
                       </p>
 
                       <div className="flex flex-wrap items-center gap-1.5 text-xs">
-                        <Badge tone="lavender">{c._count.missions} missions</Badge>
-                        <Badge tone="neutral">{c._count.submissions} findings</Badge>
-                        <Badge tone="blue">{c._count.improvements} fixes</Badge>
+                        <Badge tone="neutral">{c._count.missions} tasks</Badge>
+                        {c._count.submissions > 0 ? (
+                          <Badge tone="neutral">{c._count.submissions} findings</Badge>
+                        ) : null}
+                        {c._count.improvements > 0 ? (
+                          <Badge tone="lime">{c._count.improvements} fixes</Badge>
+                        ) : null}
                       </div>
                     </div>
 
@@ -859,7 +901,7 @@ export default function ValidatePage() {
                     <div className="space-y-2 rounded-2xl bg-[#111318]/10 p-3">
                       <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-semibold text-[#111318]">
                         <span>
-                          Mission Completion Progress: {submittedCount} of {totalMissions} missions
+                          Task Completion Progress: {submittedCount} of {totalMissions} tasks
                           submitted
                         </span>
                         <span className="tabular-nums">
@@ -868,7 +910,7 @@ export default function ValidatePage() {
                       </div>
                       <div
                         role="progressbar"
-                        aria-label="Campaign mission completion"
+                        aria-label="Campaign task completion"
                         aria-valuemin={0}
                         aria-valuemax={100}
                         aria-valuenow={pct}
@@ -884,10 +926,10 @@ export default function ValidatePage() {
                 })() : null}
               </Card>
 
-              {/* Structured Mission Cards */}
+              {/* Structured Task Cards */}
               <Card className="space-y-3.5">
                 <h3 className="text-base font-semibold text-[#111318]">
-                  Test Missions ({selected.missions.length})
+                  Test Tasks ({selected.missions.length})
                 </h3>
                 {selected.missions.map((mission, idx) => (
                   <div
@@ -971,14 +1013,14 @@ export default function ValidatePage() {
                     onSubmit={handleAddMission}
                     className="space-y-2.5 rounded-2xl border border-dashed border-[#D1D5DB] bg-white p-3.5"
                   >
-                    <p className="text-xs font-semibold text-[#111318]">Add another mission</p>
+                    <p className="text-xs font-semibold text-[#111318]">Add another task</p>
                     <div className="grid gap-2 sm:grid-cols-2">
                       <input
                         type="text"
                         required
                         minLength={3}
                         disabled={submittingMission}
-                        placeholder="Mission title..."
+                        placeholder="Task title..."
                         value={newMissionTitle}
                         onChange={(e) => setNewMissionTitle(e.target.value)}
                         className="rounded-full border border-[#E2E5EB] px-4 py-1.5 text-sm"
@@ -1006,7 +1048,7 @@ export default function ValidatePage() {
                         className="w-full min-w-0 rounded-full border border-[#E2E5EB] px-4 py-1.5 text-sm sm:flex-1"
                       />
                       <Button type="submit" size="sm" disabled={submittingMission}>
-                        {submittingMission ? 'Adding...' : 'Add Mission'}
+                        {submittingMission ? 'Adding...' : 'Add Task'}
                       </Button>
                     </div>
                   </form>
@@ -1295,53 +1337,97 @@ export default function ValidatePage() {
             </div>
 
             {loadingLeaderboard ? (
-              <p className="text-xs text-slate-300">Loading verified contributors...</p>
-            ) : leaderboard.length === 0 ? (
-              <p className="rounded-2xl border border-white/10 bg-[#1B1F27] p-3 text-xs leading-relaxed text-slate-300">
-                No verified reputation yet — complete a mission to claim #1
-              </p>
-            ) : (
-              <ol className="space-y-2">
-                {leaderboard.map((entry, idx) => (
-                  <li
-                    key={entry.userId}
+              <div className="space-y-2" role="status" aria-label="Loading verified leaderboard">
+                {[0, 1, 2].map((row) => (
+                  <div
+                    key={row}
                     className="flex items-center justify-between gap-2 rounded-2xl border border-white/10 bg-[#1B1F27] px-3 py-2.5"
                   >
                     <div className="flex min-w-0 items-center gap-2.5">
-                      <span
-                        className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] font-bold tabular-nums ${
-                          idx === 0
-                            ? 'bg-[#C8F352] text-[#111318]'
-                            : 'bg-white/10 text-white'
-                        }`}
-                      >
-                        #{idx + 1}
-                      </span>
-                      <div className="min-w-0">
-                        {entry.username ? (
-                          <Link
-                            href={`/u/${encodeURIComponent(entry.username)}`}
-                            className="block truncate text-xs font-semibold text-white hover:text-[#C8F352] hover:underline"
-                          >
-                            {entry.displayName}
-                          </Link>
-                        ) : (
-                          <p className="truncate text-xs font-semibold text-white">
-                            {entry.displayName}
-                          </p>
-                        )}
-                        <p className="truncate text-[10px] text-slate-300">
-                          {entry.verifiedFeedbackCount} helpful · {entry.retestedImprovementsCount}{' '}
-                          retests
-                        </p>
+                      <SkeletonBlock className="h-6 w-6 shrink-0 rounded-full bg-white/15" />
+                      <div className="space-y-1.5">
+                        <SkeletonBlock className="h-3 w-24 rounded-full bg-white/15" />
+                        <SkeletonBlock className="h-2.5 w-16 rounded-full bg-white/10" />
                       </div>
                     </div>
-                    <Badge tone="lime" className="shrink-0 tabular-nums">
-                      {entry.totalReputationPoints} Rep
-                    </Badge>
-                  </li>
+                    <SkeletonBlock className="h-5 w-14 rounded-full bg-white/15" />
+                  </div>
                 ))}
-              </ol>
+              </div>
+            ) : leaderboardError ? (
+              <div className="space-y-2 rounded-2xl border border-white/10 bg-[#1B1F27] p-3 text-xs text-slate-300">
+                <p>Could not load leaderboard right now.</p>
+                <button
+                  type="button"
+                  onClick={() => void loadLeaderboard()}
+                  className="inline-flex min-h-[32px] items-center gap-1.5 rounded-full bg-white/10 px-3 text-[11px] font-medium text-white hover:bg-white/20"
+                >
+                  <RefreshCw className="h-3 w-3" aria-hidden="true" />
+                  Retry
+                </button>
+              </div>
+            ) : leaderboard.length === 0 ? (
+              <div className="space-y-2.5 rounded-2xl border border-white/10 bg-[#1B1F27] p-3 text-xs leading-relaxed text-slate-300">
+                <p>No verified reputation yet — complete a 5-minute task to claim #1.</p>
+                <Link
+                  href="/leaderboard"
+                  className="inline-flex min-h-[32px] items-center gap-1 rounded-full bg-[#C8F352] px-3 text-[11px] font-semibold text-[#111318] hover:bg-[#b8e442]"
+                >
+                  View Leaderboard
+                  <ArrowRight className="h-3 w-3" aria-hidden="true" />
+                </Link>
+              </div>
+            ) : (
+              <div className="space-y-2.5">
+                <ol className="space-y-2">
+                  {leaderboard.map((entry, idx) => (
+                    <li
+                      key={entry.userId}
+                      className="flex items-center justify-between gap-2 rounded-2xl border border-white/10 bg-[#1B1F27] px-3 py-2.5"
+                    >
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        <span
+                          className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] font-bold tabular-nums ${
+                            idx === 0
+                              ? 'bg-[#C8F352] text-[#111318]'
+                              : 'bg-white/10 text-white'
+                          }`}
+                        >
+                          #{idx + 1}
+                        </span>
+                        <div className="min-w-0">
+                          {entry.username ? (
+                            <Link
+                              href={`/u/${encodeURIComponent(entry.username)}`}
+                              className="block truncate text-xs font-semibold text-white hover:text-[#C8F352] hover:underline"
+                            >
+                              {entry.displayName}
+                            </Link>
+                          ) : (
+                            <p className="truncate text-xs font-semibold text-white">
+                              {entry.displayName}
+                            </p>
+                          )}
+                          <p className="truncate text-[10px] text-slate-300">
+                            {entry.verifiedFeedbackCount} helpful · {entry.retestedImprovementsCount}{' '}
+                            retests
+                          </p>
+                        </div>
+                      </div>
+                      <Badge tone="lime" className="shrink-0 tabular-nums">
+                        {entry.totalReputationPoints} Rep
+                      </Badge>
+                    </li>
+                  ))}
+                </ol>
+                <Link
+                  href="/leaderboard"
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-[#C8F352] hover:underline"
+                >
+                  Full Leaderboard
+                  <ArrowRight className="h-3 w-3" aria-hidden="true" />
+                </Link>
+              </div>
             )}
           </Card>
 

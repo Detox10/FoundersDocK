@@ -1,5 +1,15 @@
 # FoundersDocK — Release Changelog (`innovanta-monorepo/`)
 
+## [Unreleased / v0.3.0-focused-ux] - `feat/v0.3-focused-ux-lasso`
+
+### `FDK-UX-001` — UI Backup, Focused 5-Tab Architecture, Actionable Command Bar, Zero-State & Leaderboard Fix
+- **Immutable Backup Preserved:** Created local backup branch `backup/ui-v0.2.0-bento` and annotated tag `ui-backup-v0.2.0` at `main` (`22b9004`) prior to modifications.
+- **Centralized Navigation & Single-Accent Config (`apps/web/src/config/site.ts`, `globals.css`):** Centralized brand metadata, restrained single-accent palette (`#F6F7F8`, `#FFFFFF`, `#111318`, `#C8F352`, `#E5E7EB`, `#525866`), 5 focused desktop routes (`Test`, `Discover`, `My Projects`, `Leaderboard`, `Profile`), 4 mobile routes (`Test`, `Discover`, `Projects`, `Profile`), Command Bar quick actions, and pre-wired `lasso` config flags (`enabled: false`, `maxResults: 8`, `hotkey: 'mod+k'`).
+- **Focused AppShell & Actionable `⌘K` Command Bar (`apps/web/src/components/AppShell.tsx`):** Slimmed desktop sidebar from 11 tabs to 5 (`+ Launch Test` -> `/validate?launch=1`), removed the `"More routes"` 11-link mobile popover in favor of a 4-icon mobile bottom nav (`min-h-[44px]`), upgraded top header utilities, and added keyboard-navigable Quick Actions + live `/search` inside `FoundersDocK Command Bar` without removing legacy route files (`/feed`, `/network`, `/opportunities`, `/organizations`, `/showcase`).
+- **Dedicated Leaderboard & Validation Lab Shimmer/Task Updates (`apps/web/src/app/(shell)/leaderboard/page.tsx`, `validate/page.tsx`):** Added `/leaderboard` with `AbortController` bounded timeout, 3 `<SkeletonBlock />` shimmer rows, retry state, viewer rank status strip, Framer Motion `layout` rows, and empty CTA -> `/validate`. Hardened `/validate` leaderboard rail similarly, wired `?launch=1` (`Suspense`), replaced UI `"Mission"`/`"Missions"` copy with `"Task"`/`"Tasks"` (keeping backend JSON keys untouched), and suppressed `0`-count header/card pills.
+- **Zero-State Hygiene, Unified Single-Accent Cards & Mobile Overflow Fix (`/` `page.tsx`, `discover/page.tsx`, `workspace/page.tsx`, `profile/page.tsx`, `messages/page.tsx`):** Removed empty `0`-count KPI strips on `/discover`, unified pastel tiles across `/`, `/discover`, `/workspace`, `/validate`, and `/profile`, wired `/workspace?new=1` (`Suspense`), tightened `/` around `Launch -> Get Tested -> Build Proof` with server anti-abuse guardrails (`Start Testing` + `Explore Projects`), and added `grid-cols-1` + `min-w-0` on `/messages` to fix `390px` mobile horizontal overflow.
+- **Verification (`e2e/ui-responsive.spec.ts`):** Verified backup refs, `turbo typecheck`, `@innovanta/ui` (`4/4`), `@innovanta/worker` (`4/4`), `@innovanta/api` (`69/69`), `@innovanta/web` `next build` (`20/20` static routes), and updated `e2e/ui-responsive.spec.ts` (`1/1`) against built `:3000`.
+
 ## [0.2.0] - 2026-12-05 (`FoundersDocK` Production Release on `main`)
 
 ### `INNO-REL-001` — `FoundersDocK` Rebrand, Demo-Data Wipe, Backend/DevOps Audit & Clean Certification

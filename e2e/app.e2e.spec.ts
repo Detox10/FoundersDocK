@@ -142,7 +142,7 @@ test.describe('INNOVANTA 2.0 Full-Stack BUILD -> VALIDATE -> PROVE End-to-End Ce
     await pageA
       .getByPlaceholder(/What should testers stress-test/i)
       .fill('Validate mobile onboarding flow and submit reproducible findings.');
-    await pageA.getByPlaceholder(/Mission title/i).fill(`Verify Mobile Onboarding ${suffix}`);
+    await pageA.getByPlaceholder(/Task title|Mission title/i).fill(`Verify Mobile Onboarding ${suffix}`);
     await pageA
       .getByPlaceholder('Step-by-step test instructions...')
       .fill('Open the onboarding flow on a 390px viewport and verify zero overflow.');

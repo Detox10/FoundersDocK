@@ -429,36 +429,36 @@ export default function ProfilePage() {
             ) : null}
           </Card>
 
-          {/* Horizontal KPI Stat Bar with color-coded bottom accent bars */}
+          {/* Horizontal KPI Stat Bar with single-accent obsidian & lime indicators */}
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
             <Card className="relative overflow-hidden pb-6">
-              <p className="text-xs font-medium text-[#4B5563]">Ideas Shared</p>
+              <p className="text-xs font-medium text-[#525866]">Ideas Shared</p>
               <p className="mt-1.5 text-2xl font-bold tabular-nums text-[#111318]">{myIdeas.length}</p>
-              <span className="absolute right-0 bottom-0 left-0 h-1.5 bg-[#EAE4FF]" aria-hidden="true" />
+              <span className="absolute right-0 bottom-0 left-0 h-1 bg-[#E5E7EB]" aria-hidden="true" />
             </Card>
             <Card className="relative overflow-hidden pb-6">
-              <p className="text-xs font-medium text-[#4B5563]">Active Projects</p>
+              <p className="text-xs font-medium text-[#525866]">Active Projects</p>
               <p className="mt-1.5 text-2xl font-bold tabular-nums text-[#111318]">
                 {myProjects.length}
               </p>
-              <span className="absolute right-0 bottom-0 left-0 h-1.5 bg-[#DFF2FF]" aria-hidden="true" />
+              <span className="absolute right-0 bottom-0 left-0 h-1 bg-[#E5E7EB]" aria-hidden="true" />
             </Card>
             <Card className="relative overflow-hidden pb-6">
-              <p className="text-xs font-medium text-[#4B5563]">Showcases</p>
+              <p className="text-xs font-medium text-[#525866]">Showcases</p>
               <p className="mt-1.5 text-2xl font-bold tabular-nums text-[#111318]">
                 {myShowcases.length}
               </p>
-              <span className="absolute right-0 bottom-0 left-0 h-1.5 bg-[#FDE7EF]" aria-hidden="true" />
+              <span className="absolute right-0 bottom-0 left-0 h-1 bg-[#E5E7EB]" aria-hidden="true" />
             </Card>
             <Card className="relative overflow-hidden pb-6">
-              <p className="text-xs font-medium text-[#4B5563]">Helpful Feedback</p>
+              <p className="text-xs font-medium text-[#525866]">Helpful Feedback</p>
               <p className="mt-1.5 text-2xl font-bold tabular-nums text-[#111318]">
                 {impact?.verifiedFeedbackCount ?? 0}
               </p>
-              <span className="absolute right-0 bottom-0 left-0 h-1.5 bg-[#FEF0D7]" aria-hidden="true" />
+              <span className="absolute right-0 bottom-0 left-0 h-1 bg-[#111318]" aria-hidden="true" />
             </Card>
             <Card className="relative col-span-2 overflow-hidden pb-6 sm:col-span-1">
-              <p className="text-xs font-medium text-[#4B5563]">Confirmed Retests</p>
+              <p className="text-xs font-medium text-[#525866]">Confirmed Retests</p>
               <p className="mt-1.5 text-2xl font-bold tabular-nums text-[#111318]">
                 {impact?.retestedImprovementsCount ?? 0}
               </p>

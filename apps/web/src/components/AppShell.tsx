@@ -1,41 +1,25 @@
 'use client';
 
-import { AnimatePresence, motion } from 'framer-motion';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
+  Award,
   Bell,
-  Briefcase,
-  Building2,
   Compass,
   FlaskConical,
   FolderKanban,
-  Home,
-  LayoutGrid,
   MessageSquare,
   Plus,
   Search,
-  Sparkles,
   User,
-  Users,
-  X,
 } from 'lucide-react';
-import { useEffect, useState, type ReactNode } from 'react';
-import { Badge, Button, Modal, StateNotice, TableRowSkeleton, springs } from '@innovanta/ui';
-import type { JourneyStage } from '@innovanta/types';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { Badge, Button, Modal, StateNotice, TableRowSkeleton } from '@innovanta/ui';
+import { siteConfig } from '../config/site';
 import { apiFetch, formatApiError } from '../lib/api';
-import { JourneyStageRibbon } from './motion/MotionSystem';
 import { ToastProvider } from './ToastProvider';
 
-interface NavItem {
-  href: string;
-  label: string;
-  shortLabel: string;
-  stage: JourneyStage;
-  icon: typeof Home;
-  section: 'primary' | 'secondary';
-  primaryMobile?: boolean;
-}
+type IconKey = 'test' | 'discover' | 'projects' | 'leaderboard' | 'profile';
 
 interface GlobalSearchItem {
   id: string;
@@ -44,24 +28,28 @@ interface GlobalSearchItem {
   subtitle: string | null;
 }
 
-const NAV_ITEMS: NavItem[] = [
-  { href: '/feed', label: 'Feed', shortLabel: 'Feed', stage: 'IDEA', icon: Home, section: 'primary', primaryMobile: true },
-  { href: '/discover', label: 'Discover', shortLabel: 'Discover', stage: 'CONNECT', icon: Compass, section: 'primary', primaryMobile: true },
-  { href: '/validate', label: 'Validate', shortLabel: 'Validate', stage: 'BUILD', icon: FlaskConical, section: 'primary', primaryMobile: true },
-  { href: '/workspace', label: 'Workspace', shortLabel: 'Workspace', stage: 'BUILD', icon: FolderKanban, section: 'primary', primaryMobile: true },
-  { href: '/showcase', label: 'Showcase', shortLabel: 'Showcase', stage: 'LAUNCH', icon: Sparkles, section: 'primary' },
-  { href: '/messages', label: 'Messages', shortLabel: 'Messages', stage: 'BUILD', icon: MessageSquare, section: 'primary' },
-  { href: '/profile', label: 'Profile', shortLabel: 'Profile', stage: 'GROW', icon: User, section: 'primary' },
-  { href: '/network', label: 'Network', shortLabel: 'Network', stage: 'CONNECT', icon: Users, section: 'secondary' },
-  { href: '/opportunities', label: 'Opportunities', shortLabel: 'Opps', stage: 'LAUNCH', icon: Briefcase, section: 'secondary' },
-  { href: '/organizations', label: 'Organizations', shortLabel: 'Orgs', stage: 'GROW', icon: Building2, section: 'secondary' },
-  { href: '/notifications', label: 'Alerts', shortLabel: 'Alerts', stage: 'LAUNCH', icon: Bell, section: 'secondary' },
-  { href: '/auth', label: 'Account', shortLabel: 'Account', stage: 'GROW', icon: User, section: 'secondary' },
-];
+interface CommandEntry {
+  key: string;
+  label: string;
+  meta: string;
+  href: string;
+  kind: 'action' | 'result';
+}
 
-const PRIMARY_SIDEBAR_ITEMS = NAV_ITEMS.filter((item) => item.section === 'primary');
-const SECONDARY_SIDEBAR_ITEMS = NAV_ITEMS.filter((item) => item.section === 'secondary');
-const MOBILE_DOCK_ITEMS = NAV_ITEMS.filter((item) => item.primaryMobile);
+function NavIcon({ iconKey, className }: { iconKey: IconKey; className?: string }) {
+  switch (iconKey) {
+    case 'test':
+      return <FlaskConical className={className} aria-hidden="true" />;
+    case 'discover':
+      return <Compass className={className} aria-hidden="true" />;
+    case 'projects':
+      return <FolderKanban className={className} aria-hidden="true" />;
+    case 'leaderboard':
+      return <Award className={className} aria-hidden="true" />;
+    case 'profile':
+      return <User className={className} aria-hidden="true" />;
+  }
+}
 
 function routeForSearchType(type: GlobalSearchItem['type']): string {
   switch (type) {
@@ -93,20 +81,15 @@ function BrandEmblem() {
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
-  const [moreOpen, setMoreOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState<GlobalSearchItem[]>([]);
   const [searchLoading, setSearchLoading] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
+  const [selectedIdx, setSelectedIdx] = useState(0);
   const [unreadCount, setUnreadCount] = useState<number>(0);
 
-  const activeNav = NAV_ITEMS.find(
-    (item) => pathname === item.href || pathname.startsWith(`${item.href}/`),
-  );
-
   useEffect(() => {
-    setMoreOpen(false);
     setSearchOpen(false);
   }, [pathname]);
 
@@ -130,18 +113,19 @@ export function AppShell({ children }: { children: ReactNode }) {
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
-        setMoreOpen(false);
         setSearchOpen((prev) => !prev);
-      } else if (e.key === 'Escape' && moreOpen) {
-        setMoreOpen(false);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [moreOpen]);
+  }, []);
 
   useEffect(() => {
-    if (!searchOpen) return;
+    if (!searchOpen) {
+      setSearchQuery('');
+      setSelectedIdx(0);
+      return;
+    }
     const trimmed = searchQuery.trim();
     if (trimmed.length < 2) {
       setSearchResults([]);
@@ -154,7 +138,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     setSearchLoading(true);
     const timer = setTimeout(() => {
       apiFetch<{ items: GlobalSearchItem[] }>(
-        `/search?q=${encodeURIComponent(trimmed)}&limit=12`,
+        `/search?q=${encodeURIComponent(trimmed)}&limit=10`,
       )
         .then((res) => {
           if (cancelled) return;
@@ -169,7 +153,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         .finally(() => {
           if (!cancelled) setSearchLoading(false);
         });
-    }, 220);
+    }, 200);
 
     return () => {
       cancelled = true;
@@ -177,57 +161,70 @@ export function AppShell({ children }: { children: ReactNode }) {
     };
   }, [searchOpen, searchQuery]);
 
+  const matchingActions = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return siteConfig.commandActions;
+    return siteConfig.commandActions.filter(
+      (a) =>
+        a.label.toLowerCase().includes(q) ||
+        a.hint.toLowerCase().includes(q) ||
+        a.keywords.some((k) => k.includes(q)),
+    );
+  }, [searchQuery]);
+
+  const commandEntries: CommandEntry[] = useMemo(() => {
+    const actionEntries: CommandEntry[] = matchingActions.map((a) => ({
+      key: `action-${a.id}`,
+      label: a.label,
+      meta: a.hint,
+      href: a.href,
+      kind: 'action',
+    }));
+    const resultEntries: CommandEntry[] = searchResults.map((item) => ({
+      key: `result-${item.type}-${item.id}`,
+      label: item.title,
+      meta: item.type,
+      href: routeForSearchType(item.type),
+      kind: 'result',
+    }));
+    return [...actionEntries, ...resultEntries];
+  }, [matchingActions, searchResults]);
+
+  useEffect(() => {
+    setSelectedIdx(0);
+  }, [commandEntries.length]);
+
+  function executeEntry(entry: CommandEntry | undefined) {
+    if (!entry) return;
+    setSearchOpen(false);
+    router.push(entry.href);
+  }
+
   return (
     <ToastProvider>
-    <div className="min-h-screen bg-[#F5F6F8] text-[#111318] md:flex">
-      <a
-        href="#main-content"
-        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-full focus:bg-[#111318] focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-white focus:shadow-md"
-      >
-        Skip to main content
-      </a>
+      <div className="min-h-screen bg-[#F6F7F8] text-[#111318] md:flex">
+        <a
+          href="#main-content"
+          className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-full focus:bg-[#111318] focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-white focus:shadow-md"
+        >
+          Skip to main content
+        </a>
 
-      {/* Desktop Left Bento Sidebar (md+: slim rail on md, 224px full rail on lg) */}
-      <aside className="hidden md:sticky md:top-0 md:flex md:h-screen md:w-[76px] md:shrink-0 md:flex-col md:justify-between md:border-r md:border-[#E5E7EB] md:bg-white md:px-3 md:py-5 lg:w-[228px] lg:px-4">
-        <div className="space-y-6 overflow-y-auto pr-0.5">
-          <Link
-            href="/"
-            className="flex min-h-[40px] items-center justify-center gap-2.5 rounded-2xl px-1.5 font-semibold tracking-tight text-[#111318] lg:justify-start"
-          >
-            <BrandEmblem />
-            <span className="hidden text-sm font-semibold tracking-tight lg:inline">
-              FoundersDocK
-            </span>
-          </Link>
+        {/* Focused 5-Tab Desktop Left Sidebar */}
+        <aside className="hidden md:sticky md:top-0 md:flex md:h-screen md:w-[76px] md:shrink-0 md:flex-col md:justify-between md:border-r md:border-[#E5E7EB] md:bg-white md:px-3 md:py-5 lg:w-[224px] lg:px-4">
+          <div className="space-y-6">
+            <Link
+              href="/"
+              className="flex min-h-[40px] items-center justify-center gap-2.5 rounded-2xl px-1.5 font-semibold tracking-tight text-[#111318] lg:justify-start"
+            >
+              <BrandEmblem />
+              <span className="hidden text-sm font-semibold tracking-tight lg:inline">
+                {siteConfig.brand.name}
+              </span>
+            </Link>
 
-          <nav aria-label="Primary Bento navigation" className="space-y-1">
-            {PRIMARY_SIDEBAR_ITEMS.map(({ href, label, icon: Icon }) => {
-              const active = pathname === href || pathname.startsWith(`${href}/`);
-              return (
-                <Link
-                  key={href}
-                  href={href}
-                  aria-current={active ? 'page' : undefined}
-                  title={label}
-                  className={`flex min-h-[40px] items-center justify-center gap-3 rounded-full px-3 py-2 text-sm font-medium transition-colors lg:justify-start ${
-                    active
-                      ? 'bg-[#111318] text-white shadow-sm'
-                      : 'text-[#4B5563] hover:bg-[#F5F6F8] hover:text-[#111318]'
-                  }`}
-                >
-                  <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  <span className="hidden truncate lg:inline">{label}</span>
-                </Link>
-              );
-            })}
-          </nav>
-
-          <div className="border-t border-[#E5E7EB] pt-4">
-            <p className="mb-2 hidden px-3 text-[10px] font-semibold tracking-wider text-[#6B7280] uppercase lg:block">
-              Ecosystem
-            </p>
-            <nav aria-label="Secondary Bento navigation" className="space-y-1">
-              {SECONDARY_SIDEBAR_ITEMS.map(({ href, label, icon: Icon }) => {
+            <nav aria-label="Primary navigation" className="space-y-1">
+              {siteConfig.primaryNav.map(({ href, label, iconKey }) => {
                 const active = pathname === href || pathname.startsWith(`${href}/`);
                 return (
                   <Link
@@ -235,282 +232,264 @@ export function AppShell({ children }: { children: ReactNode }) {
                     href={href}
                     aria-current={active ? 'page' : undefined}
                     title={label}
-                    className={`flex min-h-[38px] items-center justify-center gap-3 rounded-full px-3 py-1.5 text-xs font-medium transition-colors lg:justify-start ${
+                    className={`flex min-h-[42px] items-center justify-center gap-3 rounded-full px-3 py-2 text-sm font-medium transition-colors lg:justify-start ${
                       active
                         ? 'bg-[#111318] text-white shadow-sm'
-                        : 'text-[#4B5563] hover:bg-[#F5F6F8] hover:text-[#111318]'
+                        : 'text-[#525866] hover:bg-[#F6F7F8] hover:text-[#111318]'
                     }`}
                   >
-                    <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <NavIcon iconKey={iconKey} className="h-4 w-4 shrink-0" />
                     <span className="hidden truncate lg:inline">{label}</span>
                   </Link>
                 );
               })}
             </nav>
           </div>
-        </div>
 
-        <div className="pt-4">
-          <Link href="/feed" aria-label="Create or publish a new idea" className="block">
-            <Button
-              size="md"
-              variant="accent"
-              className="w-full justify-center px-0 lg:px-4"
-            >
-              <Plus className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span className="hidden lg:inline">New Idea</span>
-            </Button>
-          </Link>
-        </div>
-      </aside>
-
-      {/* Main Content Shell */}
-      <div className="flex min-w-0 flex-1 flex-col pb-28 md:pb-10">
-        <header className="sticky top-0 z-30 border-b border-[#E5E7EB] bg-[#F5F6F8]/90 backdrop-blur-xl">
-          <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-3 px-4 sm:px-6">
-            <div className="flex min-w-0 items-center gap-2.5">
-              <Link
-                href="/"
-                className="flex min-h-[38px] items-center gap-2 font-semibold tracking-tight text-[#111318] md:hidden"
-              >
-                <BrandEmblem />
-                <span className="text-sm">FoundersDocK</span>
-              </Link>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setMoreOpen(false);
-                  setSearchOpen(true);
-                }}
-                aria-label="Open global search"
-                className="inline-flex min-h-[38px] min-w-[38px] items-center gap-2 rounded-full border border-[#E2E5EB] bg-white px-3.5 text-xs font-medium text-[#4B5563] shadow-[0_1px_2px_rgba(17,19,24,0.04)] transition-colors hover:border-[#CFD4DC] hover:text-[#111318]"
-              >
-                <Search className="h-3.5 w-3.5 text-[#6B7280]" aria-hidden="true" />
-                <span className="hidden sm:inline">Search builders, projects...</span>
-                <kbd className="hidden rounded-full border border-[#E5E7EB] bg-[#F5F6F8] px-2 py-0.5 font-mono text-[10px] text-[#4B5563] md:inline">
-                  Ctrl K
-                </kbd>
-              </button>
-            </div>
-
-            <div className="hidden xl:flex">
-              <JourneyStageRibbon activeStage={activeNav?.stage} compact />
-            </div>
-
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                aria-label="More routes"
-                aria-expanded={moreOpen}
-                aria-controls="dock-more-popover"
-                onClick={() => setMoreOpen((prev) => !prev)}
-                className={`hidden md:inline-flex min-h-[38px] min-w-[38px] items-center gap-1.5 rounded-full border px-3 text-xs font-medium transition-colors ${
-                  moreOpen
-                    ? 'border-[#111318] bg-[#111318] text-white'
-                    : 'border-[#E2E5EB] bg-white text-[#111318] hover:bg-[#F5F6F8]'
-                }`}
-              >
-                <LayoutGrid className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                <span>All Routes</span>
-              </button>
-
-              <Link
-                href="/notifications"
-                aria-label="Notifications"
-                className="relative inline-flex min-h-[38px] min-w-[38px] items-center justify-center rounded-full border border-[#E2E5EB] bg-white text-[#111318] shadow-[0_1px_2px_rgba(17,19,24,0.04)] transition-colors hover:bg-[#F5F6F8]"
-              >
-                <Bell className="h-4 w-4" aria-hidden="true" />
-                {unreadCount > 0 ? (
-                  <span className="absolute -right-0.5 -top-0.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-[#C8F352] px-1 text-[10px] font-bold tabular-nums text-[#111318] ring-2 ring-[#F5F6F8]">
-                    {unreadCount}
-                  </span>
-                ) : null}
-              </Link>
-
-              <Link
-                href="/auth"
-                aria-label="Account"
-                className="inline-flex min-h-[38px] min-w-[38px] items-center gap-1.5 rounded-full border border-[#E2E5EB] bg-white px-3 text-xs font-medium text-[#111318] shadow-[0_1px_2px_rgba(17,19,24,0.04)] transition-colors hover:bg-[#F5F6F8]"
-              >
-                <User className="h-3.5 w-3.5" aria-hidden="true" />
-                <span className="hidden sm:inline">Account</span>
-              </Link>
-            </div>
+          <div className="pt-4">
+            <Link href="/validate?launch=1" aria-label="Launch a new test campaign" className="block">
+              <Button size="md" variant="accent" className="w-full justify-center px-0 lg:px-4">
+                <Plus className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span className="hidden lg:inline">Launch Test</span>
+              </Button>
+            </Link>
           </div>
-        </header>
+        </aside>
 
-        <main id="main-content" className="mx-auto w-full min-w-0 max-w-6xl flex-1 px-4 py-6 sm:px-6 sm:py-8">
-          {children}
-        </main>
-      </div>
+        {/* Main Content Shell */}
+        <div className="flex min-w-0 flex-1 flex-col pb-24 md:pb-10">
+          <header className="sticky top-0 z-30 border-b border-[#E5E7EB] bg-[#F6F7F8]/95 backdrop-blur-xl">
+            <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-2.5 px-4 sm:px-6">
+              <div className="flex min-w-0 items-center gap-2.5">
+                <Link
+                  href="/"
+                  className="flex min-h-[38px] items-center gap-2 font-semibold tracking-tight text-[#111318] md:hidden"
+                >
+                  <BrandEmblem />
+                  <span className="text-sm">{siteConfig.brand.name}</span>
+                </Link>
 
-      {/* All Destinations Popover (shared by desktop header trigger and mobile dock) */}
-      <AnimatePresence>
-        {moreOpen ? (
-          <motion.div
-            id="dock-more-popover"
-            role="region"
-            aria-label="All ecosystem routes"
-            initial={{ opacity: 0, y: 10, scale: 0.97 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 8, scale: 0.97 }}
-            transition={springs.taut}
-            className="glass-island fixed bottom-20 left-1/2 z-50 w-[min(92vw,30rem)] -translate-x-1/2 rounded-[24px] p-4 md:bottom-auto md:left-auto md:right-6 md:top-20 md:translate-x-0"
+                <button
+                  type="button"
+                  onClick={() => setSearchOpen(true)}
+                  aria-label="Open command bar"
+                  className="inline-flex min-h-[38px] min-w-[38px] items-center gap-2 rounded-full border border-[#E5E7EB] bg-white px-3.5 text-xs font-medium text-[#525866] shadow-[0_1px_2px_rgba(17,19,24,0.03)] transition-colors hover:border-[#CFD4DC] hover:text-[#111318]"
+                >
+                  <Search className="h-3.5 w-3.5 text-[#525866]" aria-hidden="true" />
+                  <span className="hidden sm:inline">Search or jump…</span>
+                  <kbd className="hidden rounded-full border border-[#E5E7EB] bg-[#F6F7F8] px-2 py-0.5 font-mono text-[10px] text-[#525866] md:inline">
+                    ⌘K
+                  </kbd>
+                </button>
+              </div>
+
+              <div className="flex items-center gap-1.5 sm:gap-2">
+                <Link
+                  href="/messages"
+                  aria-label="Messages"
+                  className={`inline-flex min-h-[38px] min-w-[38px] items-center justify-center rounded-full border transition-colors ${
+                    pathname === '/messages'
+                      ? 'border-[#111318] bg-[#111318] text-white'
+                      : 'border-[#E5E7EB] bg-white text-[#111318] hover:bg-[#EEF0F4]'
+                  }`}
+                >
+                  <MessageSquare className="h-4 w-4" aria-hidden="true" />
+                </Link>
+
+                <Link
+                  href="/notifications"
+                  aria-label="Notifications"
+                  className={`relative inline-flex min-h-[38px] min-w-[38px] items-center justify-center rounded-full border transition-colors ${
+                    pathname === '/notifications'
+                      ? 'border-[#111318] bg-[#111318] text-white'
+                      : 'border-[#E5E7EB] bg-white text-[#111318] hover:bg-[#EEF0F4]'
+                  }`}
+                >
+                  <Bell className="h-4 w-4" aria-hidden="true" />
+                  {unreadCount > 0 ? (
+                    <span className="absolute -top-0.5 -right-0.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-[#C8F352] px-1 text-[10px] font-bold tabular-nums text-[#111318] ring-2 ring-[#F6F7F8]">
+                      {unreadCount}
+                    </span>
+                  ) : null}
+                </Link>
+
+                <Link
+                  href="/validate?launch=1"
+                  aria-label="Launch test campaign"
+                  className="hidden sm:inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-[#C8F352] px-3.5 text-xs font-semibold text-[#111318] transition-colors hover:bg-[#BBE83E]"
+                >
+                  <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Launch</span>
+                </Link>
+
+                <Link
+                  href="/auth"
+                  aria-label="Account"
+                  className="inline-flex min-h-[38px] min-w-[38px] items-center gap-1.5 rounded-full border border-[#E5E7EB] bg-white px-3 text-xs font-medium text-[#111318] transition-colors hover:bg-[#EEF0F4]"
+                >
+                  <User className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span className="hidden sm:inline">Account</span>
+                </Link>
+              </div>
+            </div>
+          </header>
+
+          <main
+            id="main-content"
+            className="mx-auto w-full min-w-0 max-w-6xl flex-1 px-4 py-6 sm:px-6 sm:py-8"
           >
-            <div className="mb-3 flex items-center justify-between px-1">
-              <span className="text-xs font-semibold tracking-wide text-[#4B5563] uppercase">
-                All Destinations
-              </span>
-              <button
-                type="button"
-                aria-label="Close all destinations"
-                onClick={() => setMoreOpen(false)}
-                className="inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-full p-1.5 text-[#4B5563] hover:bg-[#F5F6F8] hover:text-[#111318]"
-              >
-                <X className="h-4 w-4" aria-hidden="true" />
-              </button>
-            </div>
-            <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
-              {NAV_ITEMS.map(({ href, label, stage, icon: Icon }) => {
-                const active = pathname === href || pathname.startsWith(`${href}/`);
-                return (
-                  <Link
-                    key={href}
-                    href={href}
-                    aria-current={active ? 'page' : undefined}
-                    className={`flex min-h-[38px] items-center justify-between rounded-2xl px-3 py-2 text-xs font-medium transition-colors ${
-                      active
-                        ? 'bg-[#111318] text-white'
-                        : 'text-[#111318] hover:bg-[#F5F6F8]'
-                    }`}
-                  >
-                    <span className="flex min-w-0 items-center gap-2">
-                      <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                      <span className="truncate">{label}</span>
-                    </span>
-                    <span
-                      className={`ml-1 shrink-0 text-[9px] font-semibold ${
-                        active ? 'text-[#C8F352]' : 'text-[#6B7280]'
-                      }`}
-                    >
-                      {stage}
-                    </span>
-                  </Link>
-                );
-              })}
-            </div>
-          </motion.div>
-        ) : null}
-      </AnimatePresence>
+            {children}
+          </main>
+        </div>
 
-      {/* Mobile Floating Obsidian Capsule Dock (< md) */}
-      <div className="fixed bottom-4 left-1/2 z-40 w-max max-w-[calc(100vw-1rem)] -translate-x-1/2 md:hidden">
-        <nav
-          aria-label="Floating dock navigation"
-          className="flex items-center gap-1 rounded-full border border-[#1B1F27] bg-[#111318] px-2 py-1.5 text-white shadow-[0_14px_34px_rgba(17,19,24,0.28)]"
+        {/* Focused 4-Icon Mobile Bottom Tab Bar (< md) */}
+        <div className="fixed bottom-3 left-1/2 z-40 w-max max-w-[calc(100vw-1rem)] -translate-x-1/2 md:hidden">
+          <nav
+            aria-label="Mobile bottom navigation"
+            className="flex items-center gap-1 rounded-full border border-[#1B1F27] bg-[#111318] px-2 py-1.5 text-white shadow-[0_14px_34px_rgba(17,19,24,0.28)]"
+          >
+            {siteConfig.mobileNav.map(({ href, label, iconKey }) => {
+              const active = pathname === href || pathname.startsWith(`${href}/`);
+              return (
+                <Link
+                  key={href}
+                  href={href}
+                  aria-current={active ? 'page' : undefined}
+                  aria-label={label}
+                  className={`inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-full px-3.5 text-xs font-medium transition-colors ${
+                    active
+                      ? 'bg-[#C8F352] font-semibold text-[#111318]'
+                      : 'text-slate-300 hover:bg-[#1B1F27] hover:text-white'
+                  }`}
+                >
+                  <NavIcon iconKey={iconKey} className="h-4 w-4 shrink-0" />
+                  <span className="text-[11px]">{label}</span>
+                </Link>
+              );
+            })}
+          </nav>
+        </div>
+
+        {/* Actionable Ctrl/Cmd+K Command Bar */}
+        <Modal
+          open={searchOpen}
+          onClose={() => setSearchOpen(false)}
+          title={`${siteConfig.brand.name} Command Bar`}
         >
-          {MOBILE_DOCK_ITEMS.map(({ href, shortLabel, icon: Icon }) => {
-            const active = pathname === href || pathname.startsWith(`${href}/`);
-            return (
-              <Link
-                key={href}
-                href={href}
-                aria-current={active ? 'page' : undefined}
-                aria-label={shortLabel}
-                className={`inline-flex min-h-[38px] min-w-[38px] items-center justify-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium transition-colors ${
-                  active
-                    ? 'bg-[#C8F352] font-semibold text-[#111318]'
-                    : 'text-slate-300 hover:bg-[#1B1F27] hover:text-white'
-                }`}
-              >
-                <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-              </Link>
-            );
-          })}
-
-          <div className="mx-0.5 h-5 w-px bg-white/15" aria-hidden="true" />
-
-          <button
-            type="button"
-            aria-label="More routes"
-            aria-expanded={moreOpen}
-            aria-controls="dock-more-popover"
-            onClick={() => setMoreOpen((prev) => !prev)}
-            className={`inline-flex min-h-[38px] min-w-[38px] items-center justify-center rounded-full px-2.5 py-1.5 text-xs font-medium transition-colors ${
-              moreOpen
-                ? 'bg-[#C8F352] text-[#111318]'
-                : 'text-slate-300 hover:bg-[#1B1F27] hover:text-white'
-            }`}
-          >
-            <LayoutGrid className="h-4 w-4 shrink-0" aria-hidden="true" />
-          </button>
-        </nav>
-      </div>
-
-      <Modal
-        open={searchOpen}
-        onClose={() => setSearchOpen(false)}
-        title="Search FoundersDocK"
-      >
-        <div className="space-y-4">
-          <div className="flex items-center gap-2 rounded-full border border-[#E2E5EB] bg-[#F5F6F8] px-4 py-2 focus-within:border-[#111318] focus-within:bg-white">
-            <Search className="h-4 w-4 shrink-0 text-[#6B7280]" aria-hidden="true" />
-            <input
-              type="search"
-              autoFocus
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search people, ideas, projects, opportunities..."
-              aria-label="Global ecosystem search"
-              className="w-full bg-transparent text-sm text-[#111318] placeholder:text-[#6B7280] focus:outline-none"
-            />
-          </div>
-
-          {searchQuery.trim().length < 2 ? (
-            <p className="text-xs text-[#4B5563]">
-              Type at least 2 characters to query live public profiles, ideas, projects, and opportunities.
-            </p>
-          ) : searchLoading ? (
-            <div className="space-y-2">
-              <TableRowSkeleton />
-              <TableRowSkeleton />
+          <div className="space-y-4">
+            <div className="flex items-center gap-2 rounded-full border border-[#E5E7EB] bg-[#F6F7F8] px-4 py-2 focus-within:border-[#111318] focus-within:bg-white">
+              <Search className="h-4 w-4 shrink-0 text-[#525866]" aria-hidden="true" />
+              <input
+                type="search"
+                autoFocus
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  if (commandEntries.length === 0) return;
+                  if (e.key === 'ArrowDown') {
+                    e.preventDefault();
+                    setSelectedIdx((prev) => (prev + 1) % commandEntries.length);
+                  } else if (e.key === 'ArrowUp') {
+                    e.preventDefault();
+                    setSelectedIdx((prev) =>
+                      prev <= 0 ? commandEntries.length - 1 : prev - 1,
+                    );
+                  } else if (e.key === 'Enter') {
+                    e.preventDefault();
+                    executeEntry(commandEntries[selectedIdx]);
+                  }
+                }}
+                placeholder="Jump to a workflow or search builders, projects..."
+                aria-label="Command bar input"
+                className="w-full bg-transparent text-sm text-[#111318] placeholder:text-[#525866] focus:outline-none"
+              />
             </div>
-          ) : searchError ? (
-            <StateNotice kind="error" title="Search unavailable" description={searchError} />
-          ) : searchResults.length === 0 ? (
-            <StateNotice
-              kind="empty"
-              title="No matching records"
-              description={`No indexed items matched "${searchQuery.trim()}".`}
-            />
-          ) : (
-            <ul className="max-h-72 space-y-2 overflow-y-auto">
-              {searchResults.map((item) => (
-                <li key={`${item.type}-${item.id}`}>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSearchOpen(false);
-                      router.push(routeForSearchType(item.type));
-                    }}
-                    className="flex min-h-[42px] w-full items-center justify-between gap-3 rounded-2xl border border-[#E6E8EC] bg-white px-4 py-2.5 text-left transition-colors hover:border-[#111318]/30 hover:bg-[#F5F6F8]"
-                  >
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-medium text-[#111318]">{item.title}</p>
-                      {item.subtitle ? (
-                        <p className="truncate text-xs text-[#4B5563]">{item.subtitle}</p>
-                      ) : null}
-                    </div>
-                    <Badge tone="obsidian">{item.type}</Badge>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      </Modal>
-    </div>
+
+            {matchingActions.length > 0 ? (
+              <div className="space-y-1.5">
+                <p className="px-1 text-[11px] font-semibold tracking-wider text-[#525866] uppercase">
+                  Quick Actions
+                </p>
+                <ul className="space-y-1">
+                  {matchingActions.map((action, idx) => {
+                    const active = idx === selectedIdx;
+                    return (
+                      <li key={action.id}>
+                        <button
+                          type="button"
+                          onClick={() => executeEntry(commandEntries[idx])}
+                          className={`flex min-h-[40px] w-full items-center justify-between gap-3 rounded-2xl border px-3.5 py-2 text-left text-xs font-medium transition-colors ${
+                            active
+                              ? 'border-[#111318] bg-[#111318] text-white'
+                              : 'border-[#E5E7EB] bg-white text-[#111318] hover:bg-[#F6F7F8]'
+                          }`}
+                        >
+                          <span>{action.label}</span>
+                          <Badge tone={active ? 'lime' : 'neutral'}>{action.hint}</Badge>
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            ) : null}
+
+            {searchQuery.trim().length >= 2 ? (
+              searchLoading ? (
+                <div className="space-y-2">
+                  <TableRowSkeleton />
+                  <TableRowSkeleton />
+                </div>
+              ) : searchError ? (
+                <StateNotice kind="error" title="Search unavailable" description={searchError} />
+              ) : searchResults.length === 0 ? (
+                <p className="px-1 text-xs text-[#525866]">
+                  No indexed people or projects matched &ldquo;{searchQuery.trim()}&rdquo;.
+                </p>
+              ) : (
+                <div className="space-y-1.5">
+                  <p className="px-1 text-[11px] font-semibold tracking-wider text-[#525866] uppercase">
+                    Live Results
+                  </p>
+                  <ul className="max-h-56 space-y-1.5 overflow-y-auto">
+                    {searchResults.map((item, rIdx) => {
+                      const entryIdx = matchingActions.length + rIdx;
+                      const active = entryIdx === selectedIdx;
+                      return (
+                        <li key={`${item.type}-${item.id}`}>
+                          <button
+                            type="button"
+                            onClick={() => executeEntry(commandEntries[entryIdx])}
+                            className={`flex min-h-[42px] w-full items-center justify-between gap-3 rounded-2xl border px-3.5 py-2 text-left transition-colors ${
+                              active
+                                ? 'border-[#111318] bg-[#111318] text-white'
+                                : 'border-[#E5E7EB] bg-white text-[#111318] hover:bg-[#F6F7F8]'
+                            }`}
+                          >
+                            <div className="min-w-0">
+                              <p className="truncate text-sm font-medium">{item.title}</p>
+                              {item.subtitle ? (
+                                <p
+                                  className={`truncate text-xs ${
+                                    active ? 'text-white/75' : 'text-[#525866]'
+                                  }`}
+                                >
+                                  {item.subtitle}
+                                </p>
+                              ) : null}
+                            </div>
+                            <Badge tone={active ? 'lime' : 'obsidian'}>{item.type}</Badge>
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+              )
+            ) : null}
+          </div>
+        </Modal>
+      </div>
     </ToastProvider>
   );
 }

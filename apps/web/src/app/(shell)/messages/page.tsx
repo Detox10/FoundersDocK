@@ -283,8 +283,8 @@ export default function MessagesPage() {
             />
           )}
 
-          <div className="grid gap-5 lg:grid-cols-[360px_minmax(0,1fr)]">
-            <div className="space-y-4">
+          <div className="grid grid-cols-1 gap-5 lg:grid-cols-[360px_minmax(0,1fr)]">
+            <div className="min-w-0 space-y-4">
               <Card className="space-y-3.5">
                 <div className="flex items-center gap-2">
                   <Users className="h-4 w-4 text-[#111318]" aria-hidden="true" />
@@ -405,7 +405,7 @@ export default function MessagesPage() {
               </Card>
             </div>
 
-            <Card className="flex min-h-[460px] flex-col justify-between gap-4">
+            <Card className="flex min-h-[460px] min-w-0 flex-col justify-between gap-4">
               <div className="space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E6E8EC] pb-3.5">
                   <div className="flex min-w-0 items-center gap-2.5">

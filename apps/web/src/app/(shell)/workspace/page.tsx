@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useSearchParams } from 'next/navigation';
 import {
   ArrowRight,
   CheckCircle2,
@@ -90,12 +91,22 @@ interface ContributionEvent {
   timestamp: string;
 }
 
-const TASK_COLUMNS: { status: TaskStatus; label: string; tone: 'neutral' | 'lime' | 'lavender' | 'success' }[] = [
+const TASK_COLUMNS: { status: TaskStatus; label: string; tone: 'neutral' | 'lime' | 'obsidian' | 'success' }[] = [
   { status: 'TODO', label: 'To Do', tone: 'neutral' },
   { status: 'IN_PROGRESS', label: 'In Progress', tone: 'lime' },
-  { status: 'IN_REVIEW', label: 'In Review', tone: 'lavender' },
+  { status: 'IN_REVIEW', label: 'In Review', tone: 'obsidian' },
   { status: 'DONE', label: 'Done', tone: 'success' },
 ];
+
+function NewProjectParamWatcher({ onNew }: { onNew: () => void }) {
+  const searchParams = useSearchParams();
+  useEffect(() => {
+    if (searchParams.get('new') === '1') {
+      onNew();
+    }
+  }, [searchParams, onNew]);
+  return null;
+}
 
 const NEXT_TASK_STATUS: Record<TaskStatus, { next: TaskStatus; label: string } | null> = {
   TODO: { next: 'IN_PROGRESS', label: 'Start' },
@@ -118,6 +129,10 @@ export default function WorkspacePage() {
   const [addingMilestone, setAddingMilestone] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
+
+  const openNewProjectForm = useCallback(() => {
+    setCreateOpen(true);
+  }, []);
 
   const [name, setName] = useState('');
   const [slug, setSlug] = useState('');
@@ -420,21 +435,37 @@ export default function WorkspacePage() {
 
   return (
     <div className="space-y-6">
+      <Suspense fallback={null}>
+        <NewProjectParamWatcher onNew={openNewProjectForm} />
+      </Suspense>
       <PageHeader
         title="Project Workspace"
         description="Coordinate builders, manage tasks on a 4-stage board, monitor milestones, and audit live project history."
         badge={
           selected ? (
             <div className="flex flex-wrap items-center gap-1.5">
-              <Badge tone="lavender" dot>
-                {selected.members.length} Members
-              </Badge>
-              <Badge tone="blue" dot>
-                {selected.tasks.length} Tasks
-              </Badge>
-              <Badge tone="lime" dot>
-                {selected.milestones.length} Milestones
-              </Badge>
+              {selected.members.length > 0 ? (
+                <Badge tone="obsidian" dot>
+                  {selected.members.length} {selected.members.length === 1 ? 'Member' : 'Members'}
+                </Badge>
+              ) : null}
+              {selected.tasks.length > 0 ? (
+                <Badge tone="neutral" dot>
+                  {selected.tasks.length} {selected.tasks.length === 1 ? 'Task' : 'Tasks'}
+                </Badge>
+              ) : null}
+              {selected.milestones.length > 0 ? (
+                <Badge tone="lime" dot>
+                  {selected.milestones.length} {selected.milestones.length === 1 ? 'Milestone' : 'Milestones'}
+                </Badge>
+              ) : null}
+              {selected.members.length === 0 &&
+              selected.tasks.length === 0 &&
+              selected.milestones.length === 0 ? (
+                <Badge tone="obsidian" dot>
+                  {selected.stage}
+                </Badge>
+              ) : null}
             </div>
           ) : (
             <Badge tone="obsidian" dot>

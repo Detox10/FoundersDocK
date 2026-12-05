@@ -404,62 +404,37 @@ export default function DiscoverPage() {
         description="Find builders, active project teams, and open opportunities matched transparently on real skills and location."
         badge={
           <div className="flex flex-wrap items-center gap-1.5">
-            <Badge tone="lavender" dot>
-              {builders.length} Builders
-            </Badge>
-            <Badge tone="blue" dot>
-              {projects.length} Projects
-            </Badge>
-            <Badge tone="warning" dot>
-              {opportunities.length} Opportunities
-            </Badge>
+            {builders.length > 0 ? (
+              <Badge tone="obsidian" dot>
+                {builders.length} {builders.length === 1 ? 'Builder' : 'Builders'}
+              </Badge>
+            ) : null}
+            {projects.length > 0 ? (
+              <Badge tone="neutral" dot>
+                {projects.length} {projects.length === 1 ? 'Project' : 'Projects'}
+              </Badge>
+            ) : null}
+            {opportunities.length > 0 ? (
+              <Badge tone="lime" dot>
+                {opportunities.length}{' '}
+                {opportunities.length === 1 ? 'Opportunity' : 'Opportunities'}
+              </Badge>
+            ) : null}
+            {builders.length === 0 && projects.length === 0 && opportunities.length === 0 ? (
+              <Badge tone="obsidian" dot>
+                Live Directory
+              </Badge>
+            ) : null}
           </div>
         }
         actions={
-          <Link href="/workspace">
+          <Link href="/workspace?new=1">
             <Button size="sm" variant="primary">
               Launch Workspace
             </Button>
           </Link>
         }
       />
-
-      {/* Compact 3-Tile Pastel Bento KPI Bar */}
-      <div className="grid gap-3 sm:grid-cols-3">
-        <Card tone="lavender" className="flex items-center justify-between gap-3 p-4">
-          <div>
-            <p className="text-xs font-medium text-[#111318]/80">Public Builders</p>
-            <p className="mt-1 text-2xl font-semibold tabular-nums text-[#111318]">
-              {builders.length}
-            </p>
-          </div>
-          <span className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-[#111318] text-white">
-            <Users className="h-4 w-4" aria-hidden="true" />
-          </span>
-        </Card>
-        <Card tone="sky" className="flex items-center justify-between gap-3 p-4">
-          <div>
-            <p className="text-xs font-medium text-[#111318]/80">Active Projects</p>
-            <p className="mt-1 text-2xl font-semibold tabular-nums text-[#111318]">
-              {projects.length}
-            </p>
-          </div>
-          <span className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-[#111318] text-white">
-            <FolderKanban className="h-4 w-4" aria-hidden="true" />
-          </span>
-        </Card>
-        <Card tone="sand" className="flex items-center justify-between gap-3 p-4">
-          <div>
-            <p className="text-xs font-medium text-[#111318]/80">Open Opportunities</p>
-            <p className="mt-1 text-2xl font-semibold tabular-nums text-[#111318]">
-              {opportunities.length}
-            </p>
-          </div>
-          <span className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-[#111318] text-white">
-            <Briefcase className="h-4 w-4" aria-hidden="true" />
-          </span>
-        </Card>
-      </div>
 
       <FilterToolbar className="sm:flex-col sm:items-stretch gap-3.5">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -748,7 +723,7 @@ export default function DiscoverPage() {
                     <div className="flex flex-wrap items-start justify-between gap-2">
                       <div className="min-w-0">
                         <div className="flex items-center gap-2">
-                          <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-2xl bg-[#DFF2FF] text-[#111318]">
+                          <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-2xl border border-[#E5E7EB] bg-[#F6F7F8] text-[#111318]">
                             <FolderKanban className="h-4 w-4" aria-hidden="true" />
                           </span>
                           <h2 className="break-words text-base font-semibold text-[#111318]">
@@ -779,7 +754,7 @@ export default function DiscoverPage() {
                       <div className="flex flex-wrap items-center gap-1.5">
                         <span className="text-[11px] font-medium text-[#4B5563]">Needed roles:</span>
                         {proj.requiredRoles.map((role) => (
-                          <Badge key={role} tone="lavender">
+                          <Badge key={role} tone="neutral">
                             {role}
                           </Badge>
                         ))}
@@ -830,7 +805,7 @@ export default function DiscoverPage() {
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div className="min-w-0">
                       <div className="flex items-center gap-2">
-                        <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-2xl bg-[#FEF0D7] text-[#111318]">
+                        <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-2xl border border-[#E5E7EB] bg-[#F6F7F8] text-[#111318]">
                           <Briefcase className="h-4 w-4" aria-hidden="true" />
                         </span>
                         <h2 className="break-words text-base font-semibold text-[#111318]">
