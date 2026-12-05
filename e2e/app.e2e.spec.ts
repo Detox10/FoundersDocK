@@ -2,7 +2,7 @@ import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
 
-const QA_SCREENSHOT_DIR = join(process.cwd(), 'test-results', 'v02-qa');
+const QA_SCREENSHOT_DIR = join(process.cwd(), 'test-results', 'bento-qa');
 
 test.describe('INNOVANTA 2.0 Full-Stack BUILD -> VALIDATE -> PROVE End-to-End Certification', () => {
   test('User A and User B complete onboarding, feed, UserPicker workspace, Validation Lab (+10/+5=15 Rep), public /u/[username], Realtime Live DM, and screenshots with zero 500s', async ({
@@ -161,7 +161,7 @@ test.describe('INNOVANTA 2.0 Full-Stack BUILD -> VALIDATE -> PROVE End-to-End Ce
     // User B opens /validate, inspects User A's campaign, and submits findings
     await pageB.goto('/validate');
     const campaignCardB = pageB
-      .locator('.grid > div', { hasText: campaignTitle })
+      .locator('.md\\:grid-cols-2 > div', { hasText: campaignTitle })
       .filter({ has: pageB.getByRole('button', { name: 'Inspect & Test' }) })
       .first();
     await expect(campaignCardB).toBeVisible({ timeout: 15000 });
@@ -179,7 +179,7 @@ test.describe('INNOVANTA 2.0 Full-Stack BUILD -> VALIDATE -> PROVE End-to-End Ce
     // User A marks submission HELPFUL (+10 Rep) and logs a linked Shipped Improvement
     await pageA.reload();
     const campaignCardA = pageA
-      .locator('.grid > div', { hasText: campaignTitle })
+      .locator('.md\\:grid-cols-2 > div', { hasText: campaignTitle })
       .filter({ has: pageA.getByRole('button', { name: 'Inspect & Test' }) })
       .first();
     await campaignCardA.getByRole('button', { name: 'Inspect & Test' }).click();
@@ -201,7 +201,7 @@ test.describe('INNOVANTA 2.0 Full-Stack BUILD -> VALIDATE -> PROVE End-to-End Ce
     // User B confirms Retest (+5 Rep)
     await pageB.reload();
     const campaignCardB2 = pageB
-      .locator('.grid > div', { hasText: campaignTitle })
+      .locator('.md\\:grid-cols-2 > div', { hasText: campaignTitle })
       .filter({ has: pageB.getByRole('button', { name: 'Inspect & Test' }) })
       .first();
     await campaignCardB2.getByRole('button', { name: 'Inspect & Test' }).click();

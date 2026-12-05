@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
+  ArrowRight,
   CheckCircle2,
   Clock,
   FolderKanban,
@@ -88,9 +89,9 @@ interface ContributionEvent {
   timestamp: string;
 }
 
-const TASK_COLUMNS: { status: TaskStatus; label: string; tone: 'neutral' | 'blue' | 'lavender' | 'success' }[] = [
+const TASK_COLUMNS: { status: TaskStatus; label: string; tone: 'neutral' | 'lime' | 'lavender' | 'success' }[] = [
   { status: 'TODO', label: 'To Do', tone: 'neutral' },
-  { status: 'IN_PROGRESS', label: 'In Progress', tone: 'blue' },
+  { status: 'IN_PROGRESS', label: 'In Progress', tone: 'lime' },
   { status: 'IN_REVIEW', label: 'In Review', tone: 'lavender' },
   { status: 'DONE', label: 'Done', tone: 'success' },
 ];
@@ -337,18 +338,23 @@ export default function WorkspacePage() {
 
   function renderTaskCard(task: ProjectTaskItem) {
     const nextAction = NEXT_TASK_STATUS[task.status];
+    const isActiveProgress = task.status === 'IN_PROGRESS';
     return (
       <div
         key={task.id}
-        className="space-y-2.5 rounded-xl border border-slate-200/90 bg-white p-3 shadow-[0_1px_2px_rgba(15,23,42,0.03)]"
+        className={`space-y-2.5 rounded-[20px] border p-3.5 shadow-[0_2px_8px_rgba(17,19,24,0.03)] ${
+          isActiveProgress
+            ? 'border-[#B6E13D] bg-[#C8F352] text-[#111318]'
+            : 'border-[#E6E8EC] bg-white text-[#111318]'
+        }`}
       >
         <div className="space-y-1">
-          <p className="break-words text-sm font-medium text-slate-900">{task.title}</p>
+          <p className="break-words text-sm font-semibold">{task.title}</p>
           {task.description ? (
-            <p className="break-words text-xs text-slate-600">{task.description}</p>
+            <p className="break-words text-xs text-[#111318]/80">{task.description}</p>
           ) : null}
           {task.dueAt ? (
-            <p className="inline-flex items-center gap-1 text-[11px] tabular-nums text-slate-500">
+            <p className="inline-flex items-center gap-1 text-[11px] tabular-nums text-[#111318]/75">
               <Clock className="h-3 w-3 shrink-0" aria-hidden="true" />
               Due {new Date(task.dueAt).toLocaleDateString()}
             </p>
@@ -360,7 +366,7 @@ export default function WorkspacePage() {
             aria-label={`Status for ${task.title}`}
             value={task.status}
             onChange={(e) => void handleTaskStatus(task.id, e.target.value as TaskStatus)}
-            className="min-h-[36px] rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-xs font-medium text-slate-700"
+            className="min-h-[36px] rounded-full border border-[#E2E5EB] bg-white px-2.5 py-1 text-xs font-medium text-[#111318]"
           >
             <option value="TODO">TODO</option>
             <option value="IN_PROGRESS">IN_PROGRESS</option>
@@ -371,13 +377,16 @@ export default function WorkspacePage() {
           {nextAction ? (
             <Button
               size="sm"
-              variant="secondary"
+              variant="primary"
               onClick={() => void handleTaskStatus(task.id, nextAction.next)}
             >
-              {nextAction.label}
+              <span>{nextAction.label}</span>
+              <ArrowRight className="h-3 w-3" aria-hidden="true" />
             </Button>
           ) : (
-            <Badge tone="success">Done</Badge>
+            <Badge tone="success" dot>
+              Done
+            </Badge>
           )}
         </div>
       </div>
@@ -388,11 +397,30 @@ export default function WorkspacePage() {
     <div className="space-y-6">
       <PageHeader
         title="Project Workspace"
-        description="Coordinate builders, track structured tasks, monitor real milestone completion, and inspect contribution history."
-        badge={<Badge tone="blue">BUILD</Badge>}
+        description="Coordinate builders, manage tasks on a 4-stage board, monitor milestones, and audit live project history."
+        badge={
+          selected ? (
+            <div className="flex flex-wrap items-center gap-1.5">
+              <Badge tone="lavender" dot>
+                {selected.members.length} Members
+              </Badge>
+              <Badge tone="blue" dot>
+                {selected.tasks.length} Tasks
+              </Badge>
+              <Badge tone="lime" dot>
+                {selected.milestones.length} Milestones
+              </Badge>
+            </div>
+          ) : (
+            <Badge tone="obsidian" dot>
+              BUILD
+            </Badge>
+          )
+        }
         actions={
           <Button
             size="sm"
+            variant="primary"
             onClick={() => setCreateOpen((prev) => !prev)}
             aria-expanded={showCreatePanel}
             aria-controls="create-project-panel"
@@ -411,7 +439,7 @@ export default function WorkspacePage() {
       {showCreatePanel ? (
         <Card id="create-project-panel" className="space-y-4">
           <div className="flex items-center justify-between gap-2">
-            <h2 className="text-base font-semibold text-slate-900">Create a project</h2>
+            <h2 className="text-base font-semibold text-[#111318]">Create a project</h2>
             {projects.length > 0 ? (
               <Button size="sm" variant="ghost" onClick={() => setCreateOpen(false)}>
                 Close
@@ -428,7 +456,7 @@ export default function WorkspacePage() {
                 placeholder="Project name"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                className="min-w-0 rounded-lg border border-slate-300 px-3 py-2 text-sm disabled:opacity-60"
+                className="min-w-0 rounded-2xl border border-[#E2E5EB] bg-[#F5F6F8]/60 px-3.5 py-2 text-sm disabled:opacity-60"
               />
               <input
                 type="text"
@@ -438,7 +466,7 @@ export default function WorkspacePage() {
                 placeholder="slug-lowercase-hyphens"
                 value={slug}
                 onChange={(e) => setSlug(e.target.value)}
-                className="min-w-0 rounded-lg border border-slate-300 px-3 py-2 text-sm disabled:opacity-60"
+                className="min-w-0 rounded-2xl border border-[#E2E5EB] bg-[#F5F6F8]/60 px-3.5 py-2 text-sm disabled:opacity-60"
               />
             </div>
             <textarea
@@ -449,10 +477,10 @@ export default function WorkspacePage() {
               placeholder="Project description and goals..."
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm disabled:opacity-60"
+              className="w-full rounded-2xl border border-[#E2E5EB] bg-[#F5F6F8]/60 px-3.5 py-2 text-sm disabled:opacity-60"
             />
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <label className="flex min-h-[36px] items-center gap-2 text-sm text-slate-700">
+              <label className="flex min-h-[38px] items-center gap-2 text-sm text-[#111318]">
                 <input
                   type="checkbox"
                   checked={isPrivate}
@@ -484,11 +512,11 @@ export default function WorkspacePage() {
         />
       ) : (
         <>
-          <Card tone="subtle" className="space-y-3 p-4">
+          <Card className="space-y-3 p-4">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div className="flex items-center gap-2">
-                <FolderKanban className="h-4 w-4 text-sky-600" aria-hidden="true" />
-                <span className="text-sm font-semibold text-slate-900">
+                <FolderKanban className="h-4 w-4 text-[#111318]" aria-hidden="true" />
+                <span className="text-sm font-semibold text-[#111318]">
                   Workspaces ({projects.length})
                 </span>
               </div>
@@ -498,7 +526,7 @@ export default function WorkspacePage() {
                 onChange={(e) => {
                   if (e.target.value) void openProject(e.target.value);
                 }}
-                className="min-h-[36px] w-full rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-sm sm:w-72"
+                className="min-h-[38px] w-full rounded-full border border-[#E2E5EB] bg-[#F5F6F8] px-4 py-1.5 text-sm sm:w-72"
               >
                 {projects.map((p) => (
                   <option key={p.id} value={p.id}>
@@ -514,19 +542,25 @@ export default function WorkspacePage() {
                 return (
                   <CalmReveal key={p.id} delay={Math.min(idx * 0.02, 0.1)}>
                     <div
-                      className={`flex items-center justify-between gap-3 rounded-xl border p-3 transition-colors ${
+                      className={`flex items-center justify-between gap-3 rounded-2xl border p-3 transition-colors ${
                         isSelected
-                          ? 'border-sky-300 bg-sky-50/70'
-                          : 'border-slate-200/80 bg-white hover:border-slate-300'
+                          ? 'border-[#111318] bg-[#111318] text-white'
+                          : 'border-[#E6E8EC] bg-[#F5F6F8]/70 text-[#111318] hover:border-[#111318]/25'
                       }`}
                     >
                       <div className="min-w-0 flex-1">
-                        <h3 className="truncate text-sm font-semibold text-slate-900">{p.name}</h3>
-                        <p className="truncate font-mono text-[11px] text-slate-500">/{p.slug}</p>
+                        <h3 className="truncate text-sm font-semibold">{p.name}</h3>
+                        <p
+                          className={`truncate font-mono text-[11px] ${
+                            isSelected ? 'text-[#C8F352]' : 'text-[#4B5563]'
+                          }`}
+                        >
+                          /{p.slug}
+                        </p>
                       </div>
                       <Button
                         size="sm"
-                        variant={isSelected ? 'primary' : 'secondary'}
+                        variant={isSelected ? 'accent' : 'secondary'}
                         onClick={() => void openProject(p.id)}
                       >
                         {isSelected ? 'Active' : 'Open'}
@@ -539,105 +573,309 @@ export default function WorkspacePage() {
           </Card>
 
           {selected ? (
-            <div className="space-y-6">
-              {/* 1. Executive Project Overview Header */}
-              <Card tone="accent" className="space-y-4">
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div className="min-w-0 space-y-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <h2 className="break-words text-xl font-semibold tracking-tight text-slate-900">
-                        {selected.name}
-                      </h2>
-                      <Badge tone="lavender">{selected.stage}</Badge>
-                      <Badge tone="neutral">{selected.status}</Badge>
-                      <Badge tone={selected.isPrivate ? 'warning' : 'cyan'}>
-                        {selected.isPrivate ? (
-                          <>
-                            <Lock className="h-3 w-3" aria-hidden="true" />
-                            Private
-                          </>
-                        ) : (
-                          <>
-                            <Unlock className="h-3 w-3" aria-hidden="true" />
-                            Public
-                          </>
-                        )}
+            <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
+              {/* Main Column */}
+              <div className="min-w-0 space-y-6">
+                {/* Executive Project Overview Card */}
+                <Card className="space-y-5">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="min-w-0 space-y-1.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h2 className="break-words text-xl font-semibold tracking-tight text-[#111318]">
+                          {selected.name}
+                        </h2>
+                        <Badge tone="obsidian">{selected.stage}</Badge>
+                        <Badge tone="neutral">{selected.status}</Badge>
+                        <Badge tone={selected.isPrivate ? 'warning' : 'blue'}>
+                          {selected.isPrivate ? (
+                            <>
+                              <Lock className="h-3 w-3" aria-hidden="true" />
+                              Private
+                            </>
+                          ) : (
+                            <>
+                              <Unlock className="h-3 w-3" aria-hidden="true" />
+                              Public
+                            </>
+                          )}
+                        </Badge>
+                      </div>
+                      <p className="break-words text-sm leading-relaxed text-[#4B5563]">
+                        {selected.description}
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Segmented Lime / Obsidian Milestone Progress Bar */}
+                  <div className="space-y-3 rounded-2xl border border-[#E5E7EB] bg-[#F5F6F8]/80 p-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <CheckCircle2 className="h-4 w-4 text-[#111318]" aria-hidden="true" />
+                        <h3 className="text-sm font-semibold text-[#111318]">
+                          Milestone Progress
+                        </h3>
+                      </div>
+                      <Badge tone="lime" dot className="tabular-nums">
+                        {milestoneStats.percent}% complete
                       </Badge>
                     </div>
-                    <p className="break-words text-sm leading-relaxed text-slate-600">
-                      {selected.description}
+
+                    <div
+                      role="progressbar"
+                      aria-label="Milestone completion progress"
+                      aria-valuemin={0}
+                      aria-valuemax={100}
+                      aria-valuenow={milestoneStats.percent}
+                      className="h-3 w-full overflow-hidden rounded-full bg-[#111318]/10 p-0.5"
+                    >
+                      <div
+                        className="h-full rounded-full bg-[#111318] transition-all duration-300"
+                        style={{ width: `${milestoneStats.percent}%` }}
+                      />
+                    </div>
+                    <p className="text-xs tabular-nums text-[#4B5563]">
+                      {milestoneStats.total === 0
+                        ? '0% — Add your first milestone below to track project delivery.'
+                        : `${milestoneStats.completed} of ${milestoneStats.total} milestones completed`}
                     </p>
-                  </div>
 
-                  <div className="flex flex-wrap gap-2 text-xs text-slate-600">
-                    <span className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-white px-3 py-1 font-medium">
-                      <Users className="h-3.5 w-3.5 text-sky-600" aria-hidden="true" />
-                      {selected.members.length} members
-                    </span>
-                    <span className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-white px-3 py-1 font-medium tabular-nums">
-                      <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" aria-hidden="true" />
-                      {milestoneStats.completed}/{milestoneStats.total} milestones
-                    </span>
-                  </div>
-                </div>
-              </Card>
+                    <form onSubmit={handleCreateMilestone} className="flex flex-col gap-2 pt-1 sm:flex-row">
+                      <input
+                        type="text"
+                        required
+                        disabled={addingMilestone}
+                        placeholder="New milestone..."
+                        value={milestoneTitle}
+                        onChange={(e) => setMilestoneTitle(e.target.value)}
+                        className="w-full min-w-0 rounded-full border border-[#E2E5EB] bg-white px-4 py-1.5 text-sm disabled:opacity-60 sm:flex-1"
+                      />
+                      <Button type="submit" size="sm" disabled={addingMilestone}>
+                        {addingMilestone ? 'Adding...' : 'Add milestone'}
+                      </Button>
+                    </form>
 
-              <div className="grid gap-6 lg:grid-cols-2">
-                {/* 2. Team Roster & UserPicker Invite */}
-                <Card className="space-y-4">
-                  <div className="flex items-center justify-between gap-2">
-                    <h3 className="text-base font-semibold text-slate-900">
-                      Team members ({selected.members.length})
-                    </h3>
-                    <Badge tone="neutral">Roster</Badge>
-                  </div>
-
-                  <ul className="space-y-2">
-                    {selected.members.map((m) => (
-                      <li
-                        key={m.id}
-                        className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200/80 bg-slate-50/70 px-3 py-2"
-                      >
-                        <div className="flex min-w-0 items-center gap-2.5">
-                          <Avatar name={m.user.profile?.displayName ?? 'Member'} size="sm" />
-                          <div className="min-w-0">
-                            <p className="truncate text-sm font-medium text-slate-900">
-                              {m.user.profile?.displayName ?? 'Member'}
-                            </p>
-                            {m.user.profile?.headline ? (
-                              <p className="truncate text-xs text-slate-500">
-                                {m.user.profile.headline}
-                              </p>
-                            ) : null}
-                          </div>
-                        </div>
-
-                        <div className="flex items-center gap-2">
-                          <Badge tone={m.role === 'OWNER' ? 'blue' : 'neutral'}>{m.role}</Badge>
-                          {m.role !== 'OWNER' ? (
+                    {selected.milestones.length > 0 ? (
+                      <ul className="space-y-2 pt-1">
+                        {selected.milestones.map((m) => (
+                          <li
+                            key={m.id}
+                            className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#E6E8EC] bg-white px-3.5 py-2 text-sm"
+                          >
+                            <div className="min-w-0 flex-1">
+                              <span
+                                className={`block break-words font-medium ${
+                                  m.completedAt
+                                    ? 'text-[#6B7280] line-through'
+                                    : 'text-[#111318]'
+                                }`}
+                              >
+                                {m.title}
+                              </span>
+                              {m.completedAt ? (
+                                <span className="text-[11px] font-medium text-emerald-700">
+                                  Completed {new Date(m.completedAt).toLocaleDateString()}
+                                </span>
+                              ) : m.dueAt ? (
+                                <span className="text-[11px] text-[#4B5563]">
+                                  Due {new Date(m.dueAt).toLocaleDateString()}
+                                </span>
+                              ) : null}
+                            </div>
                             <Button
                               size="sm"
-                              variant="ghost"
-                              className="text-red-600 hover:bg-red-50 hover:text-red-700"
-                              onClick={async () => {
-                                try {
-                                  await apiFetch(`/projects/${selected.id}/members/${m.userId}`, {
-                                    method: 'DELETE',
-                                  });
-                                  await openProject(selected.id);
-                                } catch (err) {
-                                  setError(err);
-                                }
-                              }}
+                              variant={m.completedAt ? 'secondary' : 'primary'}
+                              onClick={() => void handleToggleMilestone(m.id, !m.completedAt)}
                             >
-                              Remove
+                              {m.completedAt ? 'Reopen' : 'Mark complete'}
                             </Button>
-                          ) : null}
-                        </div>
-                      </li>
-                    ))}
-                  </ul>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : null}
+                  </div>
+                </Card>
 
+                {/* Bento 4-Column Task Board */}
+                <Card className="space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h3 className="text-base font-semibold text-[#111318]">Task Board</h3>
+                      <p className="text-xs text-[#4B5563]">
+                        Active In Progress items highlight cleanly in lime; progress items with one click.
+                      </p>
+                    </div>
+                    <Badge tone="obsidian">{selected.tasks.length} tasks</Badge>
+                  </div>
+
+                  <form onSubmit={handleCreateTask} className="flex flex-col gap-2 sm:flex-row">
+                    <input
+                      type="text"
+                      required
+                      disabled={addingTask}
+                      placeholder="New task title..."
+                      value={taskTitle}
+                      onChange={(e) => setTaskTitle(e.target.value)}
+                      className="w-full min-w-0 rounded-full border border-[#E2E5EB] bg-[#F5F6F8]/70 px-4 py-2 text-sm disabled:opacity-60 sm:flex-1"
+                    />
+                    <Button type="submit" size="sm" disabled={addingTask}>
+                      {addingTask ? 'Adding...' : 'Add task'}
+                    </Button>
+                  </form>
+
+                  {/* Mobile status tabs */}
+                  <div className="space-y-3 lg:hidden">
+                    <div
+                      role="tablist"
+                      aria-label="Task status columns"
+                      className="grid grid-cols-2 gap-1.5 rounded-2xl border border-[#E5E7EB] bg-[#F5F6F8] p-1"
+                    >
+                      {TASK_COLUMNS.map(({ status, label }) => {
+                        const active = mobileTaskTab === status;
+                        const count = tasksByStatus[status].length;
+                        return (
+                          <button
+                            key={status}
+                            type="button"
+                            role="tab"
+                            aria-selected={active}
+                            onClick={() => setMobileTaskTab(status)}
+                            className={`min-h-[38px] rounded-full px-2 py-1.5 text-xs font-medium transition-colors ${
+                              active
+                                ? 'bg-[#111318] text-white shadow-sm'
+                                : 'text-[#4B5563] hover:text-[#111318]'
+                            }`}
+                          >
+                            {label} ({count})
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <div className="space-y-2.5">
+                      {tasksByStatus[mobileTaskTab].length === 0 ? (
+                        <p className="rounded-2xl border border-dashed border-[#E5E7EB] p-4 text-center text-xs text-[#4B5563]">
+                          No tasks in {mobileTaskTab}.
+                        </p>
+                      ) : (
+                        tasksByStatus[mobileTaskTab].map((task) => renderTaskCard(task))
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Desktop 4-column Task Board */}
+                  <div className="hidden gap-3.5 lg:grid lg:grid-cols-4">
+                    {TASK_COLUMNS.map(({ status, label, tone }) => (
+                      <div
+                        key={status}
+                        className="flex min-w-0 flex-col gap-2.5 rounded-[22px] border border-[#E5E7EB] bg-[#F5F6F8] p-3"
+                      >
+                        <div className="flex items-center justify-between gap-2 px-1">
+                          <span className="text-xs font-semibold tracking-wide text-[#111318] uppercase">
+                            {label}
+                          </span>
+                          <Badge tone={tone}>{tasksByStatus[status].length}</Badge>
+                        </div>
+                        {tasksByStatus[status].length === 0 ? (
+                          <p className="rounded-2xl border border-dashed border-[#D1D5DB] bg-white/70 p-3 text-center text-xs text-[#6B7280]">
+                            Empty
+                          </p>
+                        ) : (
+                          <div className="space-y-2.5">
+                            {tasksByStatus[status].map((task) => renderTaskCard(task))}
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </Card>
+              </div>
+
+              {/* Right Rail: Dark Obsidian Workspace Summary + Collaborator Roster + History */}
+              <aside aria-label="Workspace Summary and Team" className="min-w-0 space-y-5">
+                <Card tone="obsidian" className="space-y-5">
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="text-base font-semibold text-white">Workspace Summary</h3>
+                    <Badge tone="lime" dot>
+                      {selected.stage}
+                    </Badge>
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-2 text-center">
+                    <div className="rounded-2xl border border-white/10 bg-[#1B1F27] p-2.5">
+                      <p className="text-lg font-semibold tabular-nums text-[#C8F352]">
+                        {milestoneStats.percent}%
+                      </p>
+                      <p className="text-[10px] text-slate-300">Delivered</p>
+                    </div>
+                    <div className="rounded-2xl border border-white/10 bg-[#1B1F27] p-2.5">
+                      <p className="text-lg font-semibold tabular-nums text-white">
+                        {selected.members.length}
+                      </p>
+                      <p className="text-[10px] text-slate-300">Builders</p>
+                    </div>
+                    <div className="rounded-2xl border border-white/10 bg-[#1B1F27] p-2.5">
+                      <p className="text-lg font-semibold tabular-nums text-white">
+                        {tasksByStatus.DONE.length}/{selected.tasks.length}
+                      </p>
+                      <p className="text-[10px] text-slate-300">Tasks Done</p>
+                    </div>
+                  </div>
+
+                  <div className="space-y-2.5">
+                    <div className="flex items-center justify-between">
+                      <h4 className="inline-flex items-center gap-1.5 text-xs font-semibold text-white">
+                        <Users className="h-3.5 w-3.5 text-[#C8F352]" aria-hidden="true" />
+                        Team members ({selected.members.length})
+                      </h4>
+                    </div>
+
+                    <ul className="space-y-2">
+                      {selected.members.map((m) => (
+                        <li
+                          key={m.id}
+                          className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-white/10 bg-[#1B1F27] px-3 py-2"
+                        >
+                          <div className="flex min-w-0 items-center gap-2">
+                            <Avatar name={m.user.profile?.displayName ?? 'Member'} size="sm" />
+                            <div className="min-w-0">
+                              <p className="truncate text-xs font-medium text-white">
+                                {m.user.profile?.displayName ?? 'Member'}
+                              </p>
+                              {m.user.profile?.headline ? (
+                                <p className="truncate text-[11px] text-slate-300">
+                                  {m.user.profile.headline}
+                                </p>
+                              ) : null}
+                            </div>
+                          </div>
+
+                          <div className="flex items-center gap-1.5">
+                            <Badge tone={m.role === 'OWNER' ? 'lime' : 'neutral'}>{m.role}</Badge>
+                            {m.role !== 'OWNER' ? (
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                className="text-red-300 hover:bg-red-950/50 hover:text-red-200"
+                                onClick={async () => {
+                                  try {
+                                    await apiFetch(`/projects/${selected.id}/members/${m.userId}`, {
+                                      method: 'DELETE',
+                                    });
+                                    await openProject(selected.id);
+                                  } catch (err) {
+                                    setError(err);
+                                  }
+                                }}
+                              >
+                                Remove
+                              </Button>
+                            ) : null}
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+
+                  {/* Clean nested white card so UserPicker remains high-contrast */}
                   <form
                     onSubmit={async (e) => {
                       e.preventDefault();
@@ -660,7 +898,7 @@ export default function WorkspacePage() {
                         setAddingMember(false);
                       }
                     }}
-                    className="space-y-2 border-t border-slate-100 pt-3"
+                    className="space-y-3 rounded-[20px] bg-white p-3.5 text-[#111318]"
                   >
                     <UserPicker
                       mode="single"
@@ -680,7 +918,7 @@ export default function WorkspacePage() {
                         onChange={(e) =>
                           setMemberRole(e.target.value as 'CONTRIBUTOR' | 'MAINTAINER')
                         }
-                        className="min-h-[36px] rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm disabled:opacity-60"
+                        className="min-h-[38px] rounded-full border border-[#E2E5EB] bg-[#F5F6F8] px-3 py-1.5 text-xs font-medium text-[#111318] disabled:opacity-60"
                       >
                         <option value="CONTRIBUTOR">CONTRIBUTOR</option>
                         <option value="MAINTAINER">MAINTAINER</option>
@@ -688,7 +926,7 @@ export default function WorkspacePage() {
                       <Button
                         type="submit"
                         size="sm"
-                        variant="secondary"
+                        variant="primary"
                         disabled={addingMember || selectedCollaborator.length === 0}
                       >
                         {addingMember ? 'Adding...' : 'Add member'}
@@ -697,226 +935,44 @@ export default function WorkspacePage() {
                   </form>
                 </Card>
 
-                {/* 3. Milestone Progress Bar & Tracker */}
-                <Card className="space-y-4">
+                {/* Contribution History White Card */}
+                <Card className="space-y-3.5">
                   <div className="flex items-center justify-between gap-2">
-                    <h3 className="text-base font-semibold text-slate-900">Milestones</h3>
-                    <Badge tone="cyan" className="tabular-nums">
-                      {milestoneStats.percent}% complete
+                    <div className="flex items-center gap-2">
+                      <History className="h-4 w-4 text-[#111318]" aria-hidden="true" />
+                      <h3 className="text-sm font-semibold text-[#111318]">Contribution History</h3>
+                    </div>
+                    <Badge tone="neutral" dot>
+                      Live
                     </Badge>
                   </div>
 
-                  <div className="space-y-1.5">
-                    <div
-                      role="progressbar"
-                      aria-label="Milestone completion progress"
-                      aria-valuemin={0}
-                      aria-valuemax={100}
-                      aria-valuenow={milestoneStats.percent}
-                      className="h-2.5 w-full overflow-hidden rounded-full bg-slate-100"
-                    >
-                      <div
-                        className="h-full rounded-full bg-gradient-to-r from-sky-600 to-cyan-500 transition-all duration-300"
-                        style={{ width: `${milestoneStats.percent}%` }}
-                      />
-                    </div>
-                    <p className="text-xs tabular-nums text-slate-500">
-                      {milestoneStats.total === 0
-                        ? '0% — Add your first milestone below to track project delivery.'
-                        : `${milestoneStats.completed} of ${milestoneStats.total} milestones completed`}
-                    </p>
-                  </div>
-
-                  <form onSubmit={handleCreateMilestone} className="flex flex-col gap-2 sm:flex-row">
-                    <input
-                      type="text"
-                      required
-                      disabled={addingMilestone}
-                      placeholder="New milestone..."
-                      value={milestoneTitle}
-                      onChange={(e) => setMilestoneTitle(e.target.value)}
-                      className="w-full min-w-0 rounded-lg border border-slate-300 px-3 py-1.5 text-sm disabled:opacity-60 sm:flex-1"
-                    />
-                    <Button type="submit" size="sm" disabled={addingMilestone}>
-                      {addingMilestone ? 'Adding...' : 'Add milestone'}
-                    </Button>
-                  </form>
-
-                  {selected.milestones.length === 0 ? (
+                  {contributionHistory.length === 0 ? (
                     <StateNotice
                       kind="empty"
-                      title="No milestones yet"
-                      description="Break launch goals into measurable milestones above."
+                      title="No project activity recorded yet"
+                      description="Create tasks, complete milestones, or add collaborators to populate history."
                     />
                   ) : (
                     <ul className="space-y-2">
-                      {selected.milestones.map((m) => (
+                      {contributionHistory.slice(0, 10).map((event) => (
                         <li
-                          key={m.id}
-                          className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200/80 bg-slate-50/50 px-3 py-2 text-sm"
+                          key={event.id}
+                          className="rounded-2xl border border-[#E6E8EC] bg-[#F5F6F8]/70 px-3 py-2 text-xs"
                         >
-                          <div className="min-w-0 flex-1">
-                            <span
-                              className={`block break-words font-medium ${
-                                m.completedAt ? 'text-slate-400 line-through' : 'text-slate-800'
-                              }`}
-                            >
-                              {m.title}
+                          <p className="break-words font-medium text-[#111318]">{event.title}</p>
+                          <div className="mt-0.5 flex flex-wrap items-center justify-between gap-1 text-[11px] text-[#4B5563]">
+                            <span>{event.detail}</span>
+                            <span className="tabular-nums">
+                              {new Date(event.timestamp).toLocaleDateString()}
                             </span>
-                            {m.completedAt ? (
-                              <span className="text-[11px] text-emerald-700">
-                                Completed {new Date(m.completedAt).toLocaleDateString()}
-                              </span>
-                            ) : m.dueAt ? (
-                              <span className="text-[11px] text-slate-500">
-                                Due {new Date(m.dueAt).toLocaleDateString()}
-                              </span>
-                            ) : null}
                           </div>
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() => void handleToggleMilestone(m.id, !m.completedAt)}
-                          >
-                            {m.completedAt ? 'Reopen' : 'Mark complete'}
-                          </Button>
                         </li>
                       ))}
                     </ul>
                   )}
                 </Card>
-              </div>
-
-              {/* 4. Structured Task Board (4 columns on desktop, status tabs on 390px mobile) */}
-              <Card className="space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <h3 className="text-base font-semibold text-slate-900">Task Board</h3>
-                    <p className="text-xs text-slate-500">
-                      Organized across verified workflow statuses: To Do, In Progress, In Review, Done.
-                    </p>
-                  </div>
-                  <Badge tone="neutral">{selected.tasks.length} tasks</Badge>
-                </div>
-
-                <form onSubmit={handleCreateTask} className="flex flex-col gap-2 sm:flex-row">
-                  <input
-                    type="text"
-                    required
-                    disabled={addingTask}
-                    placeholder="New task title..."
-                    value={taskTitle}
-                    onChange={(e) => setTaskTitle(e.target.value)}
-                    className="w-full min-w-0 rounded-lg border border-slate-300 px-3 py-2 text-sm disabled:opacity-60 sm:flex-1"
-                  />
-                  <Button type="submit" size="sm" disabled={addingTask}>
-                    {addingTask ? 'Adding...' : 'Add task'}
-                  </Button>
-                </form>
-
-                {/* Mobile status tabs */}
-                <div className="space-y-3 lg:hidden">
-                  <div
-                    role="tablist"
-                    aria-label="Task status columns"
-                    className="grid grid-cols-2 gap-1.5 rounded-xl border border-slate-200 bg-slate-100/80 p-1"
-                  >
-                    {TASK_COLUMNS.map(({ status, label }) => {
-                      const active = mobileTaskTab === status;
-                      const count = tasksByStatus[status].length;
-                      return (
-                        <button
-                          key={status}
-                          type="button"
-                          role="tab"
-                          aria-selected={active}
-                          onClick={() => setMobileTaskTab(status)}
-                          className={`min-h-[36px] rounded-lg px-2 py-1.5 text-xs font-medium transition-colors ${
-                            active
-                              ? 'bg-white text-slate-900 shadow-sm'
-                              : 'text-slate-600 hover:text-slate-900'
-                          }`}
-                        >
-                          {label} ({count})
-                        </button>
-                      );
-                    })}
-                  </div>
-                  <div className="space-y-2.5">
-                    {tasksByStatus[mobileTaskTab].length === 0 ? (
-                      <p className="rounded-xl border border-dashed border-slate-200 p-4 text-center text-xs text-slate-500">
-                        No tasks in {mobileTaskTab}.
-                      </p>
-                    ) : (
-                      tasksByStatus[mobileTaskTab].map((task) => renderTaskCard(task))
-                    )}
-                  </div>
-                </div>
-
-                {/* Desktop 4-column Task Board */}
-                <div className="hidden gap-4 lg:grid lg:grid-cols-4">
-                  {TASK_COLUMNS.map(({ status, label, tone }) => (
-                    <div
-                      key={status}
-                      className="flex min-w-0 flex-col gap-2.5 rounded-2xl border border-slate-200/80 bg-slate-50/70 p-3"
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-semibold tracking-wide text-slate-700 uppercase">
-                          {label}
-                        </span>
-                        <Badge tone={tone}>{tasksByStatus[status].length}</Badge>
-                      </div>
-                      {tasksByStatus[status].length === 0 ? (
-                        <p className="rounded-xl border border-dashed border-slate-200 bg-white/60 p-3 text-center text-xs text-slate-400">
-                          Empty
-                        </p>
-                      ) : (
-                        <div className="space-y-2.5">
-                          {tasksByStatus[status].map((task) => renderTaskCard(task))}
-                        </div>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              </Card>
-
-              {/* 5. Real Contribution History */}
-              <Card className="space-y-4">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <History className="h-4 w-4 text-sky-600" aria-hidden="true" />
-                    <h3 className="text-base font-semibold text-slate-900">
-                      Contribution History
-                    </h3>
-                  </div>
-                  <Badge tone="neutral">Live Activity</Badge>
-                </div>
-
-                {contributionHistory.length === 0 ? (
-                  <StateNotice
-                    kind="empty"
-                    title="No project activity recorded yet"
-                    description="Create tasks, complete milestones, or add collaborators to populate history."
-                  />
-                ) : (
-                  <ul className="space-y-2">
-                    {contributionHistory.slice(0, 12).map((event) => (
-                      <li
-                        key={event.id}
-                        className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200/80 bg-slate-50/50 px-3 py-2 text-xs"
-                      >
-                        <div className="min-w-0">
-                          <p className="break-words font-medium text-slate-900">{event.title}</p>
-                          <p className="text-slate-500">{event.detail}</p>
-                        </div>
-                        <span className="shrink-0 tabular-nums text-slate-500">
-                          {new Date(event.timestamp).toLocaleString()}
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </Card>
+              </aside>
             </div>
           ) : null}
         </>

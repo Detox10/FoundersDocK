@@ -219,7 +219,7 @@ export function UserPicker({
 
   return (
     <div ref={containerRef} className="relative w-full min-w-0 space-y-2">
-      <label htmlFor={inputId} className="block text-xs font-medium text-slate-700">
+      <label htmlFor={inputId} className="block text-xs font-medium text-[#4B5563]">
         {label}
       </label>
 
@@ -228,12 +228,12 @@ export function UserPicker({
           {value.map((user) => (
             <span
               key={user.id}
-              className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-sky-200/80 bg-sky-50/90 py-1 pr-1.5 pl-2 text-xs font-medium text-sky-900"
+              className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-[#E2E5EB] bg-[#EEF0F4] py-1 pr-1.5 pl-2 text-xs font-medium text-[#111318]"
             >
               <Avatar name={user.displayName} size="sm" />
               <span className="truncate">{user.displayName}</span>
               {user.username ? (
-                <span className="hidden truncate text-[11px] text-sky-700 sm:inline">
+                <span className="hidden truncate text-[11px] text-[#4B5563] sm:inline">
                   @{user.username}
                 </span>
               ) : null}
@@ -242,7 +242,7 @@ export function UserPicker({
                 disabled={disabled}
                 aria-label={`Remove ${user.displayName}`}
                 onClick={() => removeUser(user.id)}
-                className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-sky-700 transition-colors hover:bg-sky-200/70 hover:text-sky-950 disabled:opacity-50"
+                className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-[#4B5563] transition-colors hover:bg-[#111318]/10 hover:text-[#111318] disabled:opacity-50"
               >
                 <X className="h-3 w-3" aria-hidden="true" />
               </button>
@@ -253,7 +253,7 @@ export function UserPicker({
 
       <div className="relative">
         <Search
-          className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400"
+          className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#4B5563]"
           aria-hidden="true"
         />
         <input
@@ -288,7 +288,7 @@ export function UserPicker({
               selectUser(options[activeIndex]);
             }
           }}
-          className="w-full min-w-0 rounded-lg border border-slate-300 bg-white py-2 pr-3 pl-9 text-sm text-slate-900 placeholder:text-slate-400 focus:border-sky-500 focus:outline-none disabled:opacity-60"
+          className="w-full min-w-0 rounded-full border border-[#E2E5EB] bg-[#F5F6F8]/60 py-2 pr-4 pl-10 text-sm text-[#111318] placeholder:text-[#4B5563]/70 focus:border-[#111318] focus:bg-white focus:outline-none disabled:opacity-60"
         />
       </div>
 
@@ -297,17 +297,17 @@ export function UserPicker({
           id={listboxId}
           role="listbox"
           aria-label="Builder search results"
-          className="absolute right-0 left-0 z-30 mt-1 max-h-64 overflow-y-auto rounded-xl border border-slate-200/90 bg-white/95 p-1.5 shadow-lg shadow-slate-900/10 backdrop-blur-xl"
+          className="absolute right-0 left-0 z-30 mt-1.5 max-h-64 overflow-y-auto rounded-2xl border border-[#E6E8EC] bg-white p-1.5 shadow-[0_12px_32px_rgba(17,19,24,0.12)]"
         >
           {loading ? (
             <div className="space-y-1.5 p-1" aria-label="Searching builders">
-              <p className="px-2 text-xs text-slate-500">Searching builders...</p>
+              <p className="px-2 text-xs text-[#4B5563]">Searching builders...</p>
               <TableRowSkeleton />
             </div>
           ) : searchError ? (
             <p className="px-3 py-2 text-xs text-red-700">{searchError}</p>
           ) : options.length === 0 ? (
-            <p className="px-3 py-2 text-xs text-slate-500">
+            <p className="px-3 py-2 text-xs text-[#4B5563]">
               No builders found matching your query
             </p>
           ) : (
@@ -317,30 +317,49 @@ export function UserPicker({
                   <button
                     type="button"
                     onClick={() => selectUser(user)}
-                    className={`flex w-full items-start justify-between gap-2 rounded-lg px-2.5 py-2 text-left transition-colors ${
-                      idx === activeIndex ? 'bg-sky-50 text-sky-900' : 'hover:bg-slate-100/80'
+                    className={`flex w-full items-start justify-between gap-2 rounded-xl px-2.5 py-2 text-left transition-colors ${
+                      idx === activeIndex
+                        ? 'bg-[#111318] text-white'
+                        : 'text-[#111318] hover:bg-[#F5F6F8]'
                     }`}
                   >
                     <div className="flex min-w-0 items-start gap-2.5">
                       <Avatar name={user.displayName} size="sm" />
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="truncate text-sm font-medium text-slate-900">
+                          <span
+                            className={`truncate text-sm font-medium ${
+                              idx === activeIndex ? 'text-white' : 'text-[#111318]'
+                            }`}
+                          >
                             {user.displayName}
                           </span>
                           {user.username ? (
-                            <span className="truncate text-xs text-slate-500">
+                            <span
+                              className={`truncate text-xs ${
+                                idx === activeIndex ? 'text-white/75' : 'text-[#4B5563]'
+                              }`}
+                            >
                               @{user.username}
                             </span>
                           ) : null}
                         </div>
                         {user.headline ? (
-                          <p className="truncate text-xs text-slate-600">{user.headline}</p>
+                          <p
+                            className={`truncate text-xs ${
+                              idx === activeIndex ? 'text-white/80' : 'text-[#4B5563]'
+                            }`}
+                          >
+                            {user.headline}
+                          </p>
                         ) : null}
                         {user.skills && user.skills.length > 0 ? (
                           <div className="mt-1 flex flex-wrap gap-1">
                             {user.skills.slice(0, 3).map((skill) => (
-                              <Badge key={skill} tone="neutral">
+                              <Badge
+                                key={skill}
+                                tone={idx === activeIndex ? 'lime' : 'neutral'}
+                              >
                                 {skill}
                               </Badge>
                             ))}
@@ -349,7 +368,9 @@ export function UserPicker({
                       </div>
                     </div>
                     {user.source === 'connection' ? (
-                      <Badge tone="blue">Connected</Badge>
+                      <Badge tone={idx === activeIndex ? 'lime' : 'obsidian'} dot>
+                        Connected
+                      </Badge>
                     ) : null}
                   </button>
                 </li>

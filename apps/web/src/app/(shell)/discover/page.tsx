@@ -2,7 +2,16 @@
 
 import Link from 'next/link';
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { ArrowRight, Briefcase, ExternalLink, FolderKanban, MapPin, Sparkles, UserPlus, Users } from 'lucide-react';
+import {
+  ArrowRight,
+  ArrowUpRight,
+  Briefcase,
+  FolderKanban,
+  MapPin,
+  Sparkles,
+  UserPlus,
+  Users,
+} from 'lucide-react';
 import {
   Avatar,
   Badge,
@@ -15,7 +24,6 @@ import {
   StateNotice,
 } from '@innovanta/ui';
 import type { JourneyStage } from '@innovanta/types';
-import { SharedActivePill } from '../../../components/motion/MotionSystem';
 import { ApiErrorBanner } from '../../../components/ApiErrorBanner';
 import { apiFetch, buildQueryPath, type CursorPage } from '../../../lib/api';
 import { safeExternalUrl } from '../../../lib/url';
@@ -92,9 +100,7 @@ function normalizeSet(values: string[] | undefined): Map<string, string> {
   const map = new Map<string, string>();
   for (const raw of values ?? []) {
     const clean = raw.trim();
-    if (clean) {
-      map.set(clean.toLowerCase(), clean);
-    }
+    if (clean) map.set(clean.toLowerCase(), clean);
   }
   return map;
 }
@@ -122,16 +128,18 @@ export default function DiscoverPage() {
 
   useEffect(() => {
     let active = true;
-    async function loadViewer() {
-      try {
-        const profile = await apiFetch<ViewerProfile>('/profiles/me');
-        if (active) setViewer(profile);
-      } catch {
-        // Signed-out visitors or 401 should degrade silently to neutral badges
-        if (active) setViewer(null);
-      }
+    async function preload() {
+      const [viewerRes, projectsRes, oppsRes] = await Promise.allSettled([
+        apiFetch<ViewerProfile>('/profiles/me'),
+        apiFetch<{ items: ProjectDiscoveryCard[] }>('/projects'),
+        apiFetch<{ items: OpportunityDiscoveryCard[] }>('/opportunities'),
+      ]);
+      if (!active) return;
+      if (viewerRes.status === 'fulfilled') setViewer(viewerRes.value);
+      if (projectsRes.status === 'fulfilled') setProjects(projectsRes.value.items);
+      if (oppsRes.status === 'fulfilled') setOpportunities(oppsRes.value.items);
     }
-    void loadViewer();
+    void preload();
     return () => {
       active = false;
     };
@@ -143,11 +151,8 @@ export default function DiscoverPage() {
     stageVal = stageFilter,
     cursor?: string,
   ) {
-    if (cursor) {
-      setLoadingMore(true);
-    } else {
-      setLoading(true);
-    }
+    if (cursor) setLoadingMore(true);
+    else setLoading(true);
     setError(null);
     if (!cursor) setSuccessMessage(null);
 
@@ -350,7 +355,7 @@ export default function DiscoverPage() {
     for (const role of proj.requiredRoles) {
       const low = role.trim().toLowerCase();
       if (!low) continue;
-      const skillHit = [...viewerSkills.values()].find(
+      const skillHit = Array.from(viewerSkills.values()).find(
         (s) => s.toLowerCase().includes(low) || low.includes(s.toLowerCase()),
       );
       if (skillHit) {
@@ -360,7 +365,7 @@ export default function DiscoverPage() {
     }
     if (reasons.length === 0) {
       const descLower = proj.description.toLowerCase();
-      const skillMatch = [...viewerSkills.values()].find((s) =>
+      const skillMatch = Array.from(viewerSkills.values()).find((s) =>
         descLower.includes(s.toLowerCase()),
       );
       if (skillMatch) {
@@ -373,7 +378,9 @@ export default function DiscoverPage() {
   function getOpportunityMatchReasons(opp: OpportunityDiscoveryCard): string[] {
     if (!viewer) return [];
     const text = `${opp.title} ${opp.description}`.toLowerCase();
-    const skillMatch = [...viewerSkills.values()].find((s) => text.includes(s.toLowerCase()));
+    const skillMatch = Array.from(viewerSkills.values()).find((s) =>
+      text.includes(s.toLowerCase()),
+    );
     return skillMatch ? [`Shared skill: ${skillMatch}`] : [];
   }
 
@@ -385,23 +392,72 @@ export default function DiscoverPage() {
     <div className="space-y-6">
       <PageHeader
         title="Discover"
-        description="Find builders, active project teams, and open opportunities with explainable matching based on real skills and location."
-        badge={<Badge tone="blue">CONNECT</Badge>}
+        description="Find builders, active project teams, and open opportunities matched transparently on real skills and location."
+        badge={
+          <div className="flex flex-wrap items-center gap-1.5">
+            <Badge tone="lavender" dot>
+              {builders.length} Builders
+            </Badge>
+            <Badge tone="blue" dot>
+              {projects.length} Projects
+            </Badge>
+            <Badge tone="warning" dot>
+              {opportunities.length} Opportunities
+            </Badge>
+          </div>
+        }
         actions={
           <Link href="/workspace">
-            <Button size="sm" variant="outline">
+            <Button size="sm" variant="primary">
               Launch Workspace
             </Button>
           </Link>
         }
       />
 
-      <FilterToolbar className="flex-col items-stretch gap-3">
+      {/* Compact 3-Tile Pastel Bento KPI Bar */}
+      <div className="grid gap-3 sm:grid-cols-3">
+        <Card tone="lavender" className="flex items-center justify-between gap-3 p-4">
+          <div>
+            <p className="text-xs font-medium text-[#111318]/80">Public Builders</p>
+            <p className="mt-1 text-2xl font-semibold tabular-nums text-[#111318]">
+              {builders.length}
+            </p>
+          </div>
+          <span className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-[#111318] text-white">
+            <Users className="h-4 w-4" aria-hidden="true" />
+          </span>
+        </Card>
+        <Card tone="sky" className="flex items-center justify-between gap-3 p-4">
+          <div>
+            <p className="text-xs font-medium text-[#111318]/80">Active Projects</p>
+            <p className="mt-1 text-2xl font-semibold tabular-nums text-[#111318]">
+              {projects.length}
+            </p>
+          </div>
+          <span className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-[#111318] text-white">
+            <FolderKanban className="h-4 w-4" aria-hidden="true" />
+          </span>
+        </Card>
+        <Card tone="sand" className="flex items-center justify-between gap-3 p-4">
+          <div>
+            <p className="text-xs font-medium text-[#111318]/80">Open Opportunities</p>
+            <p className="mt-1 text-2xl font-semibold tabular-nums text-[#111318]">
+              {opportunities.length}
+            </p>
+          </div>
+          <span className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-[#111318] text-white">
+            <Briefcase className="h-4 w-4" aria-hidden="true" />
+          </span>
+        </Card>
+      </div>
+
+      <FilterToolbar className="sm:flex-col sm:items-stretch gap-3.5">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div
             role="tablist"
             aria-label="Discovery categories"
-            className="flex flex-wrap gap-1.5 rounded-xl border border-slate-200/80 bg-slate-50/70 p-1"
+            className="inline-flex w-fit flex-wrap gap-1.5 rounded-full border border-[#E5E7EB] bg-[#F5F6F8] p-1"
           >
             {(
               [
@@ -418,12 +474,13 @@ export default function DiscoverPage() {
                   role="tab"
                   aria-selected={selected}
                   onClick={() => setTab(id)}
-                  className={`relative min-h-[36px] rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${
-                    selected ? 'text-sky-800' : 'text-slate-600 hover:text-slate-900'
+                  className={`min-h-[38px] rounded-full px-4 py-1.5 text-xs font-medium transition-colors ${
+                    selected
+                      ? 'bg-[#111318] text-white shadow-sm'
+                      : 'text-[#4B5563] hover:text-[#111318]'
                   }`}
                 >
-                  {selected ? <SharedActivePill layoutId="discover-tab-pill" /> : null}
-                  <span className="relative z-10">{label}</span>
+                  {label}
                 </button>
               );
             })}
@@ -435,9 +492,9 @@ export default function DiscoverPage() {
               placeholder={`Search ${tab}...`}
               value={q}
               onChange={(e) => setQ(e.target.value)}
-              className="w-full min-w-0 rounded-xl border border-slate-200/90 bg-white px-3 py-1.5 text-sm sm:w-64"
+              className="w-full min-w-0 rounded-full border border-[#E2E5EB] bg-[#F5F6F8]/70 px-4 py-1.5 text-sm sm:w-64"
             />
-            <Button type="submit" size="sm" variant="secondary">
+            <Button type="submit" size="sm" variant="primary">
               Search
             </Button>
           </form>
@@ -454,7 +511,7 @@ export default function DiscoverPage() {
             }
             value={skillFilter}
             onChange={(e) => setSkillFilter(e.target.value)}
-            className="min-h-[36px] w-full min-w-0 rounded-xl border border-slate-200/90 bg-white px-3 py-1.5 text-xs"
+            className="min-h-[38px] w-full min-w-0 rounded-full border border-[#E2E5EB] bg-white px-4 py-1.5 text-xs"
           />
 
           {tab !== 'opportunities' ? (
@@ -468,7 +525,7 @@ export default function DiscoverPage() {
               }
               value={roleFilter}
               onChange={(e) => setRoleFilter(e.target.value)}
-              className="min-h-[36px] w-full min-w-0 rounded-xl border border-slate-200/90 bg-white px-3 py-1.5 text-xs"
+              className="min-h-[38px] w-full min-w-0 rounded-full border border-[#E2E5EB] bg-white px-4 py-1.5 text-xs"
             />
           ) : null}
 
@@ -476,10 +533,10 @@ export default function DiscoverPage() {
             <input
               type="text"
               aria-label="Filter by location"
-              placeholder="Filter by location (e.g. Bengaluru, Remote)..."
+              placeholder="Filter by location..."
               value={locationFilter}
               onChange={(e) => setLocationFilter(e.target.value)}
-              className="min-h-[36px] w-full min-w-0 rounded-xl border border-slate-200/90 bg-white px-3 py-1.5 text-xs"
+              className="min-h-[38px] w-full min-w-0 rounded-full border border-[#E2E5EB] bg-white px-4 py-1.5 text-xs"
             />
           ) : null}
 
@@ -488,7 +545,7 @@ export default function DiscoverPage() {
               aria-label="Filter projects by stage"
               value={stageFilter}
               onChange={(e) => setStageFilter(e.target.value as JourneyStage | '')}
-              className="min-h-[36px] rounded-xl border border-slate-200/90 bg-white px-3 py-1.5 text-xs"
+              className="min-h-[38px] rounded-full border border-[#E2E5EB] bg-white px-4 py-1.5 text-xs"
             >
               <option value="">All stages</option>
               {PROJECT_STAGES.map((st) => (
@@ -504,7 +561,7 @@ export default function DiscoverPage() {
               aria-label="Filter opportunities by type"
               value={opportunityTypeFilter}
               onChange={(e) => setOpportunityTypeFilter(e.target.value as OpportunityType | '')}
-              className="min-h-[36px] rounded-xl border border-slate-200/90 bg-white px-3 py-1.5 text-xs"
+              className="min-h-[38px] rounded-full border border-[#E2E5EB] bg-white px-4 py-1.5 text-xs"
             >
               <option value="">All opportunity types</option>
               {OPPORTUNITY_TYPES.map((type) => (
@@ -524,7 +581,7 @@ export default function DiscoverPage() {
 
         {quickSkillChips.length > 0 ? (
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-[11px] font-medium text-slate-500">Quick skills:</span>
+            <span className="text-[11px] font-medium text-[#4B5563]">Quick skills:</span>
             {quickSkillChips.map((chip) => {
               const active = skillFilter.trim().toLowerCase() === chip.toLowerCase();
               return (
@@ -534,8 +591,8 @@ export default function DiscoverPage() {
                   onClick={() => setSkillFilter(active ? '' : chip)}
                   className={`min-h-[36px] rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
                     active
-                      ? 'border-sky-300 bg-sky-50 text-sky-800'
-                      : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:text-slate-900'
+                      ? 'border-[#111318] bg-[#111318] text-white'
+                      : 'border-[#E2E5EB] bg-[#F5F6F8] text-[#111318] hover:border-[#111318]/30'
                   }`}
                 >
                   {chip}
@@ -571,30 +628,33 @@ export default function DiscoverPage() {
               const reasons = getBuilderMatchReasons(person);
               const safeWeb = safeExternalUrl(person.portfolioUrl ?? person.websiteUrl);
               return (
-                <Card key={person.id} className="flex flex-col justify-between gap-4">
+                <Card
+                  key={person.id}
+                  className="flex flex-col justify-between gap-4 transition-colors hover:border-[#111318]/20"
+                >
                   <div className="space-y-3">
                     <div className="flex flex-wrap items-start justify-between gap-2">
                       <div className="flex min-w-0 items-start gap-3">
                         <Avatar name={person.displayName} size="md" />
                         <div className="min-w-0">
                           <div className="flex flex-wrap items-center gap-1.5">
-                            <h2 className="truncate text-base font-semibold text-slate-900">
+                            <h2 className="truncate text-base font-semibold text-[#111318]">
                               {person.displayName}
                             </h2>
                             {person.username ? (
                               <Link
                                 href={`/u/${encodeURIComponent(person.username)}`}
-                                className="text-xs font-medium text-sky-700 hover:underline"
+                                className="font-mono text-xs text-[#4B5563] hover:text-[#111318] hover:underline"
                               >
                                 @{person.username}
                               </Link>
                             ) : null}
                           </div>
-                          <p className="break-words text-sm text-slate-600">
+                          <p className="break-words text-sm text-[#4B5563]">
                             {person.headline ?? 'Builder'}
                           </p>
                           {person.location ? (
-                            <p className="mt-1 inline-flex items-center gap-1 text-xs text-slate-500">
+                            <p className="mt-1 inline-flex items-center gap-1 text-xs text-[#4B5563]">
                               <MapPin className="h-3 w-3 shrink-0" aria-hidden="true" />
                               <span>{person.location}</span>
                             </p>
@@ -603,7 +663,7 @@ export default function DiscoverPage() {
                       </div>
 
                       {reasons.length > 0 ? (
-                        <Badge tone="cyan" className="max-w-full">
+                        <Badge tone="lime" dot className="max-w-full">
                           <Sparkles className="h-3 w-3 shrink-0" aria-hidden="true" />
                           <span className="truncate">{reasons[0]}</span>
                         </Badge>
@@ -633,15 +693,15 @@ export default function DiscoverPage() {
                     ) : null}
                   </div>
 
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#E5E7EB] pt-3">
                     <div className="flex flex-wrap items-center gap-2">
                       {person.username ? (
                         <Link
                           href={`/u/${encodeURIComponent(person.username)}`}
-                          className="inline-flex min-h-[36px] items-center gap-1 rounded-lg px-2 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-100 hover:text-slate-900"
+                          className="inline-flex min-h-[38px] items-center gap-1 rounded-full px-3 text-xs font-medium text-[#111318] hover:bg-[#F5F6F8]"
                         >
-                          <span>View profile</span>
-                          <ArrowRight className="h-3 w-3" aria-hidden="true" />
+                          <span>Profile</span>
+                          <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
                         </Link>
                       ) : null}
                       {safeWeb ? (
@@ -649,17 +709,17 @@ export default function DiscoverPage() {
                           href={safeWeb}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="inline-flex min-h-[36px] items-center gap-1 rounded-lg px-2 text-xs font-medium text-sky-700 hover:bg-sky-50"
+                          className="inline-flex min-h-[38px] items-center gap-1 rounded-full px-3 text-xs font-medium text-[#4B5563] hover:bg-[#F5F6F8] hover:text-[#111318]"
                         >
                           <span>Website</span>
-                          <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                          <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
                         </a>
                       ) : null}
                     </div>
 
                     <Button
                       size="sm"
-                      variant="secondary"
+                      variant={viewer?.userId === person.userId ? 'secondary' : 'primary'}
                       disabled={connectingId === person.userId || viewer?.userId === person.userId}
                       onClick={() => void handleConnect(person.userId)}
                     >
@@ -690,37 +750,44 @@ export default function DiscoverPage() {
             {filteredProjects.map((proj) => {
               const reasons = getProjectMatchReasons(proj);
               return (
-                <Card key={proj.id} className="flex flex-col justify-between gap-4">
+                <Card
+                  key={proj.id}
+                  className="flex flex-col justify-between gap-4 transition-colors hover:border-[#111318]/20"
+                >
                   <div className="space-y-3">
                     <div className="flex flex-wrap items-start justify-between gap-2">
                       <div className="min-w-0">
                         <div className="flex items-center gap-2">
-                          <FolderKanban className="h-4 w-4 shrink-0 text-sky-600" aria-hidden="true" />
-                          <h2 className="break-words text-base font-semibold text-slate-900">
+                          <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-2xl bg-[#DFF2FF] text-[#111318]">
+                            <FolderKanban className="h-4 w-4" aria-hidden="true" />
+                          </span>
+                          <h2 className="break-words text-base font-semibold text-[#111318]">
                             {proj.name}
                           </h2>
                         </div>
-                        <p className="mt-0.5 break-all font-mono text-xs text-slate-500">
+                        <p className="mt-1 break-all font-mono text-xs text-[#4B5563]">
                           /{proj.slug}
                         </p>
                       </div>
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <Badge tone="blue">{proj.stage}</Badge>
+                        <Badge tone="obsidian">{proj.stage}</Badge>
                         {reasons[0] ? (
-                          <Badge tone="cyan">{reasons[0]}</Badge>
+                          <Badge tone="lime" dot>
+                            {reasons[0]}
+                          </Badge>
                         ) : (
                           <Badge tone="neutral">{proj.status}</Badge>
                         )}
                       </div>
                     </div>
 
-                    <p className="break-words text-sm leading-relaxed text-slate-600">
+                    <p className="break-words text-sm leading-relaxed text-[#4B5563]">
                       {proj.description}
                     </p>
 
                     {proj.requiredRoles.length > 0 ? (
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="text-[11px] font-medium text-slate-500">Needed roles:</span>
+                        <span className="text-[11px] font-medium text-[#4B5563]">Needed roles:</span>
                         {proj.requiredRoles.map((role) => (
                           <Badge key={role} tone="lavender">
                             {role}
@@ -730,17 +797,18 @@ export default function DiscoverPage() {
                     ) : null}
                   </div>
 
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
-                    <span className="inline-flex items-center gap-1 text-xs text-slate-500">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#E5E7EB] pt-3">
+                    <span className="inline-flex items-center gap-1 text-xs text-[#4B5563]">
                       <Users className="h-3.5 w-3.5" aria-hidden="true" />
                       {proj.members?.length ?? 0} members
                       {proj._count ? ` · ${proj._count.tasks} tasks` : ''}
                     </span>
                     <Link
                       href="/workspace"
-                      className="inline-flex min-h-[36px] items-center gap-1 rounded-lg px-2.5 text-xs font-semibold text-sky-700 hover:bg-sky-50"
+                      aria-label={`Open ${proj.name} in Workspace`}
+                      className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-[#111318] px-3.5 text-xs font-medium text-white hover:bg-[#232732]"
                     >
-                      <span>Open in Workspace</span>
+                      <span>Open Workspace</span>
                       <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
                     </Link>
                   </div>
@@ -760,42 +828,49 @@ export default function DiscoverPage() {
           {filteredOpportunities.map((opp) => {
             const reasons = getOpportunityMatchReasons(opp);
             return (
-              <Card key={opp.id} className="flex flex-col justify-between gap-4">
+              <Card
+                key={opp.id}
+                className="flex flex-col justify-between gap-4 transition-colors hover:border-[#111318]/20"
+              >
                 <div className="space-y-2.5">
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div className="min-w-0">
                       <div className="flex items-center gap-2">
-                        <Briefcase className="h-4 w-4 shrink-0 text-violet-600" aria-hidden="true" />
-                        <h2 className="break-words text-base font-semibold text-slate-900">
+                        <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-2xl bg-[#FEF0D7] text-[#111318]">
+                          <Briefcase className="h-4 w-4" aria-hidden="true" />
+                        </span>
+                        <h2 className="break-words text-base font-semibold text-[#111318]">
                           {opp.title}
                         </h2>
                       </div>
-                      <p className="mt-0.5 text-xs text-slate-500">
+                      <p className="mt-1 text-xs text-[#4B5563]">
                         Posted by {opp.poster?.profile?.displayName ?? 'Member'} ·{' '}
                         {new Date(opp.createdAt).toLocaleDateString()}
                       </p>
                     </div>
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <Badge tone="blue">{opp.type}</Badge>
+                      <Badge tone="obsidian">{opp.type}</Badge>
                       {reasons[0] ? (
-                        <Badge tone="cyan">{reasons[0]}</Badge>
+                        <Badge tone="lime" dot>
+                          {reasons[0]}
+                        </Badge>
                       ) : (
                         <Badge tone="neutral">{opp.status}</Badge>
                       )}
                     </div>
                   </div>
-                  <p className="break-words text-sm leading-relaxed text-slate-600">
+                  <p className="break-words text-sm leading-relaxed text-[#4B5563]">
                     {opp.description}
                   </p>
                 </div>
 
-                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
-                  <span className="text-xs text-slate-500">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#E5E7EB] pt-3">
+                  <span className="text-xs text-[#4B5563]">
                     {opp._count?.applications ?? 0} applications
                   </span>
                   <Link
                     href="/opportunities"
-                    className="inline-flex min-h-[36px] items-center gap-1 rounded-lg px-2.5 text-xs font-semibold text-sky-700 hover:bg-sky-50"
+                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-[#111318] px-3.5 text-xs font-medium text-white hover:bg-[#232732]"
                   >
                     <span>View & apply</span>
                     <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
