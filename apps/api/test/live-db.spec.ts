@@ -166,5 +166,149 @@ describe.skipIf(!RUN_LIVE)('Live PostgreSQL 16 & Redis 7 Certification Suite', (
     const outboxCount = await prisma.outboxEvent.count();
     expect(outboxCount).toBeGreaterThanOrEqual(1);
   });
+
+  it('enforces v020 Validation Lab & Proof-of-Impact unique constraints and lifecycle on real PostgreSQL 16', async () => {
+    const suffix = Date.now();
+    const founder = await prisma.user.create({
+      data: {
+        email: `val_founder_${suffix}@innovanta.test`,
+        passwordHash: 'hashed_placeholder',
+        profile: { create: { displayName: 'Validation Founder', username: `valf_${suffix}` } },
+      },
+    });
+    const tester = await prisma.user.create({
+      data: {
+        email: `val_tester_${suffix}@innovanta.test`,
+        passwordHash: 'hashed_placeholder',
+        profile: { create: { displayName: 'Validation Tester', username: `valt_${suffix}` } },
+      },
+    });
+    const project = await prisma.project.create({
+      data: {
+        name: `Validation PG Project ${suffix}`,
+        slug: `val-pg-${suffix}`,
+        description: 'Testing v020 schema constraints on PostgreSQL 16.',
+        members: { create: { userId: founder.id, role: 'OWNER' } },
+      },
+    });
+
+    let campaignId = '';
+    try {
+      const campaign = await prisma.testCampaign.create({
+        data: {
+          projectId: project.id,
+          creatorId: founder.id,
+          title: `PG16 Campaign ${suffix}`,
+          summary: 'Testing relational Validation Lab models in PostgreSQL 16.',
+          status: 'PUBLISHED',
+          publishedAt: new Date(),
+          missions: {
+            create: {
+              title: 'Verify mobile checkout flow',
+              instructions: 'Walk through the mobile checkout path on Chrome.',
+              expectedOutcome: 'Zero layout breaks or 500 responses.',
+              orderIndex: 0,
+            },
+          },
+        },
+        include: { missions: true },
+      });
+      campaignId = campaign.id;
+      const missionId = campaign.missions[0]!.id;
+
+      const submission = await prisma.testSubmission.create({
+        data: {
+          campaignId: campaign.id,
+          missionId,
+          testerId: tester.id,
+          findings: 'Verified reproducible validation issue during live test.',
+          severity: 'HIGH',
+          status: 'HELPFUL',
+          reviewedById: founder.id,
+          reviewedAt: new Date(),
+        },
+      });
+
+      // Enforce @@unique([missionId, testerId]) -> P2002
+      await expect(
+        prisma.testSubmission.create({
+          data: {
+            campaignId: campaign.id,
+            missionId,
+            testerId: tester.id,
+            findings: 'Duplicate mission submission must reject with P2002.',
+            severity: 'LOW',
+          },
+        }),
+      ).rejects.toMatchObject({ code: 'P2002' });
+
+      const repFeedback = await prisma.reputationEvent.create({
+        data: {
+          userId: tester.id,
+          projectId: project.id,
+          campaignId: campaign.id,
+          submissionId: submission.id,
+          type: 'VERIFIED_FEEDBACK',
+          points: 10,
+          reason: 'Verified helpful finding',
+          verifiedById: founder.id,
+        },
+      });
+      expect(repFeedback.points).toBe(10);
+
+      // Enforce @@unique([submissionId, type]) -> P2002
+      await expect(
+        prisma.reputationEvent.create({
+          data: {
+            userId: tester.id,
+            projectId: project.id,
+            campaignId: campaign.id,
+            submissionId: submission.id,
+            type: 'VERIFIED_FEEDBACK',
+            points: 10,
+            reason: 'Duplicate reputation award must reject with P2002.',
+            verifiedById: founder.id,
+          },
+        }),
+      ).rejects.toMatchObject({ code: 'P2002' });
+
+      const improvement = await prisma.improvementRecord.create({
+        data: {
+          campaignId: campaign.id,
+          projectId: project.id,
+          submissionId: submission.id,
+          authorId: founder.id,
+          title: 'Shipped fix for mobile layout',
+          description: 'Resolved mobile flex-wrap alignment issue.',
+          retestedById: tester.id,
+          retestedAt: new Date(),
+          retestNote: 'Retested and confirmed fixed.',
+        },
+      });
+
+      const repRetest = await prisma.reputationEvent.create({
+        data: {
+          userId: tester.id,
+          projectId: project.id,
+          campaignId: campaign.id,
+          improvementId: improvement.id,
+          type: 'IMPROVEMENT_RETESTED',
+          points: 5,
+          reason: 'Confirmed retest on shipped improvement',
+          verifiedById: founder.id,
+        },
+      });
+      expect(repRetest.points).toBe(5);
+    } finally {
+      if (campaignId) {
+        await prisma.reputationEvent.deleteMany({ where: { campaignId } }).catch(() => undefined);
+        await prisma.improvementRecord.deleteMany({ where: { campaignId } }).catch(() => undefined);
+        await prisma.testSubmission.deleteMany({ where: { campaignId } }).catch(() => undefined);
+        await prisma.testCampaign.delete({ where: { id: campaignId } }).catch(() => undefined);
+      }
+      await prisma.project.delete({ where: { id: project.id } }).catch(() => undefined);
+      await prisma.user.deleteMany({ where: { id: { in: [founder.id, tester.id] } } }).catch(() => undefined);
+    }
+  });
 });
 

@@ -203,12 +203,12 @@ export function UserPicker({
   function selectUser(user: PickerUser) {
     if (mode === 'single') {
       onChange([user]);
-      setOpen(false);
     } else {
       if (!value.some((u) => u.id === user.id)) {
         onChange([...value, user]);
       }
     }
+    setOpen(false);
     setQuery('');
     setActiveIndex(-1);
   }

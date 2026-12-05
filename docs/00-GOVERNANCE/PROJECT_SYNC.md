@@ -1,10 +1,10 @@
 # INNOVANTA 2.0 — Project Sync & Master Governance Baseline
 
-> **Last Synchronized:** 2026-12-05 (Task `INNO-UPG-003`, branch `feat/v0.2-ui-validation-mvp`)
+> **Last Synchronized:** 2026-12-05 (Task `INNO-UPG-004`, branch `feat/v0.2-ui-validation-mvp`)
 > **Single Source of Truth:** All implementation agents and reviewers MUST read this file before starting work on `innovanta-monorepo/`.
 
 ## 1. Release Context
-- **Target Release:** `v0.1.0-beta.1` (Launch Gate: Controlled Public Beta; `v0.2.0` UI & Validation Lab MVP waves staged on `feat/v0.2-ui-validation-mvp`, continuing from `a4a4d16`)
+- **Target Release:** `v0.1.0-beta.1` (Launch Gate: Controlled Public Beta; `v0.2.0` UI & Validation Lab MVP waves verified on localhost on `feat/v0.2-ui-validation-mvp`, continuing from `7d70720`)
 - **Repository:** `https://github.com/Detox10/innovanta-2.0.git`
 - **Active Branch:** `feat/v0.2-ui-validation-mvp` (branched cleanly from `release/v0.1.0-beta.1` @ `f0a4394`)
 - **Primary Runtimes & Verified Manifest Versions:**
@@ -17,7 +17,7 @@
 ## 2. Implemented vs. Deferred Inventory
 - **Implemented & Unit-Tested Domains:** Auth (register/login/logout/me/sessions/change-password + `/onboarding` redirect + honest beta password-recovery card + `POST /auth/realtime-token`), Guided `<90s` Onboarding (`/onboarding`), Profiles (`PUBLIC`/`CONNECTIONS`/`PRIVATE` + `/u/[username]`), Ideas & Comments, Discover & Search (`contains` query fallback), Connections (canonical pair transactions), Projects / Tasks / Milestones (with `<UserPicker />` collaborator invite), **Validation Lab & Proof-of-Impact Graph** (`30` Prisma models across `6` migrations; `/api/v1/validation/*`; `/validate` UI + live impact cards on `/profile` & `/u/[username]`), Opportunities & Applications, Messaging (REST + `<UserPicker />` + cross-origin single-use ticket & cookie Socket.IO + Outbox), Notifications, Showcase + Feedback, Organizations (`INNO-P0-002` froze beta nav to exclude `/mentors` & `/moderation` while preserving `v0.2.0` preview notices on direct visits).
 - **Remaining Manual / External Verification Gates (Post-Commit):**
-  - Local Docker full-stack `live-db.spec.ts` & `app.e2e.spec.ts` (`NOT VERIFIED` here due to Docker daemon unavailable), live production Vercel + Render deployment rollout + `/api/v1` proxy/WebSocket smoke test, Neon DB password rotation confirmation, and CTO / Founder Go/No-Go sign-off.
+  - Live production Vercel + Render deployment rollout + `/api/v1` proxy/WebSocket smoke test, Neon DB migration & credential rotation confirmation, and CTO / Founder Go/No-Go sign-off (`INNO-UPG-004` certified full-stack localhost PG 16 + Redis 7 + `:3000`/`:4000` E2E cleanly; see `docs/05-TESTING/QA_REPORT.md`).
 - **Explicitly Deferred (`v0.2.0+`):** Mentorship (`/mentors`) role flow, Moderation (`/moderation`) contextual reporting UI, Validation Lab & Proof-of-Impact models/UI, S3 file upload endpoints (`MATCHES=0` in `src/`), Render paid background worker (`innovanta-worker` commented out in `render.yaml`), automated password-reset email delivery (`StubEmailTransport`).
 
 ## 3. Mandatory Engineering Rules
