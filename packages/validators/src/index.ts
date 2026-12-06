@@ -478,3 +478,9 @@ export const retestImprovementSchema = z.object({
 });
 
 export type RetestImprovementInput = z.infer<typeof retestImprovementSchema>;
+
+export const updateEmailPreferencesSchema = z.object({
+  emailDigestOptIn: z.boolean(),
+});
+
+export type UpdateEmailPreferencesInput = z.infer<typeof updateEmailPreferencesSchema>;

@@ -302,3 +302,50 @@ export interface ValidationCampaignReportResponse {
   topFindings: CampaignReportFindingDto[];
   timeline: CampaignReportTimelineItemDto[];
 }
+
+export interface CreditLedgerItemDto {
+  id: string;
+  userId: string;
+  delta: number;
+  reason: string;
+  referenceType: string | null;
+  referenceId: string | null;
+  createdAt: string;
+}
+
+export interface ValidationCreditsResponse {
+  balance: number;
+  ledger: CreditLedgerItemDto[];
+}
+
+export interface EmailPreferencesResponse {
+  emailDigestOptIn: boolean;
+}
+
+export interface WeeklyDigestSummaryResponse {
+  userId: string;
+  emailDigestOptIn: boolean;
+  periodDays: number;
+  newReputationPoints: number;
+  newCreditsEarned: number;
+  creditBalance: number;
+  openCampaignsNeedingTesters: Array<{
+    id: string;
+    title: string;
+    projectName: string;
+    missionsCount: number;
+  }>;
+  pendingRetests: Array<{
+    improvementId: string;
+    campaignId: string;
+    title: string;
+    projectName: string;
+  }>;
+}
+
+export interface WeeklyDigestPreviewResponse {
+  sent: boolean;
+  subject: string;
+  previewText: string;
+  summary: WeeklyDigestSummaryResponse;
+}

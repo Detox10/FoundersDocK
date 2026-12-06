@@ -4,6 +4,7 @@ import {
   processEmailJob,
   processMaintenanceJob,
   processOutboxJob,
+  processWeeklyDigestJob,
   type OutboxRecord,
   type OutboxStore,
 } from './queues';
@@ -87,5 +88,19 @@ describe('WorkerRuntime, BullMQ Processors & Env Validation', () => {
       template: 'welcome',
     });
     expect(emailRes.accepted).toBe(true);
+
+    const digestRes = await processWeeklyDigestJob({
+      userId: 'user-1',
+      toEmail: 'founder@foundersdock.app',
+      displayName: 'Founder',
+      newReputationPoints: 15,
+      newCreditsEarned: 2,
+      creditBalance: 4,
+      openCampaignsCount: 3,
+      pendingRetestsCount: 1,
+    });
+    expect(digestRes.accepted).toBe(true);
+    expect(digestRes.subject).toContain('+15 Rep');
+    expect(digestRes.subject).toContain('+2 Credits');
   });
 });

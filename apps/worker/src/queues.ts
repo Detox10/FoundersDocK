@@ -1,6 +1,7 @@
 export const OUTBOX_RELAY_QUEUE = 'outbox-relay';
 export const MAINTENANCE_QUEUE = 'maintenance';
 export const EMAIL_DELIVERY_QUEUE = 'email-delivery';
+export const WEEKLY_DIGEST_QUEUE = 'weekly-digest';
 
 export interface OutboxRecord {
   id: string;
@@ -33,6 +34,17 @@ export interface EmailJobPayload {
   to: string;
   subject: string;
   template: string;
+}
+
+export interface WeeklyDigestJobPayload {
+  userId: string;
+  toEmail: string;
+  displayName: string;
+  newReputationPoints: number;
+  newCreditsEarned: number;
+  creditBalance: number;
+  openCampaignsCount: number;
+  pendingRetestsCount: number;
 }
 
 export interface EmailTransport {
@@ -95,4 +107,17 @@ export async function processEmailJob(
   transport: EmailTransport = new StubEmailTransport(),
 ): Promise<{ accepted: boolean; providerId: string }> {
   return transport.send(payload);
+}
+
+export async function processWeeklyDigestJob(
+  payload: WeeklyDigestJobPayload,
+  transport: EmailTransport = new StubEmailTransport(),
+): Promise<{ accepted: boolean; providerId: string; subject: string }> {
+  const subject = `FoundersDocK Weekly Digest: +${payload.newReputationPoints} Rep, +${payload.newCreditsEarned} Credits (${payload.openCampaignsCount} open sprints)`;
+  const result = await transport.send({
+    to: payload.toEmail,
+    subject,
+    template: 'weekly-digest',
+  });
+  return { ...result, subject };
 }

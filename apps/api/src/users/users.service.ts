@@ -24,7 +24,14 @@ export class UsersService {
       where: { userId },
       include: {
         user: {
-          select: { id: true, email: true, role: true, createdAt: true },
+          select: {
+            id: true,
+            email: true,
+            role: true,
+            creditBalance: true,
+            emailDigestOptIn: true,
+            createdAt: true,
+          },
         },
       },
     });

@@ -122,9 +122,11 @@ model User {
   email        String    @unique
   passwordHash String
   role         UserRole  @default(MEMBER)
-  isActive     Boolean   @default(true)
-  deletedAt    DateTime? @db.Timestamptz(6)
-  createdAt    DateTime  @default(now()) @db.Timestamptz(6)
+  isActive         Boolean   @default(true)
+  deletedAt        DateTime? @db.Timestamptz(6)
+  creditBalance    Int       @default(2)
+  emailDigestOptIn Boolean   @default(true)
+  createdAt        DateTime  @default(now()) @db.Timestamptz(6)
   updatedAt    DateTime  @updatedAt @db.Timestamptz(6)
 
   profile              Profile?
@@ -157,6 +159,7 @@ model User {
   retestedImprovements ImprovementRecord[]      @relation("RetestedImprovements")
   reputationEvents     ReputationEvent[]        @relation("ReputationRecipient")
   verifiedReputation   ReputationEvent[]        @relation("ReputationVerifier")
+  creditLedgerEntries  CreditLedger[]
 }
 
 model Session {
@@ -692,5 +695,19 @@ model ReputationEvent {
 
   @@unique([submissionId, type])
   @@unique([improvementId, type])
+  @@index([userId, createdAt])
+}
+
+model CreditLedger {
+  id            String   @id @default(uuid()) @db.Uuid
+  userId        String   @db.Uuid
+  delta         Int
+  reason        String
+  referenceType String?
+  referenceId   String?
+  createdAt     DateTime @default(now()) @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
   @@index([userId, createdAt])
 }

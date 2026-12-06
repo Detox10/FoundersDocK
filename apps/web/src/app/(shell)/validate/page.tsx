@@ -21,6 +21,7 @@ import type {
   SubmissionStatus,
   ValidationCampaignDetail,
   ValidationCampaignSummary,
+  ValidationCreditsResponse,
   ValidationLeaderboardEntry,
   ValidationLeaderboardResponse,
 } from '@innovanta/api-contracts';
@@ -36,10 +37,11 @@ import {
   StateNotice,
 } from '@innovanta/ui';
 import { ApiErrorBanner } from '../../../components/ApiErrorBanner';
+import { CreditsPill } from '../../../components/CreditsPill';
 import { EmptyStateCard } from '../../../components/EmptyStateCard';
 import { InteractiveTabs } from '../../../components/InteractiveTabs';
 import { useToast } from '../../../components/ToastProvider';
-import { apiFetch, buildQueryPath } from '../../../lib/api';
+import { ApiClientError, apiFetch, buildQueryPath } from '../../../lib/api';
 import { safeExternalUrl } from '../../../lib/url';
 
 function ValidateParamWatcher({
@@ -190,6 +192,8 @@ export default function ValidatePage() {
   const [activeRetestId, setActiveRetestId] = useState<string | null>(null);
   const [retestNote, setRetestNote] = useState('');
   const [leaderboardError, setLeaderboardError] = useState(false);
+  const [creditsData, setCreditsData] = useState<ValidationCreditsResponse | null>(null);
+  const [insufficientCreditsNotice, setInsufficientCreditsNotice] = useState(false);
   const [repPop, setRepPop] = useState<{ id: string; text: string } | null>(null);
   const repPopTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const deepLinkedCampaignRef = useRef<string | null>(null);
@@ -297,13 +301,24 @@ export default function ValidatePage() {
     }
   }
 
+  const loadCredits = useCallback(async () => {
+    try {
+      const res = await apiFetch<ValidationCreditsResponse>('/validation/credits');
+      setCreditsData(res);
+    } catch {
+      // Signed-out visitors ignore 401 cleanly
+      setCreditsData(null);
+    }
+  }, []);
+
   useEffect(() => {
     void loadCampaigns(tab, q);
   }, [tab]);
 
   useEffect(() => {
     void loadLeaderboard();
-  }, []);
+    void loadCredits();
+  }, [loadCredits]);
 
   useEffect(() => {
     let active = true;
@@ -373,9 +388,14 @@ export default function ValidatePage() {
       setTargetUrl('');
       setMissionDrafts([{ title: '', instructions: '', expectedOutcome: '' }]);
       setComposerOpen(false);
+      setInsufficientCreditsNotice(false);
       await loadCampaigns(tab, q);
       await openCampaign(created.id);
+      void loadCredits();
     } catch (err) {
+      if (err instanceof ApiClientError && err.code === 'INSUFFICIENT_CREDITS') {
+        setInsufficientCreditsNotice(true);
+      }
       setError(err);
     } finally {
       setSubmittingCampaign(false);
@@ -506,6 +526,7 @@ export default function ValidatePage() {
       await openCampaign(selected.id);
       if (status === 'HELPFUL') {
         void loadLeaderboard();
+        void loadCredits();
       }
     } catch (err) {
       setError(err);
@@ -570,6 +591,7 @@ export default function ValidatePage() {
       triggerRepPop(improvementId, '+5 Rep');
       await openCampaign(selected.id);
       void loadLeaderboard();
+      void loadCredits();
     } catch (err) {
       setError(err);
     } finally {
@@ -623,6 +645,9 @@ export default function ValidatePage() {
                 Validation Lab
               </Badge>
             ) : null}
+            {creditsData ? (
+              <CreditsPill balance={creditsData.balance} ledger={creditsData.ledger} />
+            ) : null}
           </div>
         }
         actions={
@@ -660,6 +685,26 @@ export default function ValidatePage() {
               kind="info"
               title="Project workspace required"
               description="Sign in and create or maintain a project in Workspace before launching a validation campaign."
+            />
+          ) : insufficientCreditsNotice || (creditsData !== null && creditsData.balance < 1) ? (
+            <StateNotice
+              kind="permission-denied"
+              title="0 Sprint Credits remaining"
+              description="Earn 1 credit by submitting a helpful finding or retesting a fix in Validation Lab."
+              action={
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="accent"
+                  onClick={() => {
+                    setComposerOpen(false);
+                    setInsufficientCreditsNotice(false);
+                    setTab('active');
+                  }}
+                >
+                  Earn Credits by Testing
+                </Button>
+              }
             />
           ) : (
             <form

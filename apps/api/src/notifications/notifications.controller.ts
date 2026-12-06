@@ -1,17 +1,10 @@
+import { Body, Controller, Get, HttpCode, HttpStatus, Inject, Param, ParseUUIDPipe, Patch, Post, Query, UseGuards } from '@nestjs/common';
 import {
-  Controller,
-  Get,
-  HttpCode,
-  HttpStatus,
-  Inject,
-  Param,
-  ParseUUIDPipe,
-  Patch,
-  Post,
-  Query,
-  UseGuards,
-} from '@nestjs/common';
-import { paginationQuerySchema, type PaginationQuery } from '@innovanta/validators';
+  paginationQuerySchema,
+  updateEmailPreferencesSchema,
+  type PaginationQuery,
+  type UpdateEmailPreferencesInput,
+} from '@innovanta/validators';
 import type { AuthenticatedUser } from '../auth/auth.constants';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { SessionAuthGuard } from '../auth/session-auth.guard';
@@ -42,5 +35,24 @@ export class NotificationsController {
   @HttpCode(HttpStatus.OK)
   markAllRead(@CurrentUser() user: AuthenticatedUser) {
     return this.notificationsService.markAllRead(user.id);
+  }
+
+  @Get('preferences')
+  getPreferences(@CurrentUser() user: AuthenticatedUser) {
+    return this.notificationsService.getEmailPreferences(user.id);
+  }
+
+  @Patch('preferences')
+  updatePreferences(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body(new ZodValidationPipe(updateEmailPreferencesSchema)) body: UpdateEmailPreferencesInput,
+  ) {
+    return this.notificationsService.updateEmailPreferences(user.id, body.emailDigestOptIn);
+  }
+
+  @Post('digest/preview')
+  @HttpCode(HttpStatus.OK)
+  previewWeeklyDigest(@CurrentUser() user: AuthenticatedUser) {
+    return this.notificationsService.previewWeeklyDigest(user.id);
   }
 }

@@ -168,6 +168,12 @@ export class ValidationController {
     return this.validationService.getLeaderboard(parsed);
   }
 
+  @Get('credits')
+  @UseGuards(SessionAuthGuard)
+  getCredits(@CurrentUser() user: AuthenticatedUser) {
+    return this.validationService.getCredits(user.id);
+  }
+
   @Get('badge/:username.svg')
   async getBadgeSvg(@Param('username') username: string, @Res() res: SvgResponseLike) {
     const { found, svg } = await this.validationService.getBadgeSvgByUsername(username);

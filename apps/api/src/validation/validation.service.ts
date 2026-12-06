@@ -5,6 +5,7 @@ import {
   Inject,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import type {
   CreateImprovementInput,
@@ -15,6 +16,7 @@ import type {
   RetestImprovementInput,
   ReviewTestSubmissionInput,
 } from '@innovanta/validators';
+import { EmailService } from '../notifications/email.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { UsersService } from '../users/users.service';
 
@@ -76,7 +78,34 @@ export class ValidationService {
   constructor(
     @Inject(PrismaService) private readonly prisma: PrismaService,
     @Inject(UsersService) private readonly usersService: UsersService,
+    @Optional() @Inject(EmailService) private readonly emailService?: EmailService,
   ) {}
+
+  async getCredits(userId: string) {
+    const [user, ledger] = await Promise.all([
+      this.prisma.user.findUnique({
+        where: { id: userId },
+        select: { creditBalance: true },
+      }),
+      this.prisma.creditLedger.findMany({
+        where: { userId },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        take: 20,
+      }),
+    ]);
+
+    if (!user) {
+      throw new NotFoundException({
+        code: 'USER_NOT_FOUND',
+        message: 'User account not found.',
+      });
+    }
+
+    return {
+      balance: user.creditBalance,
+      ledger,
+    };
+  }
 
   async listCampaigns(query: ListValidationCampaignsQuery, viewerId?: string) {
     const skip = (query.page - 1) * query.limit;
@@ -251,30 +280,56 @@ export class ValidationService {
   async createCampaign(actorId: string, input: CreateTestCampaignInput) {
     await this.requireProjectManager(input.projectId, actorId);
 
-    return this.prisma.testCampaign.create({
-      data: {
-        projectId: input.projectId,
-        creatorId: actorId,
-        title: input.title,
-        summary: input.summary,
-        targetUrl: input.targetUrl === '' ? null : input.targetUrl,
-        status: 'DRAFT',
-        ...(input.missions.length > 0
-          ? {
-              missions: {
-                create: input.missions.map((mission, idx) => ({
-                  title: mission.title,
-                  instructions: mission.instructions,
-                  expectedOutcome: mission.expectedOutcome,
-                  orderIndex: mission.orderIndex || idx,
-                })),
-              },
-            }
-          : {}),
-      },
-      include: {
-        missions: { orderBy: { orderIndex: 'asc' } },
-      },
+    return this.prisma.$transaction(async (tx) => {
+      const debit = await tx.user.updateMany({
+        where: { id: actorId, creditBalance: { gte: 1 } },
+        data: { creditBalance: { decrement: 1 } },
+      });
+      if (debit.count === 0) {
+        throw new BadRequestException({
+          code: 'INSUFFICIENT_CREDITS',
+          message:
+            'Earn 1 credit by submitting a helpful finding or retesting a fix in Validation Lab.',
+        });
+      }
+
+      const created = await tx.testCampaign.create({
+        data: {
+          projectId: input.projectId,
+          creatorId: actorId,
+          title: input.title,
+          summary: input.summary,
+          targetUrl: input.targetUrl === '' ? null : input.targetUrl,
+          status: 'DRAFT',
+          ...(input.missions.length > 0
+            ? {
+                missions: {
+                  create: input.missions.map((mission, idx) => ({
+                    title: mission.title,
+                    instructions: mission.instructions,
+                    expectedOutcome: mission.expectedOutcome,
+                    orderIndex: mission.orderIndex || idx,
+                  })),
+                },
+              }
+            : {}),
+        },
+        include: {
+          missions: { orderBy: { orderIndex: 'asc' } },
+        },
+      });
+
+      await tx.creditLedger.create({
+        data: {
+          userId: actorId,
+          delta: -1,
+          reason: 'CAMPAIGN_LAUNCH',
+          referenceType: 'TestCampaign',
+          referenceId: created.id,
+        },
+      });
+
+      return created;
     });
   }
 
@@ -402,7 +457,7 @@ export class ValidationService {
     }
 
     try {
-      return await this.prisma.testSubmission.create({
+      const submission = await this.prisma.testSubmission.create({
         data: {
           campaignId,
           missionId: input.missionId,
@@ -413,6 +468,19 @@ export class ValidationService {
           status: 'SUBMITTED',
         },
       });
+
+      void this.notifyOptInEmail(campaign.creatorId, {
+        subject: `New ${input.severity} finding on "${campaign.title}"`,
+        heading: 'A tester submitted new findings',
+        bodyLines: [
+          `Sprint: ${campaign.title} (Severity: ${input.severity})`,
+          `Summary: ${input.findings.slice(0, 180)}`,
+        ],
+        ctaLabel: 'Review Findings',
+        ctaPath: `/validate?campaignId=${encodeURIComponent(campaignId)}`,
+      });
+
+      return submission;
     } catch (err) {
       if (this.isUniqueConstraintError(err)) {
         throw new ConflictException({
@@ -469,7 +537,8 @@ export class ValidationService {
       });
     }
 
-    return this.prisma.$transaction(async (tx) => {
+    let awardedHelpfulCredit = false;
+    const result = await this.prisma.$transaction(async (tx) => {
       const updated = await tx.testSubmission.update({
         where: { id: submissionId },
         data: {
@@ -492,6 +561,7 @@ export class ValidationService {
         });
 
         if (!existingEvent) {
+          awardedHelpfulCredit = true;
           await tx.reputationEvent.create({
             data: {
               userId: submission.testerId,
@@ -504,20 +574,51 @@ export class ValidationService {
               verifiedById: actorId,
             },
           });
+
+          await tx.user.update({
+            where: { id: submission.testerId },
+            data: { creditBalance: { increment: 1 } },
+          });
+
+          await tx.creditLedger.create({
+            data: {
+              userId: submission.testerId,
+              delta: 1,
+              reason: 'HELPFUL_FINDING',
+              referenceType: 'TestSubmission',
+              referenceId: submissionId,
+            },
+          });
         }
       }
 
       return updated;
     });
+
+    if (awardedHelpfulCredit) {
+      void this.notifyOptInEmail(submission.testerId, {
+        subject: 'Your finding was marked Helpful (+10 Rep, +1 Credit)',
+        heading: 'Nice catch — +10 Rep and +1 Credit earned!',
+        bodyLines: [
+          `Your test finding on "${submission.mission.title}" (${submission.campaign.project.name}) was verified helpful.`,
+          'You now have an extra Sprint Launch Credit alongside +10 Proof-of-Impact reputation.',
+        ],
+        ctaLabel: 'View Your Proof Profile',
+        ctaPath: '/profile',
+      });
+    }
+
+    return result;
   }
 
   async logImprovement(campaignId: string, actorId: string, input: CreateImprovementInput) {
     const campaign = await this.requireCampaignManager(campaignId, actorId);
+    let linkedTesterId: string | null = null;
 
     if (input.submissionId) {
       const submission = await this.prisma.testSubmission.findUnique({
         where: { id: input.submissionId },
-        select: { id: true, campaignId: true, status: true },
+        select: { id: true, campaignId: true, status: true, testerId: true },
       });
       if (!submission || submission.campaignId !== campaignId) {
         throw new BadRequestException({
@@ -531,9 +632,10 @@ export class ValidationService {
           message: 'Improvements can only link to submissions marked HELPFUL.',
         });
       }
+      linkedTesterId = submission.testerId;
     }
 
-    return this.prisma.improvementRecord.create({
+    const created = await this.prisma.improvementRecord.create({
       data: {
         campaignId,
         projectId: campaign.projectId,
@@ -544,6 +646,22 @@ export class ValidationService {
         releaseUrl: input.releaseUrl === '' ? null : input.releaseUrl,
       },
     });
+
+    if (linkedTesterId && linkedTesterId !== actorId) {
+      void this.notifyOptInEmail(linkedTesterId, {
+        subject: `A founder shipped a fix: "${input.title}" (Retest for +5 Rep & +1 Credit)`,
+        heading: 'Your finding inspired a shipped update!',
+        bodyLines: [
+          `Fix shipped: ${input.title}`,
+          input.description.slice(0, 180),
+          'Confirm an independent retest in Validation Lab to earn +5 Rep and +1 Credit.',
+        ],
+        ctaLabel: 'Confirm Retest (+5 Rep)',
+        ctaPath: `/validate?campaignId=${encodeURIComponent(campaignId)}`,
+      });
+    }
+
+    return created;
   }
 
   async retestImprovement(improvementId: string, actorId: string, input: RetestImprovementInput) {
@@ -618,6 +736,21 @@ export class ValidationService {
             points: 5,
             reason: `Confirmed retest on shipped improvement "${improvement.title}"`,
             verifiedById: improvement.authorId,
+          },
+        });
+
+        await tx.user.update({
+          where: { id: actorId },
+          data: { creditBalance: { increment: 1 } },
+        });
+
+        await tx.creditLedger.create({
+          data: {
+            userId: actorId,
+            delta: 1,
+            reason: 'FIX_RETEST',
+            referenceType: 'ImprovementRecord',
+            referenceId: improvementId,
           },
         });
       }
@@ -1075,6 +1208,45 @@ export class ValidationService {
       });
     }
     return campaign;
+  }
+
+  private async notifyOptInEmail(
+    userId: string,
+    payload: {
+      subject: string;
+      heading: string;
+      bodyLines: string[];
+      ctaLabel?: string;
+      ctaPath?: string;
+    },
+  ): Promise<void> {
+    if (!this.emailService) return;
+    try {
+      const recipient = await this.prisma.user.findUnique({
+        where: { id: userId },
+        select: {
+          email: true,
+          isActive: true,
+          deletedAt: true,
+          emailDigestOptIn: true,
+        },
+      });
+      if (
+        !recipient ||
+        !recipient.isActive ||
+        recipient.deletedAt ||
+        !recipient.emailDigestOptIn ||
+        recipient.email.endsWith('@deleted.foundersdock.invalid')
+      ) {
+        return;
+      }
+      await this.emailService.sendNotification({
+        toEmail: recipient.email,
+        ...payload,
+      });
+    } catch {
+      // Non-blocking notification email must never fail primary validation mutation
+    }
   }
 
   private isUniqueConstraintError(err: unknown): boolean {

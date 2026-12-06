@@ -164,8 +164,9 @@ describe('ValidationService (Validation Lab & Proof-of-Impact Anti-Abuse)', () =
     ).rejects.toBeInstanceOf(ConflictException);
   });
 
-  it('awards +10 VERIFIED_FEEDBACK exactly once on HELPFUL review and never double-awards on repeat review', async () => {
+  it('awards +10 VERIFIED_FEEDBACK and +1 credit exactly once on HELPFUL review and never double-awards on repeat review', async () => {
     const reputationStore: Array<{ type: string; points: number }> = [];
+    const creditStore: Array<{ delta: number; reason: string }> = [];
     const tx = {
       testSubmission: {
         update: vi.fn().mockResolvedValue({ id: SUBMISSION_ID, status: 'HELPFUL' }),
@@ -177,6 +178,15 @@ describe('ValidationService (Validation Lab & Proof-of-Impact Anti-Abuse)', () =
         create: vi.fn().mockImplementation(async ({ data }: { data: { type: string; points: number } }) => {
           reputationStore.push({ type: data.type, points: data.points });
           return { id: 'rep1', ...data };
+        }),
+      },
+      user: {
+        update: vi.fn().mockResolvedValue({ id: TESTER_ID, creditBalance: 3 }),
+      },
+      creditLedger: {
+        create: vi.fn().mockImplementation(async ({ data }: { data: { delta: number; reason: string } }) => {
+          creditStore.push({ delta: data.delta, reason: data.reason });
+          return { id: 'cred1', ...data };
         }),
       },
     };
@@ -210,12 +220,13 @@ describe('ValidationService (Validation Lab & Proof-of-Impact Anti-Abuse)', () =
       service.reviewSubmission(SUBMISSION_ID, TESTER_ID, { status: 'HELPFUL' }),
     ).rejects.toBeInstanceOf(ForbiddenException);
 
-    // First HELPFUL review awards +10 points
+    // First HELPFUL review awards +10 points and +1 credit
     await service.reviewSubmission(SUBMISSION_ID, OWNER_ID, {
       status: 'HELPFUL',
       reviewNote: 'Reproduced and fixed.',
     });
     expect(reputationStore).toEqual([{ type: 'VERIFIED_FEEDBACK', points: 10 }]);
+    expect(creditStore).toEqual([{ delta: 1, reason: 'HELPFUL_FINDING' }]);
 
     // Re-marking HELPFUL does NOT double-award
     await service.reviewSubmission(SUBMISSION_ID, OWNER_ID, {
@@ -223,10 +234,13 @@ describe('ValidationService (Validation Lab & Proof-of-Impact Anti-Abuse)', () =
       reviewNote: 'Reviewed again.',
     });
     expect(reputationStore).toHaveLength(1);
+    expect(creditStore).toHaveLength(1);
   });
 
-  it('logs ImprovementRecord, awards +5 once on independent retest, and blocks self-retest (403) and duplicate retest (409)', async () => {
+  it('logs ImprovementRecord, awards +5 Rep and +1 credit once on independent retest, and blocks self-retest (403) and duplicate retest (409)', async () => {
     const reputationCreated = vi.fn().mockResolvedValue({ id: 'rep2', points: 5 });
+    const creditUserUpdate = vi.fn().mockResolvedValue({ id: TESTER_ID, creditBalance: 3 });
+    const creditLedgerCreate = vi.fn().mockResolvedValue({ id: 'cred2', delta: 1 });
     let retested = false;
 
     const tx = {
@@ -239,6 +253,12 @@ describe('ValidationService (Validation Lab & Proof-of-Impact Anti-Abuse)', () =
       reputationEvent: {
         findUnique: vi.fn().mockResolvedValue(null),
         create: reputationCreated,
+      },
+      user: {
+        update: creditUserUpdate,
+      },
+      creditLedger: {
+        create: creditLedgerCreate,
       },
     };
 
@@ -298,11 +318,24 @@ describe('ValidationService (Validation Lab & Proof-of-Impact Anti-Abuse)', () =
       service.retestImprovement(IMPROVEMENT_ID, CONTRIBUTOR_ID, { retestNote: 'Maintainer check.' }),
     ).rejects.toBeInstanceOf(ForbiddenException);
 
-    // Independent tester retest awards +5 points once
+    // Independent tester retest awards +5 points and +1 credit once
     await service.retestImprovement(IMPROVEMENT_ID, TESTER_ID, {
       retestNote: 'Verified fix on iOS Safari and Chrome 390px.',
     });
     expect(reputationCreated).toHaveBeenCalledTimes(1);
+    expect(creditUserUpdate).toHaveBeenCalledWith({
+      where: { id: TESTER_ID },
+      data: { creditBalance: { increment: 1 } },
+    });
+    expect(creditLedgerCreate).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        userId: TESTER_ID,
+        delta: 1,
+        reason: 'FIX_RETEST',
+        referenceType: 'ImprovementRecord',
+        referenceId: IMPROVEMENT_ID,
+      }),
+    });
     expect(reputationCreated).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({
@@ -607,5 +640,107 @@ describe('ValidationService (Validation Lab & Proof-of-Impact Anti-Abuse)', () =
     const activeRes = await serviceActive.getBadgeSvgByUsername('asha_qa.svg');
     expect(activeRes.found).toBe(true);
     expect(activeRes.svg).toContain('15 Rep · 1 Verified');
+  });
+
+  it('enforces Give-to-Get credits: blocks campaign launch at 0 balance and decrements 1 credit + records ledger when balance >= 1', async () => {
+    const txNoCredit = {
+      user: {
+        updateMany: vi.fn().mockResolvedValue({ count: 0 }),
+      },
+      testCampaign: { create: vi.fn() },
+      creditLedger: { create: vi.fn() },
+    };
+
+    const prismaNoCredit = {
+      project: { findUnique: vi.fn().mockResolvedValue({ id: PROJECT_ID }) },
+      projectMember: { findUnique: vi.fn().mockResolvedValue({ id: 'pm1', role: 'OWNER' }) },
+      $transaction: vi.fn().mockImplementation(async (cb: (client: typeof txNoCredit) => unknown) =>
+        cb(txNoCredit),
+      ),
+    } as unknown as PrismaService;
+
+    const serviceNoCredit = new ValidationService(
+      prismaNoCredit,
+      new UsersService(prismaNoCredit),
+    );
+
+    await expect(
+      serviceNoCredit.createCampaign(OWNER_ID, {
+        projectId: PROJECT_ID,
+        title: 'Sprint Blocked By Credits',
+        summary: 'Needs at least 1 credit to launch this sprint.',
+        missions: [],
+      }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(txNoCredit.testCampaign.create).not.toHaveBeenCalled();
+
+    const ledgerCreate = vi.fn().mockResolvedValue({ id: 'led1', delta: -1 });
+    const txWithCredit = {
+      user: {
+        updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+      },
+      testCampaign: {
+        create: vi.fn().mockResolvedValue({
+          id: CAMPAIGN_ID,
+          title: 'Sprint Allowed',
+          missions: [],
+        }),
+      },
+      creditLedger: { create: ledgerCreate },
+    };
+
+    const prismaWithCredit = {
+      project: { findUnique: vi.fn().mockResolvedValue({ id: PROJECT_ID }) },
+      projectMember: { findUnique: vi.fn().mockResolvedValue({ id: 'pm1', role: 'OWNER' }) },
+      $transaction: vi.fn().mockImplementation(async (cb: (client: typeof txWithCredit) => unknown) =>
+        cb(txWithCredit),
+      ),
+      user: {
+        findUnique: vi.fn().mockResolvedValue({ creditBalance: 1 }),
+      },
+      creditLedger: {
+        findMany: vi.fn().mockResolvedValue([
+          {
+            id: 'led1',
+            userId: OWNER_ID,
+            delta: -1,
+            reason: 'CAMPAIGN_LAUNCH',
+            referenceType: 'TestCampaign',
+            referenceId: CAMPAIGN_ID,
+            createdAt: new Date(),
+          },
+        ]),
+      },
+    } as unknown as PrismaService;
+
+    const serviceWithCredit = new ValidationService(
+      prismaWithCredit,
+      new UsersService(prismaWithCredit),
+    );
+
+    const created = await serviceWithCredit.createCampaign(OWNER_ID, {
+      projectId: PROJECT_ID,
+      title: 'Sprint Allowed',
+      summary: 'Launches smoothly when user has at least 1 credit.',
+      missions: [],
+    });
+    expect(created.id).toBe(CAMPAIGN_ID);
+    expect(txWithCredit.user.updateMany).toHaveBeenCalledWith({
+      where: { id: OWNER_ID, creditBalance: { gte: 1 } },
+      data: { creditBalance: { decrement: 1 } },
+    });
+    expect(ledgerCreate).toHaveBeenCalledWith({
+      data: {
+        userId: OWNER_ID,
+        delta: -1,
+        reason: 'CAMPAIGN_LAUNCH',
+        referenceType: 'TestCampaign',
+        referenceId: CAMPAIGN_ID,
+      },
+    });
+
+    const credits = await serviceWithCredit.getCredits(OWNER_ID);
+    expect(credits.balance).toBe(1);
+    expect(credits.ledger).toHaveLength(1);
   });
 });

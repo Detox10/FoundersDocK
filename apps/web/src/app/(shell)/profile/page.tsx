@@ -13,6 +13,7 @@ import {
   History,
   KeyRound,
   Lightbulb,
+  Mail,
   MapPin,
   Rocket,
   ShieldCheck,
@@ -29,9 +30,14 @@ import {
   ProfileHeaderSkeleton,
   StateNotice,
 } from '@innovanta/ui';
-import type { ProofOfImpactResponse } from '@innovanta/api-contracts';
+import type {
+  ProofOfImpactResponse,
+  ValidationCreditsResponse,
+  WeeklyDigestPreviewResponse,
+} from '@innovanta/api-contracts';
 import type { JourneyStage } from '@innovanta/types';
 import { ApiErrorBanner } from '../../../components/ApiErrorBanner';
+import { CreditsPill } from '../../../components/CreditsPill';
 import { InteractiveTabs } from '../../../components/InteractiveTabs';
 import { ProofMilestoneBadges } from '../../../components/ProofMilestoneBadges';
 import { ProofVisuals } from '../../../components/profile/ProofVisuals';
@@ -54,6 +60,13 @@ interface MyProfile {
   websiteUrl: string | null;
   portfolioUrl: string | null;
   visibility: 'PUBLIC' | 'CONNECTIONS' | 'PRIVATE';
+  user?: {
+    id: string;
+    email: string;
+    role: string;
+    creditBalance?: number;
+    emailDigestOptIn?: boolean;
+  };
 }
 
 interface IdeaSummary {
@@ -127,6 +140,11 @@ export default function ProfilePage() {
   const [myProjects, setMyProjects] = useState<ProjectSummary[]>([]);
   const [myShowcases, setMyShowcases] = useState<ShowcaseSummary[]>([]);
   const [impact, setImpact] = useState<ProofOfImpactResponse | null>(null);
+  const [creditsData, setCreditsData] = useState<ValidationCreditsResponse | null>(null);
+  const [emailDigestOptIn, setEmailDigestOptIn] = useState<boolean>(true);
+  const [updatingDigestPref, setUpdatingDigestPref] = useState(false);
+  const [digestPreview, setDigestPreview] = useState<WeeklyDigestPreviewResponse | null>(null);
+  const [loadingDigestPreview, setLoadingDigestPreview] = useState(false);
 
   const usernameInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -148,15 +166,20 @@ export default function ProfilePage() {
         setWebsiteUrl(profile.websiteUrl ?? '');
         setPortfolioUrl(profile.portfolioUrl ?? '');
         setVisibility(profile.visibility);
+        if (typeof profile.user?.emailDigestOptIn === 'boolean') {
+          setEmailDigestOptIn(profile.user.emailDigestOptIn);
+        }
 
-        const [ideasRes, projectsRes, showcasesRes, impactRes] = await Promise.allSettled([
-          apiFetch<CursorPage<IdeaSummary>>('/ideas'),
-          apiFetch<{ items: ProjectSummary[] }>('/projects'),
-          apiFetch<{ items: ShowcaseSummary[] }>('/showcases'),
-          apiFetch<ProofOfImpactResponse>(
-            `/validation/impact/${encodeURIComponent(profile.username ?? profile.userId)}`,
-          ),
-        ]);
+        const [ideasRes, projectsRes, showcasesRes, impactRes, creditsRes] =
+          await Promise.allSettled([
+            apiFetch<CursorPage<IdeaSummary>>('/ideas'),
+            apiFetch<{ items: ProjectSummary[] }>('/projects'),
+            apiFetch<{ items: ShowcaseSummary[] }>('/showcases'),
+            apiFetch<ProofOfImpactResponse>(
+              `/validation/impact/${encodeURIComponent(profile.username ?? profile.userId)}`,
+            ),
+            apiFetch<ValidationCreditsResponse>('/validation/credits'),
+          ]);
 
         if (ideasRes.status === 'fulfilled') {
           setMyIdeas(ideasRes.value.items.filter((i) => i.author.id === profile.userId));
@@ -173,6 +196,11 @@ export default function ProfilePage() {
         }
         if (impactRes.status === 'fulfilled') {
           setImpact(impactRes.value);
+        }
+        if (creditsRes.status === 'fulfilled') {
+          setCreditsData(creditsRes.value);
+        } else if (typeof profile.user?.creditBalance === 'number') {
+          setCreditsData({ balance: profile.user.creditBalance, ledger: [] });
         }
       } catch (err) {
         setAuthenticated(false);
@@ -368,15 +396,75 @@ export default function ProfilePage() {
     }
   }
 
+  async function handleToggleDigestOptIn() {
+    if (updatingDigestPref) return;
+    const nextValue = !emailDigestOptIn;
+    setUpdatingDigestPref(true);
+    setEmailDigestOptIn(nextValue);
+    try {
+      const res = await apiFetch<{ emailDigestOptIn: boolean }>('/notifications/preferences', {
+        method: 'PATCH',
+        body: JSON.stringify({ emailDigestOptIn: nextValue }),
+      });
+      setEmailDigestOptIn(res.emailDigestOptIn);
+      pushToast({
+        title: res.emailDigestOptIn
+          ? 'Weekly digest & email alerts enabled'
+          : 'Weekly digest & email alerts paused',
+        tone: 'lime',
+      });
+    } catch (err) {
+      setEmailDigestOptIn(!nextValue);
+      pushToast({
+        title: 'Could not update email preferences',
+        description: formatApiError(err),
+        tone: 'error',
+      });
+    } finally {
+      setUpdatingDigestPref(false);
+    }
+  }
+
+  async function handlePreviewDigest() {
+    if (loadingDigestPreview) return;
+    setLoadingDigestPreview(true);
+    try {
+      const res = await apiFetch<WeeklyDigestPreviewResponse>('/notifications/digest/preview', {
+        method: 'POST',
+      });
+      setDigestPreview(res);
+      pushToast({
+        title: 'Weekly digest summary ready',
+        description: res.sent
+          ? 'Preview email sent via configured mailer.'
+          : 'Generated live 7-day Proof & Credits digest below.',
+        tone: 'obsidian',
+      });
+    } catch (err) {
+      pushToast({
+        title: 'Could not generate digest preview',
+        description: formatApiError(err),
+        tone: 'error',
+      });
+    } finally {
+      setLoadingDigestPreview(false);
+    }
+  }
+
   return (
     <div className="space-y-6">
       <PageHeader
         title="Builder Profile"
         description="Your verified portfolio, shipped work, Proof-of-Impact history, and shareable builder identity."
         badge={
-          <Badge tone="obsidian" dot>
-            {visibility}
-          </Badge>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <Badge tone="obsidian" dot>
+              {visibility}
+            </Badge>
+            {authenticated && creditsData ? (
+              <CreditsPill balance={creditsData.balance} ledger={creditsData.ledger} />
+            ) : null}
+          </div>
         }
         actions={
           authenticated ? (
@@ -900,6 +988,92 @@ export default function ProfilePage() {
                 {changingPassword ? 'Updating...' : 'Update Password'}
               </Button>
             </form>
+          </Card>
+
+          <Card className="max-w-xl space-y-4">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="flex items-start gap-2.5">
+                <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-2xl bg-[#111318] text-[#C8F352]">
+                  <Mail className="h-4 w-4" aria-hidden="true" />
+                </span>
+                <div>
+                  <h2 className="text-base font-semibold text-[#111318]">
+                    Email Notifications &amp; Weekly Digest
+                  </h2>
+                  <p className="text-sm text-[#525866]">
+                    Receive email updates when testers submit findings, mark fixes helpful, or
+                    when your weekly Proof-of-Impact digest is ready.
+                  </p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                role="switch"
+                aria-checked={emailDigestOptIn}
+                aria-label="Email Notifications and Weekly Digest"
+                disabled={updatingDigestPref}
+                onClick={() => void handleToggleDigestOptIn()}
+                className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full border transition-colors ${
+                  emailDigestOptIn
+                    ? 'border-[#111318] bg-[#C8F352]'
+                    : 'border-[#D1D5DB] bg-[#E5E7EB]'
+                }`}
+              >
+                <span
+                  className={`inline-block h-5 w-5 rounded-full bg-[#111318] transition-transform ${
+                    emailDigestOptIn ? 'translate-x-6' : 'translate-x-1'
+                  }`}
+                />
+              </button>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#E5E7EB] pt-3">
+              <span className="text-xs font-medium text-[#525866]">
+                Status: {emailDigestOptIn ? 'Enabled' : 'Paused'}
+              </span>
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                disabled={loadingDigestPreview}
+                onClick={() => void handlePreviewDigest()}
+              >
+                {loadingDigestPreview ? 'Generating...' : 'Preview Weekly Digest'}
+              </Button>
+            </div>
+
+            {digestPreview ? (
+              <div className="space-y-2.5 rounded-2xl border border-[#E5E7EB] bg-[#F6F7F8] p-4">
+                <p className="text-sm font-semibold text-[#111318]">{digestPreview.subject}</p>
+                <div className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
+                  <div className="rounded-xl border border-[#E5E7EB] bg-white p-2.5">
+                    <p className="text-[#525866]">7d Rep</p>
+                    <p className="font-bold tabular-nums text-[#111318]">
+                      +{digestPreview.summary.newReputationPoints}
+                    </p>
+                  </div>
+                  <div className="rounded-xl border border-[#E5E7EB] bg-white p-2.5">
+                    <p className="text-[#525866]">7d Credits</p>
+                    <p className="font-bold tabular-nums text-[#111318]">
+                      +{digestPreview.summary.newCreditsEarned}
+                    </p>
+                  </div>
+                  <div className="rounded-xl border border-[#E5E7EB] bg-white p-2.5">
+                    <p className="text-[#525866]">Open Sprints</p>
+                    <p className="font-bold tabular-nums text-[#111318]">
+                      {digestPreview.summary.openCampaignsNeedingTesters.length}
+                    </p>
+                  </div>
+                  <div className="rounded-xl border border-[#E5E7EB] bg-white p-2.5">
+                    <p className="text-[#525866]">Retests</p>
+                    <p className="font-bold tabular-nums text-[#111318]">
+                      {digestPreview.summary.pendingRetests.length}
+                    </p>
+                  </div>
+                </div>
+              </div>
+            ) : null}
           </Card>
 
           <Card className="max-w-xl space-y-4 border-red-200 bg-white">
