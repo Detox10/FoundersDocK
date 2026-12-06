@@ -59,7 +59,13 @@ export default function ValidationReportPage() {
   const [verifyResult, setVerifyResult] = useState<VerifyCampaignProofResponse | null>(null);
   const [verifyingProof, setVerifyingProof] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [ringReady, setRingReady] = useState(false);
   const [error, setError] = useState<unknown>(null);
+
+  useEffect(() => {
+    const id = requestAnimationFrame(() => setRingReady(true));
+    return () => cancelAnimationFrame(id);
+  }, []);
 
   useEffect(() => {
     if (!campaignId) {
@@ -158,7 +164,7 @@ export default function ValidationReportPage() {
   const dashOffset = circumference - (Math.min(100, Math.max(0, score)) / 100) * circumference;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <PageHeader
         title={report ? `${report.campaign.title} — Validation Report` : 'Validation Report'}
         description={
@@ -223,9 +229,9 @@ export default function ValidationReportPage() {
       ) : error ? (
         <ApiErrorBanner error={error} title="Report notice" />
       ) : report ? (
-        <div className="space-y-6">
+        <div className="space-y-4">
           {/* Top Scorecard & Readiness Gauge */}
-          <div className="grid gap-5 lg:grid-cols-12">
+          <div className="grid gap-4 lg:grid-cols-12">
             <Card
               tone="obsidian"
               className="flex flex-col justify-between gap-6 p-6 lg:col-span-5"
@@ -265,7 +271,8 @@ export default function ValidationReportPage() {
                       strokeWidth="12"
                       strokeLinecap="round"
                       strokeDasharray={circumference}
-                      strokeDashoffset={dashOffset}
+                      strokeDashoffset={ringReady ? dashOffset : circumference}
+                      className="transition-[stroke-dashoffset] duration-700 ease-out motion-reduce:transition-none"
                     />
                   </svg>
                   <div className="absolute inset-0 flex flex-col items-center justify-center">
@@ -367,7 +374,10 @@ export default function ValidationReportPage() {
           </div>
 
           {/* Tamper-Evident Cryptographic Verified Proof Seal */}
-          <Card tone="obsidian" className="space-y-4">
+          <Card
+            tone="obsidian"
+            className="fdk-card-interactive space-y-4 border-[#1B1F27] hover:border-[#C8F352]/40"
+          >
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="space-y-1">
                 <div className="flex flex-wrap items-center gap-2">

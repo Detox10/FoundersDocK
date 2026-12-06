@@ -107,7 +107,7 @@ export function InfoTooltip({
   return (
     <span
       ref={wrapperRef}
-      className="relative inline-flex items-center align-middle"
+      className="relative inline-flex items-center align-middle leading-none"
       onMouseEnter={() => {
         clearCloseTimer();
         setHovered(true);
@@ -166,7 +166,7 @@ export function InfoTooltip({
           id={tooltipId}
           role="tooltip"
           style={nudgeX !== 0 ? { marginLeft: `${nudgeX}px` } : undefined}
-          className={`absolute z-50 w-[min(260px,calc(100vw-1.5rem))] rounded-2xl border border-[#C8F352]/60 bg-[#111318] p-3.5 text-left shadow-[0_14px_34px_rgba(17,19,24,0.34)] transition-opacity duration-150 motion-reduce:transition-none ${positionClass}`}
+          className={`fdk-tooltip-pop absolute z-50 w-[min(260px,calc(100vw-1.5rem))] rounded-2xl border border-[#C8F352]/45 bg-[#111318]/95 p-3.5 text-left ring-1 ring-[#C8F352]/25 shadow-[0_14px_34px_rgba(17,19,24,0.34)] backdrop-blur-md ${positionClass}`}
         >
           <p className="text-xs font-bold tracking-tight text-white">{topic}</p>
           <p className="mt-1 text-[13px] leading-snug text-zinc-200">{explanation}</p>

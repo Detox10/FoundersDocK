@@ -532,7 +532,7 @@ export default function WorkspacePage() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <Suspense fallback={null}>
         <WorkspaceParamWatcher onNew={openNewProjectForm} onProjectId={handleRequestedProjectId} />
       </Suspense>
@@ -950,7 +950,7 @@ export default function WorkspacePage() {
                 </Card>
 
                 {/* Connected Updates Because of Feedback Timeline & Inbox */}
-                <Card className="space-y-4">
+                <Card className="fdk-card-surface space-y-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
                       <span className="inline-flex h-8 w-8 items-center justify-center rounded-2xl bg-[#111318] text-[#C8F352]">

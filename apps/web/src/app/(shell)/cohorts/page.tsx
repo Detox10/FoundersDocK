@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useState, type CSSProperties, type FormEvent } from 'react';
 import {
   ArrowRight,
   Copy,
@@ -171,7 +171,7 @@ export default function CohortsPage() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <PageHeader
         title="Cohorts & Batch Sprints"
         description="Launch a shared validation sprint for hackathons, college E-Cells, and incubators, then rank every team by live Proof-of-Impact velocity."
@@ -211,9 +211,9 @@ export default function CohortsPage() {
         />
       ) : (
         <>
-          <div className="grid gap-5 lg:grid-cols-2">
+          <div className="grid gap-4 lg:grid-cols-2">
             {/* Launch Cohort Panel */}
-            <Card tone="obsidian" className="space-y-4">
+            <Card tone="obsidian" className="flex h-full flex-col justify-between space-y-4">
               <div className="flex items-start gap-2.5">
                 <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-2xl bg-[#C8F352] text-[#111318]">
                   <Layers className="h-4 w-4" aria-hidden="true" />
@@ -359,8 +359,8 @@ export default function CohortsPage() {
             </Card>
           </div>
 
-          {/* Active Cohorts List */}
-          <Card className="space-y-4">
+            {/* Active Cohorts List */}
+          <Card className="fdk-card-surface space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <Users className="h-4 w-4 text-[#111318]" aria-hidden="true" />
@@ -387,11 +387,12 @@ export default function CohortsPage() {
                 }
               />
             ) : (
-              <div className="grid gap-3 md:grid-cols-2">
-                {cohorts.map((c) => (
+              <div className="grid gap-3.5 md:grid-cols-2">
+                {cohorts.map((c, idx) => (
                   <div
                     key={c.id}
-                    className="flex flex-col justify-between gap-3 rounded-2xl border border-[#E5E7EB] bg-[#F6F7F8] p-4"
+                    style={{ '--stagger-index': idx } as CSSProperties}
+                    className="fdk-card-interactive fdk-stagger-item flex h-full flex-col justify-between gap-3 rounded-2xl border border-zinc-200/80 bg-[#F6F7F8] p-4"
                   >
                     <div className="space-y-1.5">
                       <div className="flex flex-wrap items-center gap-1.5">

@@ -60,7 +60,7 @@ export default function CohortDetailPage() {
   const isMissing = error instanceof ApiClientError && error.status === 404;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <PageHeader
         title={detail ? detail.cohort.name : 'Cohort Judge Leaderboard'}
         description={
@@ -164,8 +164,8 @@ export default function CohortDetailPage() {
           ) : null}
 
           {/* 4 Summary KPI Tiles */}
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <Card className="space-y-1">
+          <div className="grid grid-cols-2 gap-3.5 lg:grid-cols-4">
+            <Card className="fdk-card-surface h-full space-y-1">
               <p className="text-xs font-medium text-[#525866]">Enrolled Teams</p>
               <p className="text-2xl font-bold tabular-nums text-[#111318]">
                 {detail.stats.teamsCount}
@@ -201,7 +201,7 @@ export default function CohortDetailPage() {
           </div>
 
           {/* Ranked Team Table */}
-          <Card className="space-y-4">
+          <Card className="fdk-card-surface space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <Trophy className="h-4 w-4 text-[#111318]" aria-hidden="true" />

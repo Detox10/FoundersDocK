@@ -1,3 +1,4 @@
+import type { CSSProperties } from 'react';
 import Link from 'next/link';
 import {
   ArrowRight,
@@ -90,8 +91,8 @@ function HeroPixelEmblem() {
 export default function HomePage() {
   return (
     <div className="min-h-screen bg-[#F6F7F8] text-[#111318]">
-      <header className="sticky top-0 z-20 border-b border-[#E5E7EB] bg-[#F6F7F8]/90 backdrop-blur-xl">
-        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
+      <header className="sticky top-0 z-20 border-b border-zinc-200/70 bg-[#F5F6F8]/85 backdrop-blur-md">
+        <div className="mx-auto flex h-14 max-w-[1200px] items-center justify-between gap-4 px-4 sm:px-6 md:px-8">
           <Link
             href="/"
             className="inline-flex min-h-[38px] items-center gap-2.5 rounded-full px-1 font-semibold tracking-tight text-[#111318]"
@@ -142,17 +143,17 @@ export default function HomePage() {
         </div>
       </header>
 
-      <main className="mx-auto max-w-6xl space-y-10 px-4 py-8 sm:px-6 sm:py-12">
+      <main className="fdk-page-enter mx-auto max-w-[1200px] space-y-5 px-4 py-5 sm:px-6 md:px-8">
         {/* Focused Single-Hero Section */}
         <CalmReveal>
           <section aria-label="Hero overview">
-            <Card className="flex flex-col justify-between gap-8 rounded-[28px] p-7 sm:p-11">
-              <div className="flex flex-col gap-6 lg:flex-row lg:items-start lg:justify-between">
-                <div className="max-w-2xl space-y-5">
+            <Card className="fdk-card-surface flex flex-col justify-between gap-5 rounded-[24px] p-6 sm:p-8">
+              <div className="flex flex-col gap-5 lg:flex-row lg:items-start lg:justify-between">
+                <div className="max-w-2xl space-y-3.5">
                   <Badge tone="lime" dot>
                     Launch → Get Tested → Build Proof
                   </Badge>
-                  <h1 className="text-3xl font-semibold tracking-tight text-[#111318] sm:text-5xl sm:leading-[1.06]">
+                  <h1 className="text-3xl font-semibold tracking-tight text-[#111318] sm:text-[42px] sm:leading-[1.08]">
                     Build something that matters.
                   </h1>
                   <p className="text-base leading-relaxed text-[#525866] sm:text-lg">
@@ -165,22 +166,22 @@ export default function HomePage() {
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center justify-between gap-4 border-t border-[#E5E7EB] pt-6">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-zinc-200/80 pt-5">
                 <div className="flex flex-wrap items-center gap-3">
-                  <Link href="/validate">
+                  <Link href="/validate" className="fdk-btn-tactile rounded-full">
                     <Button size="lg" variant="primary">
                       <span>Start Validating</span>
                       <ArrowRight className="h-4 w-4" aria-hidden="true" />
                     </Button>
                   </Link>
-                  <Link href="/discover">
+                  <Link href="/discover" className="fdk-btn-tactile rounded-full">
                     <Button size="lg" variant="secondary">
                       Explore Builders
                     </Button>
                   </Link>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl bg-[#111318] px-4 py-2.5 text-sm font-medium text-white">
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl bg-[#111318] px-4 py-2.5 text-sm font-medium text-white shadow-sm">
                   <span className="inline-flex items-center gap-1.5 text-[#C8F352]">
                     <ShieldCheck className="h-4 w-4 shrink-0" aria-hidden="true" />
                     <span>Server-enforced trust:</span>
@@ -195,7 +196,7 @@ export default function HomePage() {
 
         {/* Five-Stage Bento Strip */}
         <CalmReveal delay={0.06}>
-          <section aria-label="Product journey" className="space-y-4">
+          <section aria-label="Product journey" className="space-y-3.5">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-2">
                 <FlaskConical className="h-4 w-4 text-[#111318]" aria-hidden="true" />
@@ -210,11 +211,15 @@ export default function HomePage() {
 
             <JourneyStageRibbon activeStage="IDEA" />
 
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
-              {STAGES.map(({ stage, title, summary, href, icon: Icon, tintClass }) => (
+            <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-5">
+              {STAGES.map(({ stage, title, summary, href, icon: Icon, tintClass }, idx) => (
                 <InteractiveSurface key={stage}>
-                  <Link href={href} className="block h-full rounded-[24px]">
-                    <Card className="flex h-full flex-col justify-between gap-4 transition-colors hover:border-[#111318]/25">
+                  <Link
+                    href={href}
+                    style={{ '--stagger-index': idx } as CSSProperties}
+                    className="fdk-stagger-item block h-full rounded-[22px]"
+                  >
+                    <Card className="fdk-card-surface fdk-card-interactive flex h-full flex-col justify-between gap-3.5 p-4.5">
                       <div className="space-y-3">
                         <div className="flex items-center justify-between gap-2">
                           <span
@@ -242,7 +247,7 @@ export default function HomePage() {
           </section>
         </CalmReveal>
 
-        <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-[#E5E7EB] pt-6 text-xs text-[#525866]">
+        <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-zinc-200/80 pt-4 text-xs text-[#525866]">
           <span className="font-medium text-[#111318]">
             FoundersDocK · Build. Validate. Prove.
           </span>

@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type CSSProperties, type FormEvent } from 'react';
 import {
   ArrowRight,
   ArrowUpRight,
@@ -583,7 +583,7 @@ export default function DiscoverPage() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <PageHeader
         title="Discover"
         description="Find builders, active project teams, and open opportunities matched transparently on real skills and location."
@@ -786,7 +786,7 @@ export default function DiscoverPage() {
           />
         ) : (
           <div className="grid gap-4 sm:grid-cols-2">
-            {filteredBuilders.map((person) => {
+            {filteredBuilders.map((person, idx) => {
               const reasons = getBuilderMatchReasons(person);
               const safeWeb = safeExternalUrl(person.portfolioUrl ?? person.websiteUrl);
               const connStatus = connectionsByUserId[person.userId];
@@ -794,7 +794,8 @@ export default function DiscoverPage() {
               return (
                 <InteractiveBentoCard key={person.id} className="h-full">
                 <Card
-                  className="flex h-full flex-col justify-between gap-4 transition-colors hover:border-[#111318]/20"
+                  style={{ '--stagger-index': idx } as CSSProperties}
+                  className="fdk-card-surface fdk-card-interactive fdk-stagger-item flex h-full flex-col justify-between gap-4"
                 >
                   <div className="space-y-3">
                     <div className="flex flex-wrap items-start justify-between gap-2">

@@ -67,7 +67,7 @@ export function EmptyStateCard({
     <Card
       role="status"
       aria-live="polite"
-      className="flex flex-col items-start justify-between gap-4 border border-[#E5E7EB] bg-white p-6 sm:flex-row sm:items-center"
+      className="fdk-card-surface flex flex-col items-start justify-between gap-4 p-5 sm:flex-row sm:items-center"
     >
       <div className="flex items-start gap-4">
         <GeometricEmptyMark variant={variant} />

@@ -224,8 +224,8 @@ export default function LeaderboardPage() {
         </Link>
       </Card>
 
-      <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_320px]">
-        <Card className="space-y-4">
+      <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_312px]">
+        <Card className="fdk-card-surface space-y-4">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <Award className="h-4 w-4 text-[#111318]" aria-hidden="true" />
@@ -366,7 +366,7 @@ export default function LeaderboardPage() {
                       </div>
                       <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#E5E7EB]">
                         <div
-                          className="h-full rounded-full bg-[#111318] transition-all duration-300 motion-reduce:transition-none"
+                          className="h-full rounded-full bg-[#111318] transition-[width] duration-500 ease-out motion-reduce:transition-none"
                           style={{ width: `${tierProgress.percent}%` }}
                         />
                       </div>

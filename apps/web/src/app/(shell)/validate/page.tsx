@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
-import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from 'react';
 import { useSearchParams } from 'next/navigation';
 import {
   ArrowRight,
@@ -662,7 +662,7 @@ export default function ValidatePage() {
   const selectedSafeTarget = selected ? safeExternalUrl(selected.targetUrl) : null;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <Suspense fallback={null}>
         <ValidateParamWatcher onLaunch={openLaunchComposer} onCampaignId={handleDeepLinkCampaign} />
       </Suspense>
@@ -734,7 +734,7 @@ export default function ValidatePage() {
       ) : null}
 
       {showNewGuide ? (
-        <Card className="space-y-2.5 border-[#111318]/15 bg-white p-4">
+        <Card className="fdk-card-surface space-y-2.5 border-[#111318]/15 p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-sm font-semibold text-[#111318]">
               New here? How FoundersDocK works in 3 simple steps
@@ -948,7 +948,7 @@ export default function ValidatePage() {
                           key={preset.id}
                           type="button"
                           onClick={() => applyMissionPreset(preset)}
-                          className={`min-h-[34px] rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
+                          className={`fdk-btn-tactile min-h-[34px] rounded-full border px-3 py-1 text-xs font-medium ${
                             added
                               ? 'border-[#111318] bg-[#C8F352] text-[#111318]'
                               : 'border-[#E5E7EB] bg-white text-[#111318] hover:border-[#111318]/40'
@@ -1044,8 +1044,8 @@ export default function ValidatePage() {
         </Card>
       ) : null}
 
-      <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_320px]">
-        <div className="min-w-0 space-y-5">
+      <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_312px]">
+        <div className="min-w-0 space-y-4">
           <FilterToolbar>
             <InteractiveTabs
               layoutId="validate-campaign-tabs"
@@ -1110,16 +1110,17 @@ export default function ValidatePage() {
             />
           ) : (
             <div className="grid gap-4 md:grid-cols-2">
-              {campaigns.map((c) => {
+              {campaigns.map((c, idx) => {
                 const safeTarget = safeExternalUrl(c.targetUrl);
                 const isSelected = selected?.id === c.id;
                 return (
                   <Card
                     key={c.id}
-                    className={`flex flex-col justify-between gap-4 transition-colors ${
+                    style={{ '--stagger-index': idx } as CSSProperties}
+                    className={`fdk-card-surface fdk-card-interactive fdk-stagger-item flex h-full flex-col justify-between gap-4 ${
                       isSelected
                         ? 'border-[#111318] ring-1 ring-[#111318]/20'
-                        : 'hover:border-[#111318]/20'
+                        : ''
                     }`}
                   >
                     <div className="space-y-3">

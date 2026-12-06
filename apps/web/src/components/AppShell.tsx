@@ -212,23 +212,23 @@ export function AppShell({ children }: { children: ReactNode }) {
         <OrbitalNavHub onOpenSearch={() => setSearchOpen(true)} />
 
         {/* Airy Full-Canvas Content Shell */}
-        <div className="flex min-w-0 flex-1 flex-col pb-24 md:pb-10">
-          <header className="sticky top-0 z-30 border-b border-[#E5E7EB] bg-[#F6F7F8]/95 backdrop-blur-xl">
-            <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-2.5 px-4 sm:px-6 md:pl-24">
+        <div className="flex min-w-0 flex-1 flex-col pb-20 md:pb-10">
+          <header className="sticky top-0 z-30 border-b border-zinc-200/70 bg-[#F5F6F8]/85 backdrop-blur-md">
+            <div className="mx-auto flex h-14 w-full max-w-[1200px] items-center justify-between gap-3 px-4 sm:px-6 md:pl-24 md:pr-8">
               <div className="flex min-w-0 items-center gap-2.5">
                 <Link
                   href="/"
-                  className="flex min-h-[38px] items-center gap-2 font-semibold tracking-tight text-[#111318]"
+                  className="fdk-btn-tactile flex min-h-[36px] items-center gap-2 font-semibold tracking-tight text-[#111318]"
                 >
                   <BrandEmblem />
                   <span className="text-sm font-semibold tracking-tight">
                     {siteConfig.brand.name}
                   </span>
                 </Link>
-                <span className="hidden text-[#D1D5DB] sm:inline" aria-hidden="true">
+                <span className="hidden text-zinc-300 sm:inline" aria-hidden="true">
                   /
                 </span>
-                <span className="hidden truncate rounded-full border border-[#E5E7EB] bg-white px-3 py-1 text-xs font-medium text-[#111318] sm:inline-flex">
+                <span className="hidden truncate rounded-full border border-zinc-200/80 bg-white px-2.5 py-0.5 text-xs font-medium text-[#111318] shadow-[0_1px_2px_rgba(17,19,24,0.03)] sm:inline-flex">
                   {activeRouteTitle}
                 </span>
               </div>
@@ -237,10 +237,10 @@ export function AppShell({ children }: { children: ReactNode }) {
                 <Link
                   href="/messages"
                   aria-label="Messages"
-                  className={`inline-flex min-h-[38px] min-w-[38px] items-center justify-center rounded-full border transition-colors ${
+                  className={`fdk-btn-tactile inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-full border ${
                     pathname === '/messages'
                       ? 'border-[#111318] bg-[#111318] text-white'
-                      : 'border-[#E5E7EB] bg-white text-[#111318] hover:bg-[#EEF0F4]'
+                      : 'border-zinc-200/80 bg-white text-[#111318] hover:bg-[#EEF0F4]'
                   }`}
                 >
                   <MessageSquare className="h-4 w-4" aria-hidden="true" />
@@ -249,15 +249,15 @@ export function AppShell({ children }: { children: ReactNode }) {
                 <Link
                   href="/notifications"
                   aria-label="Notifications"
-                  className={`relative inline-flex min-h-[38px] min-w-[38px] items-center justify-center rounded-full border transition-colors ${
+                  className={`fdk-btn-tactile relative inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-full border ${
                     pathname === '/notifications'
                       ? 'border-[#111318] bg-[#111318] text-white'
-                      : 'border-[#E5E7EB] bg-white text-[#111318] hover:bg-[#EEF0F4]'
+                      : 'border-zinc-200/80 bg-white text-[#111318] hover:bg-[#EEF0F4]'
                   }`}
                 >
                   <Bell className="h-4 w-4" aria-hidden="true" />
                   {unreadCount > 0 ? (
-                    <span className="absolute -top-0.5 -right-0.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-[#C8F352] px-1 text-[10px] font-bold tabular-nums text-[#111318] ring-2 ring-[#F6F7F8]">
+                    <span className="absolute -top-0.5 -right-0.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-[#C8F352] px-1 text-[10px] font-bold tabular-nums text-[#111318] ring-2 ring-[#F5F6F8]">
                       {unreadCount}
                     </span>
                   ) : null}
@@ -266,7 +266,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 <Link
                   href="/auth"
                   aria-label="Account"
-                  className="inline-flex min-h-[38px] min-w-[38px] items-center gap-1.5 rounded-full border border-[#E5E7EB] bg-white px-3 text-xs font-medium text-[#111318] transition-colors hover:bg-[#EEF0F4]"
+                  className="fdk-btn-tactile inline-flex min-h-[36px] min-w-[36px] items-center gap-1.5 rounded-full border border-zinc-200/80 bg-white px-3 text-xs font-medium text-[#111318] hover:bg-[#EEF0F4]"
                 >
                   <User className="h-3.5 w-3.5" aria-hidden="true" />
                   <span className="hidden sm:inline">Account</span>
@@ -277,9 +277,11 @@ export function AppShell({ children }: { children: ReactNode }) {
 
           <main
             id="main-content"
-            className="mx-auto w-full min-w-0 max-w-6xl flex-1 px-4 py-6 sm:px-6 sm:py-8 md:pl-24"
+            className="mx-auto w-full min-w-0 max-w-[1200px] flex-1 px-4 pt-4 pb-10 sm:px-6 md:pl-24 md:pr-8"
           >
-            {children}
+            <div key={pathname} className="fdk-page-enter space-y-5">
+              {children}
+            </div>
           </main>
         </div>
 

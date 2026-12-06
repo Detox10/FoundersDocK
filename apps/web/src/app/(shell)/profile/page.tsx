@@ -601,9 +601,9 @@ export default function ProfilePage() {
       ) : !authenticated && loadError ? (
         <ApiErrorBanner error={loadError} />
       ) : activeTab === 'overview' ? (
-        <div className="space-y-6">
+        <div className="space-y-4">
           {/* Top Identity Hero Bento Card */}
-          <Card className="p-6">
+          <Card className="fdk-card-surface p-5 sm:p-6">
             <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
               <div className="flex min-w-0 items-center gap-4">
                 <Avatar name={displayName || 'Builder'} size="lg" />
@@ -723,8 +723,8 @@ export default function ProfilePage() {
           </div>
 
           {/* Credits Balance, Weekly Streak & Verified Referral Invite Loop */}
-          <div className="grid gap-4 lg:grid-cols-12">
-            <Card className="flex flex-wrap items-center justify-between gap-4 lg:col-span-5">
+          <div className="grid gap-3.5 lg:grid-cols-12">
+            <Card className="fdk-card-surface flex h-full flex-wrap items-center justify-between gap-4 lg:col-span-5">
               <div className="space-y-1">
                 <p className="inline-flex items-center gap-1.5 text-xs font-medium text-[#525866]">
                   <Coins className="h-3.5 w-3.5 text-[#111318]" aria-hidden="true" />
