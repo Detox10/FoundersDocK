@@ -517,4 +517,57 @@ describe('AuthService (Argon2id, Session Lifecycle, Password Flows & Account Del
     const ownOtherRes = await service.revokeSession('sess-other', 'u-sess-1', 'sess-current');
     expect(ownOtherRes).toEqual({ ok: true, revoked: true, id: 'sess-other' });
   });
+
+  it('attributes referredByUserId on register for active referrers and silently ignores missing handles', async () => {
+    const createMock = vi.fn().mockImplementation(async ({ data }: { data: { referredByUserId?: string } }) => ({
+      id: 'u-new',
+      email: 'invited@example.com',
+      role: 'MEMBER',
+      referredByUserId: data.referredByUserId ?? null,
+      profile: { id: 'p-new', displayName: 'Invited Builder' },
+    }));
+
+    const prisma = {
+      user: {
+        findUnique: vi.fn().mockResolvedValue(null),
+      },
+      profile: {
+        findFirst: vi
+          .fn()
+          .mockResolvedValueOnce({ userId: 'u-referrer-1' })
+          .mockResolvedValueOnce(null),
+      },
+      $transaction: vi.fn(async (cb: (tx: unknown) => Promise<unknown>) =>
+        cb({
+          user: { create: createMock },
+        }),
+      ),
+      session: {
+        create: vi.fn().mockResolvedValue({ id: 's-1' }),
+      },
+    } as unknown as PrismaService;
+
+    const service = new AuthService(prisma);
+
+    await service.register({
+      email: 'invited@example.com',
+      password: 'Str0ngPassw0rd!',
+      displayName: 'Invited Builder',
+      ref: '@Founder_Hero',
+    });
+    expect(createMock).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({
+        data: expect.objectContaining({ referredByUserId: 'u-referrer-1' }),
+      }),
+    );
+
+    await service.register({
+      email: 'invited2@example.com',
+      password: 'Str0ngPassw0rd!',
+      displayName: 'Invited Two',
+      ref: 'nobody_here',
+    });
+    expect(createMock.mock.calls[1]?.[0]?.data?.referredByUserId).toBeUndefined();
+  });
 });

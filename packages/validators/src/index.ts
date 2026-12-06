@@ -113,6 +113,7 @@ export const registerSchema = z.object({
   email: z.string().trim().email().max(255),
   password: z.string().min(8).max(128),
   displayName: z.string().trim().min(2).max(80),
+  ref: z.string().trim().max(40).optional(),
 });
 
 export type RegisterInput = z.infer<typeof registerSchema>;

@@ -72,6 +72,27 @@ export class AuthService {
       });
     }
 
+    const cleanRef = input.ref?.replace(/^@/, '').trim().toLowerCase();
+    let referredByUserId: string | null = null;
+    if (cleanRef && cleanRef.length >= 3 && cleanRef.length <= 40 && /^[a-z0-9_-]+$/i.test(cleanRef)) {
+      const referrerProfile = await this.prisma.profile?.findFirst?.({
+        where: {
+          username: { equals: cleanRef, mode: 'insensitive' },
+          user: {
+            is: {
+              isActive: true,
+              deletedAt: null,
+              NOT: { email: { endsWith: DELETED_EMAIL_SUFFIX } },
+            },
+          },
+        },
+        select: { userId: true },
+      });
+      if (referrerProfile?.userId) {
+        referredByUserId = referrerProfile.userId;
+      }
+    }
+
     const passwordHash = await this.hashPassword(input.password);
     const user = await this.prisma.$transaction(async (tx) => {
       return tx.user.create({
@@ -79,6 +100,7 @@ export class AuthService {
           email: normalizedEmail,
           passwordHash,
           role: 'MEMBER', // Never accept client-supplied roles on registration.
+          ...(referredByUserId ? { referredByUserId } : {}),
           profile: {
             create: {
               displayName: input.displayName,
@@ -591,6 +613,7 @@ export class AuthService {
           passwordHash: revokedPasswordHash,
           isActive: false,
           deletedAt: now,
+          referredByUserId: null,
         },
       });
       await tx.profile.updateMany({

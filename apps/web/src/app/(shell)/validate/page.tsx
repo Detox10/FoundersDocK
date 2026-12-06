@@ -9,10 +9,13 @@ import {
   ArrowUpRight,
   Award,
   CheckCircle2,
+  Copy,
   ExternalLink,
+  Flame,
   FlaskConical,
   FolderKanban,
   RefreshCw,
+  Share2,
   ShieldCheck,
   Trash2,
 } from 'lucide-react';
@@ -25,6 +28,7 @@ import type {
   ValidationCreditsResponse,
   ValidationLeaderboardEntry,
   ValidationLeaderboardResponse,
+  ValidationMomentumResponse,
 } from '@innovanta/api-contracts';
 import {
   Avatar,
@@ -55,6 +59,14 @@ function ValidateParamWatcher({
 }) {
   const searchParams = useSearchParams();
   useEffect(() => {
+    const refParam = searchParams.get('ref')?.replace(/^@/, '').trim();
+    if (refParam && /^[a-z0-9_-]{3,40}$/i.test(refParam)) {
+      try {
+        window.sessionStorage.setItem('foundersdock:ref', refParam);
+      } catch {
+        // Ignore storage errors
+      }
+    }
     if (searchParams.get('launch') === '1') {
       onLaunch();
     }
@@ -196,6 +208,9 @@ export default function ValidatePage() {
   const [retestNote, setRetestNote] = useState('');
   const [leaderboardError, setLeaderboardError] = useState(false);
   const [creditsData, setCreditsData] = useState<ValidationCreditsResponse | null>(null);
+  const [momentum, setMomentum] = useState<ValidationMomentumResponse | null>(null);
+  const [viewerHandle, setViewerHandle] = useState<string | null>(null);
+  const [shareOpen, setShareOpen] = useState(false);
   const [insufficientCreditsNotice, setInsufficientCreditsNotice] = useState(false);
   const [repPop, setRepPop] = useState<{ id: string; text: string } | null>(null);
   const repPopTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -254,6 +269,7 @@ export default function ValidatePage() {
       ]);
       setSelected(detail);
       setSelectedTriage(triageRes);
+      setShareOpen(false);
       setActiveMissionId(null);
       setActiveRetestId(null);
     } catch (err) {
@@ -311,13 +327,18 @@ export default function ValidatePage() {
   }
 
   const loadCredits = useCallback(async () => {
-    try {
-      const res = await apiFetch<ValidationCreditsResponse>('/validation/credits');
-      setCreditsData(res);
-    } catch {
-      // Signed-out visitors ignore 401 cleanly
-      setCreditsData(null);
-    }
+    const [creditsRes, momentumRes, profileRes] = await Promise.allSettled([
+      apiFetch<ValidationCreditsResponse>('/validation/credits'),
+      apiFetch<ValidationMomentumResponse>('/validation/momentum'),
+      apiFetch<{ username: string | null }>('/profiles/me'),
+    ]);
+    setCreditsData(creditsRes.status === 'fulfilled' ? creditsRes.value : null);
+    setMomentum(momentumRes.status === 'fulfilled' ? momentumRes.value : null);
+    setViewerHandle(
+      profileRes.status === 'fulfilled' && profileRes.value.username
+        ? profileRes.value.username
+        : null,
+    );
   }, []);
 
   useEffect(() => {
@@ -432,6 +453,7 @@ export default function ValidatePage() {
       setNewMissionExpected('');
       setSuccessMessage('Mission added to campaign.');
       await openCampaign(selected.id);
+      void loadCredits();
     } catch (err) {
       setError(err);
     } finally {
@@ -448,6 +470,7 @@ export default function ValidatePage() {
       setSuccessMessage('Campaign published for community testing.');
       await loadCampaigns(tab, q);
       await openCampaign(selected.id);
+      void loadCredits();
     } catch (err) {
       setError(err);
     }
@@ -462,6 +485,7 @@ export default function ValidatePage() {
       setSuccessMessage('Campaign closed.');
       await loadCampaigns(tab, q);
       await openCampaign(selected.id);
+      void loadCredits();
     } catch (err) {
       setError(err);
     }
@@ -493,6 +517,7 @@ export default function ValidatePage() {
         tone: 'obsidian',
       });
       await openCampaign(selected.id);
+      void loadCredits();
     } catch (err) {
       setError(err);
     } finally {
@@ -571,6 +596,7 @@ export default function ValidatePage() {
         tone: 'obsidian',
       });
       await openCampaign(selected.id);
+      void loadCredits();
     } catch (err) {
       setError(err);
     } finally {
@@ -675,6 +701,36 @@ export default function ValidatePage() {
       <ApiErrorBanner error={error} title="Validation Lab notice" />
       {successMessage ? (
         <StateNotice kind="success" title="Validation Lab updated" description={successMessage} />
+      ) : null}
+
+      {momentum ? (
+        <Card tone="obsidian" className="flex flex-wrap items-center justify-between gap-4 p-4">
+          <div className="min-w-0 flex-1 space-y-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge tone="lime" dot>
+                <span className="inline-flex items-center gap-1">
+                  <Flame className="h-3 w-3" aria-hidden="true" />
+                  {momentum.activeWeeksStreak}-Week Streak
+                </span>
+              </Badge>
+              {momentum.pendingRetestsCount > 0 ? (
+                <Badge tone="neutral">{momentum.pendingRetestsCount} Retest Waiting</Badge>
+              ) : null}
+              {momentum.pendingReviewsCount > 0 ? (
+                <Badge tone="neutral">{momentum.pendingReviewsCount} Pending Review</Badge>
+              ) : null}
+              <Badge tone="neutral">{momentum.nextBestAction.rewardBadge}</Badge>
+            </div>
+            <p className="text-sm font-semibold text-white">{momentum.nextBestAction.title}</p>
+            <p className="text-xs text-zinc-300">{momentum.nextBestAction.description}</p>
+          </div>
+          <Link href={momentum.nextBestAction.href} className="shrink-0">
+            <Button size="sm" variant="accent">
+              <span>{momentum.nextBestAction.ctaLabel}</span>
+              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+            </Button>
+          </Link>
+        </Card>
       ) : null}
 
       {composerOpen ? (
@@ -1105,6 +1161,90 @@ export default function ValidatePage() {
                         View Validation Report
                       </Button>
                     </Link>
+                    <div className="relative">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="secondary"
+                        aria-expanded={shareOpen}
+                        onClick={() => setShareOpen((prev) => !prev)}
+                      >
+                        <Share2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Share Sprint &amp; Earn Credits</span>
+                      </Button>
+
+                      {shareOpen ? (() => {
+                        const origin =
+                          typeof window !== 'undefined' ? window.location.origin : '';
+                        const shareUrl = `${origin}/validate?campaignId=${encodeURIComponent(selected.id)}${viewerHandle ? `&ref=${encodeURIComponent(viewerHandle)}` : ''}`;
+                        const shareText = `Test my product "${selected.title}" in 3 minutes on FoundersDocK and earn verified Proof-of-Impact Rep + sprint credits: ${shareUrl}`;
+                        const whatsappHref = `https://wa.me/?text=${encodeURIComponent(shareText)}`;
+                        const twitterHref = `https://twitter.com/intent/tweet?text=${encodeURIComponent(shareText)}`;
+                        return (
+                          <div
+                            role="dialog"
+                            aria-label="Share Sprint and Earn Credits"
+                            className="absolute right-0 z-30 mt-2 w-80 max-w-[calc(100vw-2rem)] space-y-3 rounded-2xl border border-[#1B1F27] bg-[#111318] p-4 text-left text-xs text-white shadow-[0_14px_34px_rgba(17,19,24,0.28)]"
+                          >
+                            <div className="space-y-1">
+                              <p className="font-semibold text-[#C8F352]">
+                                Invite Testers · Earn +1 Credit Each
+                              </p>
+                              <p className="text-zinc-300">
+                                Share this direct sprint link. You unlock +1 Sprint Credit when an
+                                invited tester submits their first helpful finding.
+                              </p>
+                            </div>
+                            <input
+                              type="text"
+                              readOnly
+                              aria-label="Direct sprint invite URL"
+                              value={shareUrl}
+                              className="w-full rounded-xl border border-white/15 bg-[#1B1F27] px-2.5 py-1.5 font-mono text-[11px] text-zinc-200"
+                            />
+                            <div className="flex flex-wrap items-center gap-2">
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="accent"
+                                onClick={() => {
+                                  void navigator.clipboard.writeText(shareUrl).then(() => {
+                                    pushToast({
+                                      title: 'Sprint invite link copied',
+                                      description: viewerHandle
+                                        ? 'Includes your verified @handle referral attribution.'
+                                        : 'Set a @username in Profile to unlock +1 referral credit.',
+                                      tone: 'lime',
+                                    });
+                                  });
+                                }}
+                              >
+                                <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                                <span>Copy Link</span>
+                              </Button>
+                              <a
+                                href={whatsappHref}
+                                target="_blank"
+                                rel="noopener noreferrer nofollow"
+                                className="inline-flex min-h-[34px] items-center gap-1 rounded-full border border-white/20 bg-white/10 px-3 text-xs font-medium text-white hover:bg-white/20"
+                              >
+                                <span>WhatsApp</span>
+                                <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                              </a>
+                              <a
+                                href={twitterHref}
+                                target="_blank"
+                                rel="noopener noreferrer nofollow"
+                                className="inline-flex min-h-[34px] items-center gap-1 rounded-full border border-white/20 bg-white/10 px-3 text-xs font-medium text-white hover:bg-white/20"
+                              >
+                                <span>X / Twitter</span>
+                                <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                              </a>
+                            </div>
+                          </div>
+                        );
+                      })() : null}
+                    </div>
                     <Button size="sm" variant="secondary" onClick={() => setSelected(null)}>
                       Close Panel
                     </Button>

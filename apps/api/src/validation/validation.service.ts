@@ -159,6 +159,45 @@ export function escapeXml(raw: string): string {
     .replace(/'/g, '&#39;');
 }
 
+function utcMondayMs(date: Date): number {
+  const utc = Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate());
+  const day = new Date(utc).getUTCDay();
+  const offsetDays = (day + 6) % 7;
+  return utc - offsetDays * 86_400_000;
+}
+
+export function computeActiveWeeksStreak(
+  dates: ReadonlyArray<Date>,
+  now: Date = new Date(),
+): number {
+  const weekMs = 604_800_000;
+  const activeWeeks = new Set<number>();
+  for (const d of dates) {
+    if (!Number.isNaN(d.getTime())) {
+      activeWeeks.add(utcMondayMs(d));
+    }
+  }
+
+  const currentWeek = utcMondayMs(now);
+  const lastWeek = currentWeek - weekMs;
+  let cursor = activeWeeks.has(currentWeek)
+    ? currentWeek
+    : activeWeeks.has(lastWeek)
+      ? lastWeek
+      : null;
+
+  if (cursor === null) {
+    return 0;
+  }
+
+  let streak = 0;
+  while (activeWeeks.has(cursor)) {
+    streak += 1;
+    cursor -= weekMs;
+  }
+  return streak;
+}
+
 export function buildValidationBadgeSvg(valueText: string, found = true): string {
   const safeLabel = 'FoundersDocK';
   const safeValue = escapeXml(valueText.slice(0, 64));
@@ -194,11 +233,16 @@ export class ValidationService {
   ) {}
 
   async getCredits(userId: string) {
-    const [user, ledger] = await Promise.all([
+    const [user, referralCount, ledger] = await Promise.all([
       this.prisma.user.findUnique({
         where: { id: userId },
         select: { creditBalance: true },
       }),
+      typeof this.prisma.creditLedger.count === 'function'
+        ? this.prisma.creditLedger.count({
+            where: { userId, reason: 'REFERRAL_VERIFIED_TESTER' },
+          })
+        : Promise.resolve(0),
       this.prisma.creditLedger.findMany({
         where: { userId },
         orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
@@ -215,6 +259,7 @@ export class ValidationService {
 
     return {
       balance: user.creditBalance,
+      referralCount,
       ledger,
     };
   }
@@ -401,7 +446,7 @@ export class ValidationService {
         throw new BadRequestException({
           code: 'INSUFFICIENT_CREDITS',
           message:
-            'Earn 1 credit by submitting a helpful finding or retesting a fix in Validation Lab.',
+            'You need 1 credit to launch a sprint. Earn credits by submitting a helpful finding or verifying a fix.',
         });
       }
 
@@ -701,6 +746,53 @@ export class ValidationService {
               referenceId: submissionId,
             },
           });
+
+          const testerAccount =
+            typeof tx.user.findUnique === 'function'
+              ? await tx.user.findUnique({
+                  where: { id: submission.testerId },
+                  select: { id: true, referredByUserId: true, referralRewarded: true },
+                })
+              : null;
+
+          if (
+            testerAccount?.referredByUserId &&
+            testerAccount.referredByUserId !== submission.testerId &&
+            !testerAccount.referralRewarded &&
+            typeof tx.user.updateMany === 'function'
+          ) {
+            const claimed = await tx.user.updateMany({
+              where: {
+                id: submission.testerId,
+                referralRewarded: false,
+                referredByUserId: testerAccount.referredByUserId,
+              },
+              data: { referralRewarded: true },
+            });
+
+            if (claimed.count === 1) {
+              const refCredited = await tx.user.updateMany({
+                where: {
+                  id: testerAccount.referredByUserId,
+                  isActive: true,
+                  deletedAt: null,
+                },
+                data: { creditBalance: { increment: 1 } },
+              });
+
+              if (refCredited.count === 1) {
+                await tx.creditLedger.create({
+                  data: {
+                    userId: testerAccount.referredByUserId,
+                    delta: 1,
+                    reason: 'REFERRAL_VERIFIED_TESTER',
+                    referenceType: 'User',
+                    referenceId: submission.testerId,
+                  },
+                });
+              }
+            }
+          }
         }
       }
 
@@ -1543,6 +1635,219 @@ export class ValidationService {
     return {
       found: true,
       svg: buildValidationBadgeSvg(`${totalRep} Rep · ${verifiedCount} Verified`, true),
+    };
+  }
+
+  async getCampaignBadgeSvg(campaignId: string): Promise<{ found: boolean; svg: string }> {
+    const uuidRegex =
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+    if (!uuidRegex.test(campaignId.trim())) {
+      return { found: false, svg: buildValidationBadgeSvg('Sprint Not Found', false) };
+    }
+
+    try {
+      const report = await this.getCampaignReport(campaignId.trim());
+      return {
+        found: true,
+        svg: buildValidationBadgeSvg(
+          `Readiness ${report.readinessScore}/100 · ${report.stats.verifiedRetests} Verified`,
+          true,
+        ),
+      };
+    } catch {
+      return { found: false, svg: buildValidationBadgeSvg('Sprint Not Found', false) };
+    }
+  }
+
+  async getMomentum(userId: string) {
+    const [
+      user,
+      pendingSubmissions,
+      pendingRetestItem,
+      pendingRetestsCount,
+      mySubmissions,
+      myReviews,
+      myImprovements,
+      myRetests,
+      openSprint,
+    ] = await Promise.all([
+      this.prisma.user.findUnique({
+        where: { id: userId },
+        select: { creditBalance: true },
+      }),
+      this.prisma.testSubmission.findMany({
+        where: {
+          status: 'SUBMITTED',
+          testerId: { not: userId },
+          campaign: {
+            status: 'PUBLISHED',
+            OR: [
+              { creatorId: userId },
+              {
+                project: {
+                  members: {
+                    some: { userId, role: { in: ['OWNER', 'MAINTAINER'] } },
+                  },
+                },
+              },
+            ],
+          },
+        },
+        orderBy: { createdAt: 'desc' },
+        take: 100,
+        select: { id: true, campaignId: true },
+      }),
+      this.prisma.improvementRecord.findFirst({
+        where: {
+          retestedAt: null,
+          authorId: { not: userId },
+          submission: { testerId: userId },
+          project: {
+            members: {
+              none: { userId, role: { in: ['OWNER', 'MAINTAINER'] } },
+            },
+          },
+          campaign: { creatorId: { not: userId } },
+        },
+        orderBy: { shippedAt: 'desc' },
+        select: { id: true, campaignId: true, title: true },
+      }),
+      this.prisma.improvementRecord.count({
+        where: {
+          retestedAt: null,
+          authorId: { not: userId },
+          submission: { testerId: userId },
+          project: {
+            members: {
+              none: { userId, role: { in: ['OWNER', 'MAINTAINER'] } },
+            },
+          },
+          campaign: { creatorId: { not: userId } },
+        },
+      }),
+      this.prisma.testSubmission.findMany({
+        where: { testerId: userId },
+        select: { createdAt: true },
+        orderBy: { createdAt: 'desc' },
+        take: 120,
+      }),
+      this.prisma.testSubmission.findMany({
+        where: { reviewedById: userId, reviewedAt: { not: null } },
+        select: { reviewedAt: true },
+        orderBy: { reviewedAt: 'desc' },
+        take: 120,
+      }),
+      this.prisma.improvementRecord.findMany({
+        where: { authorId: userId },
+        select: { shippedAt: true },
+        orderBy: { shippedAt: 'desc' },
+        take: 120,
+      }),
+      this.prisma.improvementRecord.findMany({
+        where: { retestedById: userId, retestedAt: { not: null } },
+        select: { retestedAt: true },
+        orderBy: { retestedAt: 'desc' },
+        take: 120,
+      }),
+      this.prisma.testCampaign.findFirst({
+        where: {
+          status: 'PUBLISHED',
+          creatorId: { not: userId },
+          project: {
+            isPrivate: false,
+            members: {
+              none: { userId, role: { in: ['OWNER', 'MAINTAINER'] } },
+            },
+          },
+        },
+        orderBy: [{ publishedAt: 'desc' }, { createdAt: 'desc' }],
+        select: { id: true, title: true },
+      }),
+    ]);
+
+    if (!user) {
+      throw new NotFoundException({
+        code: 'USER_NOT_FOUND',
+        message: 'User account not found.',
+      });
+    }
+
+    const pendingReviewsCount = pendingSubmissions.length;
+    const creditBalance = user.creditBalance;
+
+    const activityDates: Date[] = [];
+    for (const s of mySubmissions) activityDates.push(s.createdAt);
+    for (const r of myReviews) {
+      if (r.reviewedAt) activityDates.push(r.reviewedAt);
+    }
+    for (const imp of myImprovements) activityDates.push(imp.shippedAt);
+    for (const ret of myRetests) {
+      if (ret.retestedAt) activityDates.push(ret.retestedAt);
+    }
+
+    const activeWeeksStreak = computeActiveWeeksStreak(activityDates);
+
+    let nextBestAction: {
+      title: string;
+      description: string;
+      ctaLabel: string;
+      href: string;
+      rewardBadge: string;
+    };
+
+    if (pendingRetestsCount > 0 && pendingRetestItem) {
+      nextBestAction = {
+        title: `Confirm fix retest: ${pendingRetestItem.title}`,
+        description:
+          'A founder shipped a fix linked to your helpful finding. Verify it works to close the loop.',
+        ctaLabel: 'Confirm Retest',
+        href: `/validate?campaignId=${encodeURIComponent(pendingRetestItem.campaignId)}`,
+        rewardBadge: '+5 Rep · +1 Credit',
+      };
+    } else if (pendingReviewsCount > 0 && pendingSubmissions[0]) {
+      nextBestAction = {
+        title: `Review ${pendingReviewsCount} pending tester ${pendingReviewsCount === 1 ? 'finding' : 'findings'}`,
+        description:
+          'Mark actionable feedback Helpful to reward contributors and boost your sprint Readiness Score.',
+        ctaLabel: 'Review Findings',
+        href: `/validate?campaignId=${encodeURIComponent(pendingSubmissions[0].campaignId)}`,
+        rewardBadge: `${pendingReviewsCount} Waiting`,
+      };
+    } else if (creditBalance === 0) {
+      nextBestAction = {
+        title: 'Earn +1 Sprint Credit by testing an open product',
+        description:
+          'You have 0 launch credits left. Submit one verified finding on another founder sprint to unlock your next launch.',
+        ctaLabel: 'Earn +1 Credit',
+        href: openSprint ? `/validate?campaignId=${encodeURIComponent(openSprint.id)}` : '/validate',
+        rewardBadge: '+10 Rep · +1 Credit',
+      };
+    } else if (openSprint) {
+      nextBestAction = {
+        title: `Keep your streak active on "${openSprint.title}"`,
+        description:
+          'Inspect a fellow founder’s live sprint, complete one test task, and earn Proof-of-Impact points + credits.',
+        ctaLabel: 'Start 3-Min Test',
+        href: `/validate?campaignId=${encodeURIComponent(openSprint.id)}`,
+        rewardBadge: '+10 Rep · +1 Credit',
+      };
+    } else {
+      nextBestAction = {
+        title: 'Launch a structured 3-minute validation sprint',
+        description:
+          'Share focused test tasks with the community and turn real feedback into verifiable proof.',
+        ctaLabel: '+ Launch Sprint',
+        href: '/validate?launch=1',
+        rewardBadge: `${creditBalance} ${creditBalance === 1 ? 'Credit' : 'Credits'} Ready`,
+      };
+    }
+
+    return {
+      pendingReviewsCount,
+      pendingRetestsCount,
+      activeWeeksStreak,
+      creditBalance,
+      nextBestAction,
     };
   }
 

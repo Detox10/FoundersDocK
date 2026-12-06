@@ -193,6 +193,23 @@ export class ValidationController {
     return this.validationService.getCredits(user.id);
   }
 
+  @Get('momentum')
+  @UseGuards(SessionAuthGuard)
+  getMomentum(@CurrentUser() user: AuthenticatedUser) {
+    return this.validationService.getMomentum(user.id);
+  }
+
+  @Get('campaigns/:id/badge.svg')
+  async getCampaignBadgeSvg(@Param('id') id: string, @Res() res: SvgResponseLike) {
+    const { found, svg } = await this.validationService.getCampaignBadgeSvg(id);
+    res.status(found ? 200 : 404);
+    res.setHeader('Content-Type', 'image/svg+xml; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=300');
+    res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.send(svg);
+  }
+
   @Get('badge/:username.svg')
   async getBadgeSvg(@Param('username') username: string, @Res() res: SvgResponseLike) {
     const { found, svg } = await this.validationService.getBadgeSvgByUsername(username);

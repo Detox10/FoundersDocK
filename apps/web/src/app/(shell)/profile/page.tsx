@@ -6,9 +6,11 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
   AlertTriangle,
   Check,
+  Coins,
   Copy,
   Edit3,
   ExternalLink,
+  Flame,
   FolderKanban,
   History,
   KeyRound,
@@ -18,6 +20,7 @@ import {
   Mail,
   MapPin,
   Rocket,
+  Share2,
   ShieldCheck,
   Trash2,
 } from 'lucide-react';
@@ -37,6 +40,7 @@ import type {
   ProofOfImpactResponse,
   RevokeOtherSessionsResponse,
   ValidationCreditsResponse,
+  ValidationMomentumResponse,
   WeeklyDigestPreviewResponse,
 } from '@innovanta/api-contracts';
 import type { JourneyStage } from '@innovanta/types';
@@ -145,6 +149,7 @@ export default function ProfilePage() {
   const [myShowcases, setMyShowcases] = useState<ShowcaseSummary[]>([]);
   const [impact, setImpact] = useState<ProofOfImpactResponse | null>(null);
   const [creditsData, setCreditsData] = useState<ValidationCreditsResponse | null>(null);
+  const [momentum, setMomentum] = useState<ValidationMomentumResponse | null>(null);
   const [emailDigestOptIn, setEmailDigestOptIn] = useState<boolean>(true);
   const [updatingDigestPref, setUpdatingDigestPref] = useState(false);
   const [digestPreview, setDigestPreview] = useState<WeeklyDigestPreviewResponse | null>(null);
@@ -177,7 +182,7 @@ export default function ProfilePage() {
           setEmailDigestOptIn(profile.user.emailDigestOptIn);
         }
 
-        const [ideasRes, projectsRes, showcasesRes, impactRes, creditsRes, sessionsRes] =
+        const [ideasRes, projectsRes, showcasesRes, impactRes, creditsRes, sessionsRes, momentumRes] =
           await Promise.allSettled([
             apiFetch<CursorPage<IdeaSummary>>('/ideas'),
             apiFetch<{ items: ProjectSummary[] }>('/projects'),
@@ -187,6 +192,7 @@ export default function ProfilePage() {
             ),
             apiFetch<ValidationCreditsResponse>('/validation/credits'),
             apiFetch<AuthSessionItemDto[]>('/auth/sessions'),
+            apiFetch<ValidationMomentumResponse>('/validation/momentum'),
           ]);
 
         if (ideasRes.status === 'fulfilled') {
@@ -208,10 +214,13 @@ export default function ProfilePage() {
         if (creditsRes.status === 'fulfilled') {
           setCreditsData(creditsRes.value);
         } else if (typeof profile.user?.creditBalance === 'number') {
-          setCreditsData({ balance: profile.user.creditBalance, ledger: [] });
+          setCreditsData({ balance: profile.user.creditBalance, referralCount: 0, ledger: [] });
         }
         if (sessionsRes.status === 'fulfilled' && Array.isArray(sessionsRes.value)) {
           setSessions(sessionsRes.value);
+        }
+        if (momentumRes.status === 'fulfilled') {
+          setMomentum(momentumRes.value);
         }
       } catch (err) {
         setAuthenticated(false);
@@ -709,6 +718,88 @@ export default function ProfilePage() {
                 {impact?.retestedImprovementsCount ?? 0}
               </p>
               <span className="absolute right-0 bottom-0 left-0 h-1.5 bg-[#C8F352]" aria-hidden="true" />
+            </Card>
+          </div>
+
+          {/* Credits Balance, Weekly Streak & Verified Referral Invite Loop */}
+          <div className="grid gap-4 lg:grid-cols-12">
+            <Card className="flex flex-wrap items-center justify-between gap-4 lg:col-span-5">
+              <div className="space-y-1">
+                <p className="inline-flex items-center gap-1.5 text-xs font-medium text-[#525866]">
+                  <Coins className="h-3.5 w-3.5 text-[#111318]" aria-hidden="true" />
+                  <span>Sprint Credits Balance</span>
+                </p>
+                <p className="text-2xl font-bold tabular-nums text-[#111318]">
+                  {creditsData?.balance ?? 0}{' '}
+                  <span className="text-sm font-medium text-[#525866]">
+                    {(creditsData?.balance ?? 0) === 1 ? 'Credit' : 'Credits'}
+                  </span>
+                </p>
+              </div>
+              <div className="space-y-1 text-right">
+                <p className="inline-flex items-center justify-end gap-1.5 text-xs font-medium text-[#525866]">
+                  <Flame className="h-3.5 w-3.5 text-[#111318]" aria-hidden="true" />
+                  <span>Weekly Streak</span>
+                </p>
+                <p className="text-2xl font-bold tabular-nums text-[#111318]">
+                  {momentum?.activeWeeksStreak ?? 0}{' '}
+                  <span className="text-sm font-medium text-[#525866]">
+                    {(momentum?.activeWeeksStreak ?? 0) === 1 ? 'Week' : 'Weeks'}
+                  </span>
+                </p>
+              </div>
+            </Card>
+
+            <Card tone="lime" className="flex flex-wrap items-center justify-between gap-3 lg:col-span-7">
+              <div className="min-w-0 space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Share2 className="h-4 w-4 text-[#111318]" aria-hidden="true" />
+                  <h3 className="text-sm font-semibold text-[#111318]">
+                    Referral Invite Loop (+1 Credit per verified tester)
+                  </h3>
+                  <Badge tone="obsidian" dot>
+                    {creditsData?.referralCount ?? 0} Verified
+                  </Badge>
+                </div>
+                <p className="text-xs text-[#111318]/85">
+                  {username.trim()
+                    ? 'Reward unlocks automatically the first time your invited peer earns a Helpful finding.'
+                    : 'Claim a @username in Edit Profile to generate your personal invite link.'}
+                </p>
+              </div>
+              {username.trim() ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="primary"
+                  onClick={() => {
+                    const clean = username.trim().toLowerCase();
+                    const inviteUrl = `${window.location.origin}/auth?mode=register&ref=${encodeURIComponent(clean)}`;
+                    void navigator.clipboard.writeText(inviteUrl).then(() => {
+                      pushToast({
+                        title: 'Referral invite link copied',
+                        description: inviteUrl,
+                        tone: 'lime',
+                      });
+                    });
+                  }}
+                >
+                  <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Copy Referral Invite Link</span>
+                </Button>
+              ) : (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="primary"
+                  onClick={() => {
+                    setActiveTab('edit');
+                    requestAnimationFrame(() => usernameInputRef.current?.focus());
+                  }}
+                >
+                  <span>Claim @username</span>
+                </Button>
+              )}
             </Card>
           </div>
 

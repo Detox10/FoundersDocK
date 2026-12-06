@@ -373,7 +373,24 @@ export interface CreditLedgerItemDto {
 
 export interface ValidationCreditsResponse {
   balance: number;
+  referralCount: number;
   ledger: CreditLedgerItemDto[];
+}
+
+export interface ValidationMomentumNextActionDto {
+  title: string;
+  description: string;
+  ctaLabel: string;
+  href: string;
+  rewardBadge: string;
+}
+
+export interface ValidationMomentumResponse {
+  pendingReviewsCount: number;
+  pendingRetestsCount: number;
+  activeWeeksStreak: number;
+  creditBalance: number;
+  nextBestAction: ValidationMomentumNextActionDto;
 }
 
 export interface EmailPreferencesResponse {

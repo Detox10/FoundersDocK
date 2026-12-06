@@ -40,19 +40,42 @@ interface SessionRecord {
 
 type AuthMode = 'login' | 'register' | 'forgot' | 'reset';
 
+const REFERRAL_STORAGE_KEY = 'foundersdock:ref';
+
+function sanitizeRefHandle(raw: string | null | undefined): string {
+  if (!raw) return '';
+  const cleaned = raw.replace(/^@/, '').trim();
+  return /^[a-z0-9_-]{3,40}$/i.test(cleaned) ? cleaned : '';
+}
+
 function AuthResetParamsWatcher({
   onResetToken,
+  onRefHandle,
+  onRegisterMode,
 }: {
   onResetToken: (token: string) => void;
+  onRefHandle: (ref: string) => void;
+  onRegisterMode: () => void;
 }) {
   const searchParams = useSearchParams();
   useEffect(() => {
     const modeParam = searchParams.get('mode');
     const tokenParam = searchParams.get('token')?.trim();
+    const refParam = sanitizeRefHandle(searchParams.get('ref'));
+    if (refParam) {
+      try {
+        window.sessionStorage.setItem(REFERRAL_STORAGE_KEY, refParam);
+      } catch {
+        // Ignore storage errors
+      }
+      onRefHandle(refParam);
+    }
     if (modeParam === 'reset' && tokenParam) {
       onResetToken(tokenParam);
+    } else if (modeParam === 'register') {
+      onRegisterMode();
     }
-  }, [searchParams, onResetToken]);
+  }, [searchParams, onResetToken, onRefHandle, onRegisterMode]);
   return null;
 }
 
@@ -71,6 +94,7 @@ export default function AuthPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [displayName, setDisplayName] = useState('');
+  const [referrerHandle, setReferrerHandle] = useState('');
 
   const [forgotEmail, setForgotEmail] = useState('');
   const [resetToken, setResetToken] = useState('');
@@ -86,6 +110,25 @@ export default function AuthPage() {
     setMode('reset');
     setErrorObj(null);
     setNotice(null);
+  }, []);
+
+  const handleRefParam = useCallback((ref: string) => {
+    setReferrerHandle(ref);
+  }, []);
+
+  const handleRegisterModeParam = useCallback(() => {
+    setMode('register');
+    setErrorObj(null);
+    setNotice(null);
+  }, []);
+
+  useEffect(() => {
+    try {
+      const saved = sanitizeRefHandle(window.sessionStorage.getItem(REFERRAL_STORAGE_KEY));
+      if (saved) setReferrerHandle(saved);
+    } catch {
+      // Ignore storage errors
+    }
   }, []);
 
   async function loadSessions() {
@@ -131,8 +174,18 @@ export default function AuthPage() {
       if (mode === 'register') {
         const res = await apiFetch<AuthMeResponse>('/auth/register', {
           method: 'POST',
-          body: JSON.stringify({ email, password, displayName }),
+          body: JSON.stringify({
+            email,
+            password,
+            displayName,
+            ...(referrerHandle ? { ref: referrerHandle } : {}),
+          }),
         });
+        try {
+          window.sessionStorage.removeItem(REFERRAL_STORAGE_KEY);
+        } catch {
+          // Ignore storage errors
+        }
         setUser(res.user);
         setPassword('');
         router.push('/onboarding');
@@ -274,7 +327,11 @@ export default function AuthPage() {
   return (
     <div className="space-y-6">
       <Suspense fallback={null}>
-        <AuthResetParamsWatcher onResetToken={handleResetTokenParam} />
+        <AuthResetParamsWatcher
+          onResetToken={handleResetTokenParam}
+          onRefHandle={handleRefParam}
+          onRegisterMode={handleRegisterModeParam}
+        />
       </Suspense>
 
       <PageHeader
@@ -542,6 +599,13 @@ export default function AuthPage() {
             </form>
           ) : (
             <form onSubmit={handleSubmit} className="space-y-4">
+              {mode === 'register' && referrerHandle ? (
+                <div className="flex items-center justify-between gap-2 rounded-2xl border border-[#B6E13D] bg-[#EBFAC2]/70 px-3.5 py-2 text-xs text-[#111318]">
+                  <span className="font-semibold">Invited by @{referrerHandle}</span>
+                  <span>+1 Sprint Credit unlocks once your 1st finding is verified</span>
+                </div>
+              ) : null}
+
               {mode === 'register' && (
                 <div>
                   <label htmlFor="displayName" className="block text-sm font-medium text-[#111318]">

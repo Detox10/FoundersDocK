@@ -7,6 +7,7 @@ import {
   ArrowLeft,
   ArrowRight,
   CheckCircle2,
+  Code2,
   Copy,
   ExternalLink,
   Printer,
@@ -29,7 +30,7 @@ import { ApiErrorBanner } from '../../../../components/ApiErrorBanner';
 import { EmptyStateCard } from '../../../../components/EmptyStateCard';
 import { SmartTriageCard } from '../../../../components/validation/SmartTriageCard';
 import { useToast } from '../../../../components/ToastProvider';
-import { ApiClientError, apiFetch } from '../../../../lib/api';
+import { ApiClientError, API_BASE_URL, apiFetch } from '../../../../lib/api';
 import { safeExternalUrl } from '../../../../lib/url';
 
 const SEVERITY_ORDER: FeedbackSeverity[] = ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW'];
@@ -427,6 +428,79 @@ export default function ValidationReportPage() {
                 </Badge>
               ) : null}
             </div>
+          </Card>
+
+          {/* Embeddable Live Project Readiness SVG Badge */}
+          <Card className="space-y-4">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="flex items-start gap-2.5">
+                <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-2xl bg-[#111318] text-[#C8F352]">
+                  <Code2 className="h-4 w-4" aria-hidden="true" />
+                </span>
+                <div>
+                  <h2 className="text-base font-semibold text-[#111318]">
+                    Embed Readiness Badge
+                  </h2>
+                  <p className="text-sm text-[#525866]">
+                    Add a live Verified Proof badge to your GitHub README, portfolio, or launch
+                    page.
+                  </p>
+                </div>
+              </div>
+              <img
+                src={`${API_BASE_URL}/validation/campaigns/${encodeURIComponent(report.campaign.id)}/badge.svg`}
+                alt={`FoundersDocK Readiness ${score}/100 badge`}
+                className="h-7 shrink-0 rounded-lg border border-[#E5E7EB]"
+              />
+            </div>
+
+            {(() => {
+              const badgeUrl = `${API_BASE_URL}/validation/campaigns/${encodeURIComponent(report.campaign.id)}/badge.svg`;
+              const reportHref =
+                typeof window !== 'undefined'
+                  ? window.location.href
+                  : `/report/${encodeURIComponent(report.campaign.id)}`;
+              const markdownSnippet = `[![FoundersDocK Readiness](${badgeUrl})](${reportHref})`;
+              const htmlSnippet = `<a href="${reportHref}" target="_blank" rel="noopener noreferrer nofollow"><img src="${badgeUrl}" alt="FoundersDocK Readiness Badge" /></a>`;
+              return (
+                <div className="flex flex-wrap items-center gap-2 print:hidden">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="primary"
+                    onClick={() => {
+                      void navigator.clipboard.writeText(markdownSnippet).then(() => {
+                        pushToast({
+                          title: 'GitHub Markdown badge copied',
+                          description: 'Paste straight into your README.md.',
+                          tone: 'lime',
+                        });
+                      });
+                    }}
+                  >
+                    <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Copy GitHub Markdown</span>
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => {
+                      void navigator.clipboard.writeText(htmlSnippet).then(() => {
+                        pushToast({
+                          title: 'HTML embed snippet copied',
+                          description: 'Ready for landing pages and docs.',
+                          tone: 'obsidian',
+                        });
+                      });
+                    }}
+                  >
+                    <Code2 className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Copy HTML</span>
+                  </Button>
+                </div>
+              );
+            })()}
           </Card>
 
           {/* Zero-AI Deterministic Smart Triage */}

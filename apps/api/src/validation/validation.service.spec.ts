@@ -3,7 +3,12 @@ import { safePublicUrlSchema } from '@innovanta/validators';
 import { describe, expect, it, vi } from 'vitest';
 import type { PrismaService } from '../prisma/prisma.service';
 import { UsersService } from '../users/users.service';
-import { buildValidationBadgeSvg, escapeXml, ValidationService } from './validation.service';
+import {
+  buildValidationBadgeSvg,
+  computeActiveWeeksStreak,
+  escapeXml,
+  ValidationService,
+} from './validation.service';
 
 describe('ValidationService (Validation Lab & Proof-of-Impact Anti-Abuse)', () => {
   const OWNER_ID = '11111111-1111-4111-8111-111111111111';
@@ -847,5 +852,242 @@ describe('ValidationService (Validation Lab & Proof-of-Impact Anti-Abuse)', () =
     expect(triage.prioritizedFixes[1]?.severity).toBe('MINOR');
     expect(triage.bottleneckMission?.id).toBe('m1');
     expect(triage.projectedReadinessGain).toBeGreaterThan(0);
+  });
+
+  it('pays +1 REFERRAL_VERIFIED_TESTER credit ONCE on first verified helpful finding and blocks self-referral or duplicates', async () => {
+    const REFERRER_ID = '99999999-9999-4999-8999-999999999999';
+    const balances = new Map<string, number>([
+      [TESTER_ID, 2],
+      [REFERRER_ID, 2],
+    ]);
+    let referralRewarded = false;
+    let repCount = 0;
+    const ledgerEntries: Array<{ userId: string; delta: number; reason: string }> = [];
+
+    const tx = {
+      testSubmission: {
+        update: vi.fn().mockResolvedValue({ id: SUBMISSION_ID, status: 'HELPFUL' }),
+      },
+      reputationEvent: {
+        findUnique: vi.fn().mockImplementation(async () => (repCount > 0 ? { id: 'rep-ref-1' } : null)),
+        create: vi.fn().mockImplementation(async () => {
+          repCount += 1;
+          return { id: 'rep-ref-1' };
+        }),
+      },
+      user: {
+        findUnique: vi.fn().mockImplementation(async () => ({
+          id: TESTER_ID,
+          referredByUserId: REFERRER_ID,
+          referralRewarded,
+        })),
+        update: vi.fn().mockImplementation(async ({ where, data }: { where: { id: string }; data: { creditBalance: { increment: number } } }) => {
+          balances.set(where.id, (balances.get(where.id) ?? 0) + data.creditBalance.increment);
+          return { id: where.id };
+        }),
+        updateMany: vi.fn().mockImplementation(async ({ where, data }: { where: { id: string; referralRewarded?: boolean }; data: { referralRewarded?: boolean; creditBalance?: { increment: number } } }) => {
+          if (data.referralRewarded === true) {
+            if (referralRewarded) return { count: 0 };
+            referralRewarded = true;
+            return { count: 1 };
+          }
+          if (data.creditBalance?.increment) {
+            balances.set(where.id, (balances.get(where.id) ?? 0) + data.creditBalance.increment);
+            return { count: 1 };
+          }
+          return { count: 0 };
+        }),
+      },
+      creditLedger: {
+        create: vi.fn().mockImplementation(async ({ data }: { data: { userId: string; delta: number; reason: string } }) => {
+          ledgerEntries.push({ userId: data.userId, delta: data.delta, reason: data.reason });
+          return { id: `cl-${ledgerEntries.length}`, ...data };
+        }),
+      },
+    };
+
+    const prisma = {
+      testSubmission: {
+        findUnique: vi.fn().mockResolvedValue({
+          id: SUBMISSION_ID,
+          campaignId: CAMPAIGN_ID,
+          testerId: TESTER_ID,
+          campaign: {
+            id: CAMPAIGN_ID,
+            projectId: PROJECT_ID,
+            creatorId: OWNER_ID,
+            project: {
+              id: PROJECT_ID,
+              name: 'RefProj',
+              members: [{ userId: OWNER_ID, role: 'OWNER' }],
+            },
+          },
+          mission: { id: MISSION_ID, title: 'Signup Flow' },
+        }),
+      },
+      $transaction: vi.fn().mockImplementation(async (cb: (client: typeof tx) => unknown) => cb(tx)),
+    } as unknown as PrismaService;
+
+    const service = new ValidationService(prisma, new UsersService(prisma));
+
+    await service.reviewSubmission(SUBMISSION_ID, OWNER_ID, { status: 'HELPFUL' });
+    await service.reviewSubmission(SUBMISSION_ID, OWNER_ID, { status: 'HELPFUL' });
+
+    expect(balances.get(TESTER_ID)).toBe(3);
+    expect(balances.get(REFERRER_ID)).toBe(3);
+    expect(referralRewarded).toBe(true);
+    expect(ledgerEntries).toEqual([
+      { userId: TESTER_ID, delta: 1, reason: 'HELPFUL_FINDING' },
+      { userId: REFERRER_ID, delta: 1, reason: 'REFERRAL_VERIFIED_TESTER' },
+    ]);
+
+    // Self-referral check: if referredByUserId === testerId, zero referral credit fires
+    let selfCreditFired = false;
+    const selfTx = {
+      testSubmission: { update: vi.fn().mockResolvedValue({ id: 'sub-self', status: 'HELPFUL' }) },
+      reputationEvent: {
+        findUnique: vi.fn().mockResolvedValue(null),
+        create: vi.fn().mockResolvedValue({ id: 'rep-self' }),
+      },
+      user: {
+        findUnique: vi.fn().mockResolvedValue({
+          id: TESTER_ID,
+          referredByUserId: TESTER_ID,
+          referralRewarded: false,
+        }),
+        update: vi.fn().mockResolvedValue({ id: TESTER_ID }),
+        updateMany: vi.fn().mockImplementation(async () => {
+          selfCreditFired = true;
+          return { count: 1 };
+        }),
+      },
+      creditLedger: {
+        create: vi.fn().mockResolvedValue({ id: 'cl-self' }),
+      },
+    };
+    const selfPrisma = {
+      testSubmission: prisma.testSubmission,
+      $transaction: vi.fn().mockImplementation(async (cb: (client: typeof selfTx) => unknown) => cb(selfTx)),
+    } as unknown as PrismaService;
+    const selfService = new ValidationService(selfPrisma, new UsersService(selfPrisma));
+    await selfService.reviewSubmission('sub-self', OWNER_ID, { status: 'HELPFUL' });
+    expect(selfCreditFired).toBe(false);
+  });
+
+  it('renders project readiness SVG badge (200 XML-escaped) and 404 fallback SVG for missing sprints', async () => {
+    const now = new Date('2026-12-01T10:00:00.000Z');
+    const prisma = {
+      testCampaign: {
+        findUnique: vi.fn().mockImplementation(async ({ where }: { where: { id: string } }) => {
+          if (where.id !== CAMPAIGN_ID) return null;
+          return {
+            id: CAMPAIGN_ID,
+            title: 'Badge <Sprint>',
+            summary: 'Public readiness badge sprint.',
+            targetUrl: 'https://example.com',
+            status: 'PUBLISHED',
+            publishedAt: now,
+            closedAt: null,
+            createdAt: now,
+            project: {
+              id: PROJECT_ID,
+              name: 'BadgeProj',
+              slug: 'badgeproj',
+              stage: 'BUILD',
+              isPrivate: false,
+              members: [{ userId: OWNER_ID, role: 'OWNER' }],
+            },
+            missions: [{ id: 'm1', title: 'Flow 1' }],
+            submissions: [
+              {
+                id: 's1',
+                campaignId: CAMPAIGN_ID,
+                missionId: 'm1',
+                testerId: TESTER_ID,
+                findings: 'Finding 1',
+                severity: 'HIGH',
+                status: 'HELPFUL',
+                createdAt: now,
+                mission: { id: 'm1', title: 'Flow 1' },
+                tester: { id: TESTER_ID, profile: { displayName: 'T1', username: 't1' } },
+              },
+            ],
+            improvements: [
+              {
+                id: 'imp1',
+                title: 'Fixed flow',
+                description: 'Shipped fix',
+                releaseUrl: null,
+                shippedAt: now,
+                retestedAt: now,
+                retestNote: 'Verified clean',
+                submissionId: 's1',
+                retestedBy: { id: 't2', profile: { displayName: 'T2', username: 't2' } },
+                submission: {
+                  id: 's1',
+                  findings: 'Finding 1',
+                  severity: 'HIGH',
+                  tester: { id: TESTER_ID, profile: { displayName: 'T1', username: 't1' } },
+                },
+              },
+            ],
+          };
+        }),
+      },
+    } as unknown as PrismaService;
+
+    const service = new ValidationService(prisma, new UsersService(prisma));
+    const ok = await service.getCampaignBadgeSvg(CAMPAIGN_ID);
+    expect(ok.found).toBe(true);
+    expect(ok.svg).toContain('Readiness 100/100 · 1 Verified');
+    expect(ok.svg).toContain('<svg');
+
+    const invalid = await service.getCampaignBadgeSvg('not-a-uuid');
+    expect(invalid.found).toBe(false);
+    expect(invalid.svg).toContain('Sprint Not Found');
+
+    const missing = await service.getCampaignBadgeSvg('99999999-9999-4999-8999-999999999999');
+    expect(missing.found).toBe(false);
+    expect(missing.svg).toContain('Sprint Not Found');
+  });
+
+  it('computes active ISO week streaks and prioritizes nextBestAction in /momentum', async () => {
+    const refNow = new Date('2026-12-09T12:00:00.000Z'); // Wednesday of week 2026-W50
+    const w50 = new Date('2026-12-08T10:00:00.000Z');
+    const w49 = new Date('2026-12-02T10:00:00.000Z');
+    const w47 = new Date('2026-11-18T10:00:00.000Z'); // Gap at w48
+    expect(computeActiveWeeksStreak([w50, w49, w47], refNow)).toBe(2);
+    expect(computeActiveWeeksStreak([w49, w47], refNow)).toBe(1); // Grace window on current week
+
+    const prisma = {
+      user: { findUnique: vi.fn().mockResolvedValue({ creditBalance: 0 }) },
+      testSubmission: {
+        findMany: vi
+          .fn()
+          .mockResolvedValueOnce([{ id: 'sub-wait', campaignId: CAMPAIGN_ID }]) // pendingReviews
+          .mockResolvedValueOnce([{ createdAt: new Date() }]) // mySubmissions
+          .mockResolvedValueOnce([]), // myReviews
+      },
+      improvementRecord: {
+        findFirst: vi
+          .fn()
+          .mockResolvedValue({ id: IMPROVEMENT_ID, campaignId: CAMPAIGN_ID, title: 'Safari Bug Fix' }),
+        count: vi.fn().mockResolvedValue(1),
+        findMany: vi.fn().mockResolvedValue([]),
+      },
+      testCampaign: {
+        findFirst: vi.fn().mockResolvedValue({ id: CAMPAIGN_ID, title: 'Open Sprint' }),
+      },
+    } as unknown as PrismaService;
+
+    const service = new ValidationService(prisma, new UsersService(prisma));
+    const momentum = await service.getMomentum(TESTER_ID);
+    expect(momentum.pendingRetestsCount).toBe(1);
+    expect(momentum.pendingReviewsCount).toBe(1);
+    expect(momentum.activeWeeksStreak).toBeGreaterThanOrEqual(1);
+    expect(momentum.creditBalance).toBe(0);
+    // Priority #1 is pending retest (+5 Rep / +1 Credit)
+    expect(momentum.nextBestAction.ctaLabel).toBe('Confirm Retest');
+    expect(momentum.nextBestAction.rewardBadge).toContain('+5 Rep');
   });
 });
