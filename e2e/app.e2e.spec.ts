@@ -130,7 +130,7 @@ test.describe('INNOVANTA 2.0 Full-Stack BUILD -> VALIDATE -> PROVE End-to-End Ce
     const campaignTitle = `Sprint Validation ${suffix}`;
     await pageA.goto('/validate');
     await expect(pageA.getByRole('heading', { level: 1, name: 'Validation Lab' })).toBeVisible();
-    await pageA.getByRole('button', { name: /Launch Campaign/i }).click();
+    await pageA.getByRole('button', { name: /Launch Sprint/i }).click();
 
     const soloOption = pageA.locator('#val-project option', { hasText: soloProjectName });
     await soloOption.waitFor({ state: 'attached', timeout: 15000 });

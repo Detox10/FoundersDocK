@@ -253,17 +253,23 @@ export default function MessagesPage() {
         title="Messages"
         description="Coordinate sprints, product feedback, and direct builder threads in real time."
         badge={
-          <Badge tone={realtimeStatus === 'connected' ? 'lime' : 'neutral'}>
-            <span
-              aria-hidden="true"
-              className={`h-2 w-2 rounded-full ${
-                realtimeStatus === 'connected'
-                  ? 'animate-pulse bg-emerald-600 motion-reduce:animate-none'
-                  : 'bg-[#6B7280]'
-              }`}
-            />
-            <span>{realtimeStatus === 'connected' ? 'Live' : 'Auto-sync / Offline'}</span>
-          </Badge>
+          realtimeStatus === 'connected' ? (
+            <Badge tone="lime">
+              <span
+                aria-hidden="true"
+                className="h-2 w-2 rounded-full animate-pulse bg-emerald-600 motion-reduce:animate-none"
+              />
+              <span>Live</span>
+            </Badge>
+          ) : (
+            <Badge tone={error ? 'warning' : 'neutral'}>
+              <span
+                aria-hidden="true"
+                className={`h-2 w-2 rounded-full ${error ? 'bg-amber-600' : 'bg-[#6B7280]'}`}
+              />
+              <span>{error ? 'Connection paused' : 'Syncing'}</span>
+            </Badge>
+          )
         }
       />
 
@@ -425,9 +431,15 @@ export default function MessagesPage() {
                       </p>
                     </div>
                   </div>
-                  <Badge tone={realtimeStatus === 'connected' ? 'lime' : 'neutral'} dot>
-                    {realtimeStatus === 'connected' ? 'Realtime Synced' : 'Polling Fallback'}
-                  </Badge>
+                  {realtimeStatus === 'connected' ? (
+                    <Badge tone="lime" dot>
+                      Live
+                    </Badge>
+                  ) : error ? (
+                    <Badge tone="warning" dot>
+                      Connection paused
+                    </Badge>
+                  ) : null}
                 </div>
 
                 {!selectedId ? (

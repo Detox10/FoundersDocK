@@ -19,7 +19,32 @@ import {
   StateNotice,
   springs,
 } from '@innovanta/ui';
+import { EmptyStateCard } from '../../../components/EmptyStateCard';
 import { apiFetch } from '../../../lib/api';
+
+const REP_TIERS = [10, 25, 50, 100] as const;
+
+function getTierProgress(points: number) {
+  const nextTarget = REP_TIERS.find((tier) => points < tier) ?? null;
+  if (nextTarget === null) {
+    return {
+      nextTarget: null,
+      remaining: 0,
+      percent: 100,
+      label: '100+ Rep · Top tier unlocked',
+    };
+  }
+  const idx = REP_TIERS.indexOf(nextTarget);
+  const floor = idx > 0 ? REP_TIERS[idx - 1]! : 0;
+  const span = Math.max(1, nextTarget - floor);
+  const percent = Math.min(100, Math.max(0, Math.round(((points - floor) / span) * 100)));
+  return {
+    nextTarget,
+    remaining: nextTarget - points,
+    percent,
+    label: `${points} / ${nextTarget} Rep · ${nextTarget - points} to ${nextTarget} Rep tier`,
+  };
+}
 
 interface ViewerMeta {
   userId: string;
@@ -119,33 +144,54 @@ export default function LeaderboardPage() {
         }
       />
 
-      {viewer ? (
-        <Card tone="obsidian" className="flex flex-wrap items-center justify-between gap-3 p-4">
-          <div className="flex items-center gap-3">
-            <span className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-[#C8F352] text-[#111318]">
-              <ShieldCheck className="h-4 w-4" aria-hidden="true" />
-            </span>
-            <div>
-              <p className="text-sm font-semibold text-white">
-                {viewerRankIndex >= 0
-                  ? `Your rank: #${viewerRankIndex + 1} (${viewer.totalReputationPoints} Rep)`
-                  : entries.length === 0
-                    ? 'No verified reputation on the board yet — claim #1'
-                    : `${pointsFromTopTen} points from Top 10 — complete 1 helpful task (+10 Rep)`}
-              </p>
-              <p className="text-xs text-slate-300">
-                Signed in as {viewer.displayName} · Self-testing and self-review are blocked by the
-                server.
-              </p>
+      {viewer ? (() => {
+        const viewerProgress = getTierProgress(viewer.totalReputationPoints);
+        return (
+          <Card tone="obsidian" className="space-y-3 p-4 sm:p-5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <span className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-[#C8F352] text-[#111318]">
+                  <ShieldCheck className="h-5 w-5" aria-hidden="true" />
+                </span>
+                <div>
+                  <p className="text-sm font-semibold text-white">
+                    {viewerRankIndex >= 0
+                      ? `Your rank: #${viewerRankIndex + 1} (${viewer.totalReputationPoints} Rep)`
+                      : entries.length === 0
+                        ? 'No verified reputation on the board yet — claim #1'
+                        : `${pointsFromTopTen} points from Top 10 — complete 1 helpful task (+10 Rep)`}
+                  </p>
+                  <p className="text-sm text-zinc-200">
+                    Signed in as {viewer.displayName} · {viewerProgress.label}
+                  </p>
+                </div>
+              </div>
+              <Link href="/validate">
+                <Button size="sm" variant="accent">
+                  Earn +10 Rep
+                </Button>
+              </Link>
             </div>
-          </div>
-          <Link href="/validate">
-            <Button size="sm" variant="accent">
-              Earn +10 Rep
-            </Button>
-          </Link>
-        </Card>
-      ) : null}
+
+            <div className="space-y-1.5 border-t border-white/10 pt-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-300">
+                <span>Tier Ladder: 10 → 25 → 50 → 100 Rep</span>
+                <span className="tabular-nums font-medium text-[#C8F352]">
+                  {viewerProgress.nextTarget
+                    ? `${viewer.totalReputationPoints} / ${viewerProgress.nextTarget} Rep`
+                    : `${viewer.totalReputationPoints} Rep · Mastered`}
+                </span>
+              </div>
+              <div className="h-2 w-full overflow-hidden rounded-full bg-white/10">
+                <div
+                  className="h-full rounded-full bg-[#C8F352] transition-all duration-300 motion-reduce:transition-none"
+                  style={{ width: `${viewerProgress.percent}%` }}
+                />
+              </div>
+            </div>
+          </Card>
+        );
+      })() : null}
 
       <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_320px]">
         <Card className="space-y-4">
@@ -195,14 +241,14 @@ export default function LeaderboardPage() {
               }
             />
           ) : entries.length === 0 ? (
-            <StateNotice
-              kind="empty"
+            <EmptyStateCard
+              variant="ranks"
               title="No verified reputation yet — claim #1"
-              description="Complete a 5-minute product test task in Validation Lab and earn +10 Rep when a founder marks your findings helpful."
+              description="Complete a 5-minute product test task in Validation Lab and earn +10 Rep when a founder verifies your finding."
               action={
                 <Link href="/validate">
                   <Button size="sm" variant="accent">
-                    Complete a 5-minute task →
+                    Open Validation Lab
                   </Button>
                 </Link>
               }
@@ -213,12 +259,13 @@ export default function LeaderboardPage() {
                 const isTopOne = idx === 0;
                 const isPodium = idx < 3;
                 const isViewer = viewer?.userId === entry.userId;
+                const tierProgress = getTierProgress(entry.totalReputationPoints);
                 return (
                   <motion.li
                     key={entry.userId}
                     layout={!prefersReduced}
                     transition={prefersReduced ? { duration: 0 } : springs.taut}
-                    className={`flex flex-wrap items-center justify-between gap-3 rounded-2xl border p-3.5 transition-colors ${
+                    className={`space-y-2.5 rounded-2xl border p-4 transition-colors ${
                       isTopOne
                         ? 'border-[#B6E13D] bg-[#EBFAC2]/55'
                         : isViewer
@@ -226,55 +273,72 @@ export default function LeaderboardPage() {
                           : 'border-[#E5E7EB] bg-white hover:border-[#111318]/25'
                     }`}
                   >
-                    <div className="flex min-w-0 flex-1 items-center gap-3">
-                      <span
-                        className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-bold tabular-nums ${
-                          isTopOne
-                            ? 'bg-[#C8F352] text-[#111318] ring-1 ring-[#111318]/20'
-                            : isPodium
-                              ? 'bg-[#111318] text-white'
-                              : 'bg-[#EEF0F4] text-[#111318]'
-                        }`}
-                      >
-                        #{idx + 1}
-                      </span>
-                      <Avatar name={entry.displayName} size="sm" />
-                      <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          {entry.username ? (
-                            <Link
-                              href={`/u/${encodeURIComponent(entry.username)}`}
-                              className="truncate text-sm font-semibold text-[#111318] hover:underline"
-                            >
-                              {entry.displayName}
-                            </Link>
-                          ) : (
-                            <span className="truncate text-sm font-semibold text-[#111318]">
-                              {entry.displayName}
-                            </span>
-                          )}
-                          {entry.username ? (
-                            <span className="font-mono text-xs text-[#525866]">
-                              @{entry.username}
-                            </span>
-                          ) : null}
-                          {isViewer ? <Badge tone="obsidian">You</Badge> : null}
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div className="flex min-w-0 flex-1 items-center gap-3">
+                        <span
+                          className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-bold tabular-nums ${
+                            isTopOne
+                              ? 'bg-[#C8F352] text-[#111318] ring-1 ring-[#111318]/20'
+                              : isPodium
+                                ? 'bg-[#111318] text-white'
+                                : 'bg-[#EEF0F4] text-[#111318]'
+                          }`}
+                        >
+                          #{idx + 1}
+                        </span>
+                        <Avatar name={entry.displayName} size="sm" />
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            {entry.username ? (
+                              <Link
+                                href={`/u/${encodeURIComponent(entry.username)}`}
+                                className="truncate text-sm font-semibold text-[#111318] hover:underline"
+                              >
+                                {entry.displayName}
+                              </Link>
+                            ) : (
+                              <span className="truncate text-sm font-semibold text-[#111318]">
+                                {entry.displayName}
+                              </span>
+                            )}
+                            {entry.username ? (
+                              <span className="font-mono text-xs text-[#525866]">
+                                @{entry.username}
+                              </span>
+                            ) : null}
+                            {isViewer ? <Badge tone="obsidian">You</Badge> : null}
+                          </div>
+                          <p className="mt-0.5 line-clamp-2 text-sm text-[#525866]">
+                            {entry.headline ??
+                              `${entry.verifiedFeedbackCount} verified tasks · ${entry.retestedImprovementsCount} retests`}
+                          </p>
                         </div>
-                        <p className="mt-0.5 truncate text-xs text-[#525866]">
-                          {entry.headline ??
-                            `${entry.verifiedFeedbackCount} verified tasks · ${entry.retestedImprovementsCount} retests`}
-                        </p>
+                      </div>
+
+                      <div className="flex shrink-0 items-center gap-2">
+                        <span className="hidden text-xs tabular-nums text-[#525866] sm:inline">
+                          {entry.verifiedFeedbackCount} helpful · {entry.retestedImprovementsCount}{' '}
+                          retests
+                        </span>
+                        <Badge tone={isTopOne ? 'obsidian' : 'lime'} className="tabular-nums">
+                          {entry.totalReputationPoints} Rep
+                        </Badge>
                       </div>
                     </div>
 
-                    <div className="flex shrink-0 items-center gap-2">
-                      <span className="hidden text-xs tabular-nums text-[#525866] sm:inline">
-                        {entry.verifiedFeedbackCount} helpful · {entry.retestedImprovementsCount}{' '}
-                        retests
-                      </span>
-                      <Badge tone={isTopOne ? 'obsidian' : 'lime'} className="tabular-nums">
-                        {entry.totalReputationPoints} Rep
-                      </Badge>
+                    <div className="space-y-1">
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#525866]">
+                        <span>{tierProgress.label}</span>
+                        <span className="tabular-nums font-medium text-[#111318]">
+                          {tierProgress.percent}%
+                        </span>
+                      </div>
+                      <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#E5E7EB]">
+                        <div
+                          className="h-full rounded-full bg-[#111318] transition-all duration-300 motion-reduce:transition-none"
+                          style={{ width: `${tierProgress.percent}%` }}
+                        />
+                      </div>
                     </div>
                   </motion.li>
                 );
@@ -294,13 +358,13 @@ export default function LeaderboardPage() {
                 Verified
               </Badge>
             </div>
-            <div className="space-y-2.5 text-xs">
+            <div className="space-y-2.5 text-sm">
               <div className="rounded-2xl border border-white/10 bg-[#1B1F27] p-3">
                 <div className="flex items-center justify-between font-semibold text-white">
                   <span>Helpful Finding</span>
                   <span className="text-[#C8F352]">+10 Rep</span>
                 </div>
-                <p className="mt-1 text-slate-300">
+                <p className="mt-1 leading-relaxed text-zinc-200">
                   Awarded once a project maintainer verifies your bug or UX finding as helpful.
                 </p>
               </div>
@@ -309,16 +373,16 @@ export default function LeaderboardPage() {
                   <span>Fix Retest</span>
                   <span className="text-[#C8F352]">+5 Rep</span>
                 </div>
-                <p className="mt-1 text-slate-300">
+                <p className="mt-1 leading-relaxed text-zinc-200">
                   Awarded when you independently confirm a shipped improvement works.
                 </p>
               </div>
               <div className="rounded-2xl border border-white/10 bg-[#1B1F27] p-3">
                 <div className="flex items-center justify-between font-semibold text-white">
                   <span>Privacy &amp; Anti-Abuse</span>
-                  <span className="text-slate-300">Server-Enforced</span>
+                  <span className="text-zinc-300">Server-Enforced</span>
                 </div>
-                <p className="mt-1 text-slate-300">
+                <p className="mt-1 leading-relaxed text-zinc-200">
                   Only public profiles appear here. Self-testing and self-review are blocked.
                 </p>
               </div>

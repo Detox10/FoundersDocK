@@ -6,6 +6,8 @@ import {
   ArrowRight,
   ArrowUpRight,
   Briefcase,
+  CheckCircle2,
+  Clock,
   FolderKanban,
   MapPin,
   Sparkles,
@@ -25,11 +27,18 @@ import {
 } from '@innovanta/ui';
 import type { JourneyStage } from '@innovanta/types';
 import { ApiErrorBanner } from '../../../components/ApiErrorBanner';
+import { EmptyStateCard } from '../../../components/EmptyStateCard';
 import { ProjectLassoCanvas } from '../../../components/discover/ProjectLassoCanvas';
 import { InteractiveTabs } from '../../../components/InteractiveTabs';
 import { InteractiveBentoCard } from '../../../components/motion/MotionSystem';
 import { useToast } from '../../../components/ToastProvider';
-import { apiFetch, buildQueryPath, type CursorPage } from '../../../lib/api';
+import {
+  ApiClientError,
+  apiFetch,
+  buildQueryPath,
+  formatApiError,
+  type CursorPage,
+} from '../../../lib/api';
 import { safeExternalUrl } from '../../../lib/url';
 import { siteConfig } from '../../../config/site';
 
@@ -92,6 +101,13 @@ interface OpportunityDiscoveryCard {
   _count?: { applications: number };
 }
 
+type BuilderConnectionState = 'connected' | 'pending_outgoing' | 'pending_incoming';
+
+interface ConnectionsListPayload {
+  accepted: Array<{ requesterId: string; recipientId: string }>;
+  incoming: Array<{ requesterId: string; recipientId: string }>;
+  outgoing: Array<{ requesterId: string; recipientId: string }>;
+}
 const OPPORTUNITY_TYPES: OpportunityType[] = [
   'COLLABORATION',
   'FUNDING',
@@ -132,6 +148,9 @@ export default function DiscoverPage() {
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [connectingId, setConnectingId] = useState<string | null>(null);
+  const [connectionsByUserId, setConnectionsByUserId] = useState<
+    Record<string, BuilderConnectionState>
+  >({});
   const [error, setError] = useState<unknown>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
@@ -149,15 +168,36 @@ export default function DiscoverPage() {
   useEffect(() => {
     let active = true;
     async function preload() {
-      const [viewerRes, projectsRes, oppsRes] = await Promise.allSettled([
+      const [viewerRes, projectsRes, oppsRes, connectionsRes] = await Promise.allSettled([
         apiFetch<ViewerProfile>('/profiles/me'),
         apiFetch<{ items: ProjectDiscoveryCard[] }>('/projects'),
         apiFetch<{ items: OpportunityDiscoveryCard[] }>('/opportunities'),
+        apiFetch<ConnectionsListPayload>('/connections?limit=50'),
       ]);
       if (!active) return;
+      const viewerId = viewerRes.status === 'fulfilled' ? viewerRes.value.userId : undefined;
       if (viewerRes.status === 'fulfilled') setViewer(viewerRes.value);
       if (projectsRes.status === 'fulfilled') setProjects(projectsRes.value.items);
       if (oppsRes.status === 'fulfilled') setOpportunities(oppsRes.value.items);
+      if (connectionsRes.status === 'fulfilled') {
+        const nextMap: Record<string, BuilderConnectionState> = {};
+        for (const item of connectionsRes.value.accepted ?? []) {
+          const peerId = viewerId && item.requesterId === viewerId ? item.recipientId : item.requesterId;
+          if (peerId && peerId !== viewerId) nextMap[peerId] = 'connected';
+          if (viewerId && item.recipientId !== viewerId) nextMap[item.recipientId] = 'connected';
+        }
+        for (const item of connectionsRes.value.outgoing ?? []) {
+          if (item.recipientId && !nextMap[item.recipientId]) {
+            nextMap[item.recipientId] = 'pending_outgoing';
+          }
+        }
+        for (const item of connectionsRes.value.incoming ?? []) {
+          if (item.requesterId && !nextMap[item.requesterId]) {
+            nextMap[item.requesterId] = 'pending_incoming';
+          }
+        }
+        setConnectionsByUserId(nextMap);
+      }
     }
     void preload();
     return () => {
@@ -218,9 +258,15 @@ export default function DiscoverPage() {
   }, [tab]);
 
   async function handleConnect(recipientId: string) {
+    if (connectingId || (viewer?.userId && viewer.userId === recipientId)) return;
+    const existingStatus = connectionsByUserId[recipientId];
+    if (existingStatus === 'connected' || existingStatus === 'pending_outgoing') return;
+
     setError(null);
     setSuccessMessage(null);
     setConnectingId(recipientId);
+    setConnectionsByUserId((prev) => ({ ...prev, [recipientId]: 'pending_outgoing' }));
+
     try {
       await apiFetch('/connections', {
         method: 'POST',
@@ -233,7 +279,22 @@ export default function DiscoverPage() {
         tone: 'lime',
       });
     } catch (err) {
+      if (err instanceof ApiClientError && err.code === 'CONNECTION_ALREADY_EXISTS') {
+        setConnectionsByUserId((prev) => ({ ...prev, [recipientId]: 'pending_outgoing' }));
+      } else {
+        setConnectionsByUserId((prev) => {
+          const next = { ...prev };
+          if (existingStatus) next[recipientId] = existingStatus;
+          else delete next[recipientId];
+          return next;
+        });
+      }
       setError(err);
+      pushToast({
+        title: 'Could not send connection request',
+        description: formatApiError(err),
+        tone: 'error',
+      });
     } finally {
       setConnectingId(null);
     }
@@ -256,10 +317,15 @@ export default function DiscoverPage() {
   const viewerInterests = useMemo(() => normalizeSet(viewer?.interests), [viewer?.interests]);
   const viewerLocationLower = viewer?.location?.trim().toLowerCase() ?? '';
 
+  const visibleBuilders = useMemo(
+    () => (viewer?.userId ? builders.filter((b) => b.userId !== viewer.userId) : builders),
+    [builders, viewer?.userId],
+  );
+
   const quickSkillChips = useMemo(() => {
     const counts = new Map<string, number>();
     if (tab === 'builders') {
-      for (const person of builders) {
+      for (const person of visibleBuilders) {
         for (const s of person.skills) {
           const clean = s.trim();
           if (clean) counts.set(clean, (counts.get(clean) ?? 0) + 1);
@@ -277,14 +343,14 @@ export default function DiscoverPage() {
       .sort((a, b) => b[1] - a[1])
       .slice(0, 6)
       .map(([name]) => name);
-  }, [tab, builders, projects]);
+  }, [tab, visibleBuilders, projects]);
 
   const filteredBuilders = useMemo(() => {
     const sk = skillFilter.trim().toLowerCase();
     const rl = roleFilter.trim().toLowerCase();
     const lc = locationFilter.trim().toLowerCase();
 
-    return builders.filter((person) => {
+    return visibleBuilders.filter((person) => {
       if (
         sk &&
         !person.skills.some((s) => s.toLowerCase().includes(sk)) &&
@@ -305,7 +371,7 @@ export default function DiscoverPage() {
       }
       return true;
     });
-  }, [builders, skillFilter, roleFilter, locationFilter]);
+  }, [visibleBuilders, skillFilter, roleFilter, locationFilter]);
 
   const filteredProjects = useMemo(() => {
     const sk = skillFilter.trim().toLowerCase();
@@ -413,15 +479,32 @@ export default function DiscoverPage() {
     skillFilter || roleFilter || locationFilter || stageFilter || opportunityTypeFilter,
   );
 
+  function renderProjectsEmptyState() {
+    return (
+      <EmptyStateCard
+        variant="discover"
+        title="No matching public projects found"
+        description="Widen your stage or role filters, or spin up a fresh workspace to invite testers."
+        action={
+          hasActiveLocalFilters ? (
+            <Button size="sm" variant="secondary" onClick={clearFilters}>
+              Clear filters
+            </Button>
+          ) : (
+            <Link href="/workspace?new=1">
+              <Button size="sm" variant="primary">
+                Create Project
+              </Button>
+            </Link>
+          )
+        }
+      />
+    );
+  }
+
   function renderProjectGrid() {
     if (filteredProjects.length === 0) {
-      return (
-        <StateNotice
-          kind="empty"
-          title="No matching public projects found"
-          description="Try widening your stage/role filters or create a project in Workspace."
-        />
-      );
+      return renderProjectsEmptyState();
     }
 
     return (
@@ -456,7 +539,7 @@ export default function DiscoverPage() {
                     </div>
                   </div>
 
-                  <p className="break-words text-sm leading-relaxed text-[#4B5563]">
+                  <p className="line-clamp-3 break-words text-sm leading-relaxed text-[#4B5563]">
                     {proj.description}
                   </p>
 
@@ -505,9 +588,9 @@ export default function DiscoverPage() {
         description="Find builders, active project teams, and open opportunities matched transparently on real skills and location."
         badge={
           <div className="flex flex-wrap items-center gap-1.5">
-            {builders.length > 0 ? (
+            {visibleBuilders.length > 0 ? (
               <Badge tone="obsidian" dot>
-                {builders.length} {builders.length === 1 ? 'Builder' : 'Builders'}
+                {visibleBuilders.length} {visibleBuilders.length === 1 ? 'Builder' : 'Builders'}
               </Badge>
             ) : null}
             {projects.length > 0 ? (
@@ -521,7 +604,7 @@ export default function DiscoverPage() {
                 {opportunities.length === 1 ? 'Opportunity' : 'Opportunities'}
               </Badge>
             ) : null}
-            {builders.length === 0 && projects.length === 0 && opportunities.length === 0 ? (
+            {visibleBuilders.length === 0 && projects.length === 0 && opportunities.length === 0 ? (
               <Badge tone="obsidian" dot>
                 Live Directory
               </Badge>
@@ -531,7 +614,7 @@ export default function DiscoverPage() {
         actions={
           <Link href="/workspace?new=1">
             <Button size="sm" variant="primary">
-              Launch Workspace
+              New Project
             </Button>
           </Link>
         }
@@ -545,7 +628,7 @@ export default function DiscoverPage() {
             activeId={tab}
             onChange={setTab}
             tabs={[
-              { id: 'builders', label: 'Builders', count: builders.length },
+              { id: 'builders', label: 'Builders', count: visibleBuilders.length },
               { id: 'projects', label: 'Projects', count: projects.length },
               { id: 'opportunities', label: 'Opportunities', count: opportunities.length },
             ]}
@@ -682,16 +765,31 @@ export default function DiscoverPage() {
         </div>
       ) : tab === 'builders' ? (
         filteredBuilders.length === 0 ? (
-          <StateNotice
-            kind="empty"
+          <EmptyStateCard
+            variant="discover"
             title="No matching builders found"
-            description="Try adjusting your skill, role, location, or search filter."
+            description="Adjust your skill, role, or location filters, or invite fellow builders to publish public profiles."
+            action={
+              hasActiveLocalFilters ? (
+                <Button size="sm" variant="secondary" onClick={clearFilters}>
+                  Clear filters
+                </Button>
+              ) : (
+                <Link href="/profile">
+                  <Button size="sm" variant="primary">
+                    View Your Profile
+                  </Button>
+                </Link>
+              )
+            }
           />
         ) : (
           <div className="grid gap-4 sm:grid-cols-2">
             {filteredBuilders.map((person) => {
               const reasons = getBuilderMatchReasons(person);
               const safeWeb = safeExternalUrl(person.portfolioUrl ?? person.websiteUrl);
+              const connStatus = connectionsByUserId[person.userId];
+              const isSending = connectingId === person.userId;
               return (
                 <InteractiveBentoCard key={person.id} className="h-full">
                 <Card
@@ -715,7 +813,7 @@ export default function DiscoverPage() {
                               </Link>
                             ) : null}
                           </div>
-                          <p className="break-words text-sm text-[#4B5563]">
+                          <p className="line-clamp-2 break-words text-sm text-[#4B5563]">
                             {person.headline ?? 'Builder'}
                           </p>
                           {person.location ? (
@@ -736,6 +834,12 @@ export default function DiscoverPage() {
                         <Badge tone="neutral">{person.user?.role ?? 'MEMBER'}</Badge>
                       )}
                     </div>
+
+                    {person.bio ? (
+                      <p className="line-clamp-2 break-words text-sm leading-relaxed text-[#525866]">
+                        {person.bio}
+                      </p>
+                    ) : null}
 
                     {reasons.length > 1 ? (
                       <div className="flex flex-wrap gap-1.5">
@@ -782,21 +886,46 @@ export default function DiscoverPage() {
                       ) : null}
                     </div>
 
-                    <Button
-                      size="sm"
-                      variant={viewer?.userId === person.userId ? 'secondary' : 'primary'}
-                      disabled={connectingId === person.userId || viewer?.userId === person.userId}
-                      onClick={() => void handleConnect(person.userId)}
-                    >
-                      <UserPlus className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>
-                        {viewer?.userId === person.userId
-                          ? 'You'
-                          : connectingId === person.userId
+                    {connStatus === 'pending_incoming' ? (
+                      <Link href="/network">
+                        <Button size="sm" variant="accent">
+                          <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>Respond in Network</span>
+                        </Button>
+                      </Link>
+                    ) : (
+                      <Button
+                        size="sm"
+                        variant={
+                          connStatus === 'connected' || connStatus === 'pending_outgoing'
+                            ? 'secondary'
+                            : 'primary'
+                        }
+                        disabled={
+                          isSending ||
+                          connStatus === 'connected' ||
+                          connStatus === 'pending_outgoing'
+                        }
+                        onClick={() => void handleConnect(person.userId)}
+                      >
+                        {connStatus === 'connected' ? (
+                          <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        ) : connStatus === 'pending_outgoing' ? (
+                          <Clock className="h-3.5 w-3.5" aria-hidden="true" />
+                        ) : (
+                          <UserPlus className="h-3.5 w-3.5" aria-hidden="true" />
+                        )}
+                        <span>
+                          {isSending
                             ? 'Sending...'
-                            : 'Connect'}
-                      </span>
-                    </Button>
+                            : connStatus === 'connected'
+                              ? 'Connected'
+                              : connStatus === 'pending_outgoing'
+                                ? 'Request Sent'
+                                : 'Connect'}
+                        </span>
+                      </Button>
+                    )}
                   </div>
                 </Card>
                 </InteractiveBentoCard>
@@ -807,7 +936,7 @@ export default function DiscoverPage() {
       ) : tab === 'projects' ? (
         <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <p className="text-xs font-medium text-[#525866]">
+            <p className="text-sm font-medium text-[#525866]">
               Explore public project teams via compact list, card grid, or freehand lasso canvas.
             </p>
             <InteractiveTabs
@@ -841,11 +970,7 @@ export default function DiscoverPage() {
               <ProjectLassoCanvas projects={filteredProjects} viewerId={viewer?.userId} />
             )
           ) : filteredProjects.length === 0 ? (
-            <StateNotice
-              kind="empty"
-              title="No matching public projects found"
-              description="Try widening your stage/role filters or create a project in Workspace."
-            />
+            renderProjectsEmptyState()
           ) : projectView === 'list' ? (
             <div className="space-y-2.5">
               {filteredProjects.map((proj) => {
@@ -871,7 +996,7 @@ export default function DiscoverPage() {
                           </Badge>
                         ) : null}
                       </div>
-                      <p className="line-clamp-1 text-xs text-[#525866]">{proj.description}</p>
+                      <p className="line-clamp-2 text-sm text-[#525866]">{proj.description}</p>
                     </div>
 
                     <div className="flex shrink-0 flex-wrap items-center gap-3">
@@ -898,10 +1023,23 @@ export default function DiscoverPage() {
           )}
         </div>
       ) : filteredOpportunities.length === 0 ? (
-        <StateNotice
-          kind="empty"
+        <EmptyStateCard
+          variant="discover"
           title="No matching opportunities found"
-          description="Try selecting another opportunity type or adjusting your search query."
+          description="Select another opportunity type or post an open builder collaboration in Opportunities."
+          action={
+            hasActiveLocalFilters ? (
+              <Button size="sm" variant="secondary" onClick={clearFilters}>
+                Clear filters
+              </Button>
+            ) : (
+              <Link href="/opportunities">
+                <Button size="sm" variant="primary">
+                  Post Opportunity
+                </Button>
+              </Link>
+            )
+          }
         />
       ) : (
         <div className="grid gap-4 sm:grid-cols-2">
@@ -939,7 +1077,7 @@ export default function DiscoverPage() {
                       )}
                     </div>
                   </div>
-                  <p className="break-words text-sm leading-relaxed text-[#4B5563]">
+                  <p className="line-clamp-3 break-words text-sm leading-relaxed text-[#4B5563]">
                     {opp.description}
                   </p>
                 </div>
@@ -970,7 +1108,7 @@ export default function DiscoverPage() {
         <LoadMoreBar
           nextCursor={nextCursor}
           loadingMore={loadingMore}
-          itemCount={builders.length}
+          itemCount={visibleBuilders.length}
           onLoadMore={() => void loadTab('builders', q, stageFilter, nextCursor ?? undefined)}
           label="Load more builders"
           endLabel="All builders loaded"

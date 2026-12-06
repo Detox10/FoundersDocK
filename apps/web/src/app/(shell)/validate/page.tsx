@@ -12,7 +12,6 @@ import {
   ExternalLink,
   FlaskConical,
   FolderKanban,
-  Plus,
   RefreshCw,
   ShieldCheck,
   Trash2,
@@ -37,6 +36,7 @@ import {
   StateNotice,
 } from '@innovanta/ui';
 import { ApiErrorBanner } from '../../../components/ApiErrorBanner';
+import { EmptyStateCard } from '../../../components/EmptyStateCard';
 import { InteractiveTabs } from '../../../components/InteractiveTabs';
 import { useToast } from '../../../components/ToastProvider';
 import { apiFetch, buildQueryPath } from '../../../lib/api';
@@ -543,8 +543,7 @@ export default function ValidatePage() {
             aria-expanded={composerOpen}
             aria-controls="launch-campaign-panel"
           >
-            <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>{composerOpen ? 'Hide Campaign Form' : 'Launch Campaign'}</span>
+            <span>{composerOpen ? 'Hide Sprint Form' : '+ Launch Sprint'}</span>
           </Button>
         }
       />
@@ -559,7 +558,7 @@ export default function ValidatePage() {
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <FlaskConical className="h-4 w-4 text-[#111318]" aria-hidden="true" />
-              <h2 className="text-base font-semibold text-[#111318]">Launch Validation Campaign</h2>
+              <h2 className="text-base font-semibold text-[#111318]">Launch Validation Sprint</h2>
             </div>
             <Button size="sm" variant="ghost" onClick={() => setComposerOpen(false)}>
               Close
@@ -781,10 +780,29 @@ export default function ValidatePage() {
               <FeedCardSkeleton />
             </div>
           ) : campaigns.length === 0 ? (
-            <StateNotice
-              kind="empty"
-              title={tab === 'mine' ? 'No personal campaigns yet' : 'No active test campaigns yet'}
-              description="Use Launch Campaign above to turn any workspace project into a structured Validation Lab sprint."
+            <EmptyStateCard
+              variant="sprint"
+              title={tab === 'mine' ? 'No personal sprints yet' : 'No active test sprints yet'}
+              description="Turn any workspace project into a structured Validation Lab sprint to gather verified tester feedback."
+              action={
+                tab === 'mine' ? (
+                  <Button size="sm" variant="secondary" onClick={() => setTab('active')}>
+                    Browse Active Sprints
+                  </Button>
+                ) : myProjects.length === 0 ? (
+                  <Link href="/workspace?new=1">
+                    <Button size="sm" variant="primary">
+                      Create Workspace Project
+                    </Button>
+                  </Link>
+                ) : (
+                  <Link href="/discover">
+                    <Button size="sm" variant="secondary">
+                      Explore Builders
+                    </Button>
+                  </Link>
+                )
+              }
             />
           ) : (
             <div className="grid gap-4 md:grid-cols-2">
@@ -824,7 +842,7 @@ export default function ValidatePage() {
                         </Badge>
                       </div>
 
-                      <p className="break-words text-sm leading-relaxed text-[#4B5563]">
+                      <p className="line-clamp-3 break-words text-sm leading-relaxed text-[#4B5563]">
                         {c.summary}
                       </p>
 
@@ -1002,7 +1020,7 @@ export default function ValidatePage() {
                         <p className="text-sm font-semibold text-[#111318]">
                           #{idx + 1} · {mission.title}
                         </p>
-                        <p className="mt-1 break-words text-xs leading-relaxed text-[#4B5563]">
+                        <p className="mt-1 line-clamp-3 break-words text-sm leading-relaxed text-[#4B5563]">
                           {mission.instructions}
                         </p>
                         <p className="mt-1.5 text-xs font-medium text-emerald-800">
@@ -1453,23 +1471,23 @@ export default function ValidatePage() {
                 ))}
               </div>
             ) : leaderboardError ? (
-              <div className="space-y-2 rounded-2xl border border-white/10 bg-[#1B1F27] p-3 text-xs text-slate-300">
+              <div className="space-y-2 rounded-2xl border border-white/10 bg-[#1B1F27] p-3 text-sm text-zinc-200">
                 <p>Could not load leaderboard right now.</p>
                 <button
                   type="button"
                   onClick={() => void loadLeaderboard()}
-                  className="inline-flex min-h-[32px] items-center gap-1.5 rounded-full bg-white/10 px-3 text-[11px] font-medium text-white hover:bg-white/20"
+                  className="inline-flex min-h-[32px] items-center gap-1.5 rounded-full bg-white/10 px-3 text-xs font-medium text-white hover:bg-white/20"
                 >
                   <RefreshCw className="h-3 w-3" aria-hidden="true" />
                   Retry
                 </button>
               </div>
             ) : leaderboard.length === 0 ? (
-              <div className="space-y-2.5 rounded-2xl border border-white/10 bg-[#1B1F27] p-3 text-xs leading-relaxed text-slate-300">
+              <div className="space-y-2.5 rounded-2xl border border-white/10 bg-[#1B1F27] p-3 text-sm leading-relaxed text-zinc-200">
                 <p>No verified reputation yet — complete a 5-minute task to claim #1.</p>
                 <Link
                   href="/leaderboard"
-                  className="inline-flex min-h-[32px] items-center gap-1 rounded-full bg-[#C8F352] px-3 text-[11px] font-semibold text-[#111318] hover:bg-[#b8e442]"
+                  className="inline-flex min-h-[32px] items-center gap-1 rounded-full bg-[#C8F352] px-3 text-xs font-semibold text-[#111318] hover:bg-[#b8e442]"
                 >
                   View Leaderboard
                   <ArrowRight className="h-3 w-3" aria-hidden="true" />
@@ -1497,16 +1515,16 @@ export default function ValidatePage() {
                           {entry.username ? (
                             <Link
                               href={`/u/${encodeURIComponent(entry.username)}`}
-                              className="block truncate text-xs font-semibold text-white hover:text-[#C8F352] hover:underline"
+                              className="block truncate text-sm font-semibold text-white hover:text-[#C8F352] hover:underline"
                             >
                               {entry.displayName}
                             </Link>
                           ) : (
-                            <p className="truncate text-xs font-semibold text-white">
+                            <p className="truncate text-sm font-semibold text-white">
                               {entry.displayName}
                             </p>
                           )}
-                          <p className="truncate text-[10px] text-slate-300">
+                          <p className="truncate text-xs text-zinc-300">
                             {entry.verifiedFeedbackCount} helpful · {entry.retestedImprovementsCount}{' '}
                             retests
                           </p>
@@ -1540,13 +1558,13 @@ export default function ValidatePage() {
               </Badge>
             </div>
 
-            <div className="space-y-2.5 text-xs">
+            <div className="space-y-2.5 text-sm">
               <div className="rounded-2xl border border-white/10 bg-[#1B1F27] p-3">
                 <div className="flex items-center justify-between font-semibold text-white">
                   <span>Founder-Verified Finding</span>
                   <span className="text-[#C8F352]">+10 Rep</span>
                 </div>
-                <p className="mt-1 text-slate-300">
+                <p className="mt-1 leading-relaxed text-zinc-200">
                   Awarded atomically once a project maintainer marks a submission HELPFUL.
                 </p>
               </div>
@@ -1555,16 +1573,16 @@ export default function ValidatePage() {
                   <span>Independent Fix Retest</span>
                   <span className="text-[#C8F352]">+5 Rep</span>
                 </div>
-                <p className="mt-1 text-slate-300">
+                <p className="mt-1 leading-relaxed text-zinc-200">
                   Earned when an outside tester confirms a shipped improvement works as intended.
                 </p>
               </div>
               <div className="rounded-2xl border border-white/10 bg-[#1B1F27] p-3">
                 <div className="flex items-center justify-between font-semibold text-white">
                   <span>Anti-Abuse Guardrails</span>
-                  <span className="text-slate-300">0 Self-Rep</span>
+                  <span className="text-zinc-300">0 Self-Rep</span>
                 </div>
-                <p className="mt-1 text-slate-300">
+                <p className="mt-1 leading-relaxed text-zinc-200">
                   Self-testing, self-review, and duplicate mission submissions are server-blocked.
                 </p>
               </div>

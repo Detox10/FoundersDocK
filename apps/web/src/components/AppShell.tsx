@@ -246,14 +246,16 @@ export function AppShell({ children }: { children: ReactNode }) {
             </nav>
           </div>
 
-          <div className="pt-4">
-            <Link href="/validate?launch=1" aria-label="Launch a new test campaign" className="block">
-              <Button size="md" variant="accent" className="w-full justify-center px-0 lg:px-4">
-                <Plus className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <span className="hidden lg:inline">Launch Test</span>
-              </Button>
-            </Link>
-          </div>
+          {!(pathname === '/validate' || pathname.startsWith('/validate/')) ? (
+            <div className="pt-4">
+              <Link href="/validate?launch=1" aria-label="Launch Sprint" className="block">
+                <Button size="md" variant="accent" className="w-full justify-center px-0 lg:px-4">
+                  <Plus className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span className="hidden lg:inline">Launch Sprint</span>
+                </Button>
+              </Link>
+            </div>
+          ) : null}
         </aside>
 
         {/* Main Content Shell */}
@@ -311,15 +313,6 @@ export function AppShell({ children }: { children: ReactNode }) {
                       {unreadCount}
                     </span>
                   ) : null}
-                </Link>
-
-                <Link
-                  href="/validate?launch=1"
-                  aria-label="Launch test campaign"
-                  className="hidden sm:inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-[#C8F352] px-3.5 text-xs font-semibold text-[#111318] transition-colors hover:bg-[#BBE83E]"
-                >
-                  <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Launch</span>
                 </Link>
 
                 <Link

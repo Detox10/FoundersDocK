@@ -133,9 +133,9 @@ export default function HomePage() {
             >
               Sign in
             </Link>
-            <Link href="/feed">
+            <Link href="/validate">
               <Button size="sm" variant="primary">
-                Start Building
+                Start Validating
               </Button>
             </Link>
           </div>
@@ -143,120 +143,53 @@ export default function HomePage() {
       </header>
 
       <main className="mx-auto max-w-6xl space-y-10 px-4 py-8 sm:px-6 sm:py-12">
-        {/* Asymmetric Bento Hero Grid */}
+        {/* Focused Single-Hero Section */}
         <CalmReveal>
-          <section aria-label="Hero overview" className="grid gap-5 lg:grid-cols-12">
-            <Card className="flex flex-col justify-between gap-8 rounded-[28px] p-7 sm:p-10 lg:col-span-7">
-              <div className="space-y-5">
-                <Badge tone="lime" dot>
-                  Launch → Get Tested → Build Proof
-                </Badge>
-                <h1 className="text-3xl font-semibold tracking-tight text-[#111318] sm:text-5xl sm:leading-[1.06]">
-                  Build something that matters.
-                </h1>
-                <p className="max-w-xl text-base leading-relaxed text-[#525866] sm:text-lg">
-                  Ship your product, get structured task-based feedback from real testers, fix what
-                  breaks, and earn public Proof-of-Impact reputation.
-                </p>
-                <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl border border-[#E5E7EB] bg-[#F6F7F8] px-4 py-2.5 text-xs font-medium text-[#525866]">
-                  <span className="inline-flex items-center gap-1.5 text-[#111318]">
-                    <ShieldCheck className="h-3.5 w-3.5 text-[#111318]" aria-hidden="true" />
-                    Server-enforced trust:
-                  </span>
-                  <span>No self-testing</span>
-                  <span>No self-reviews</span>
-                  <span>One finding per task</span>
-                </div>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-3">
-                <Link href="/validate">
-                  <Button size="lg" variant="primary">
-                    <span>Start Testing</span>
-                    <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                  </Button>
-                </Link>
-                <Link href="/discover">
-                  <Button size="lg" variant="secondary">
-                    Explore Projects
-                  </Button>
-                </Link>
-                <Link href="/auth">
-                  <Button size="lg" variant="ghost">
-                    Create Account
-                  </Button>
-                </Link>
-              </div>
-            </Card>
-
-            <div className="flex flex-col gap-5 lg:col-span-5">
-              {/* Electric Lime Highlight Bento Tile */}
-              <Card tone="lime" className="flex flex-1 flex-col justify-between gap-5 rounded-[28px] p-6">
-                <div className="flex items-start justify-between gap-3">
-                  <div className="space-y-2">
-                    <Badge tone="obsidian" dot>
-                      BUILD · VALIDATE · PROVE
-                    </Badge>
-                    <h2 className="text-xl font-semibold tracking-tight text-[#111318]">
-                      Stress-test with honest users in Validation Lab
-                    </h2>
-                  </div>
-                  <Link
-                    href="/validate"
-                    aria-label="Open Validation Lab"
-                    className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#111318] text-white transition-transform hover:scale-105"
-                  >
-                    <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
-                  </Link>
-                </div>
-
-                <div className="flex items-center justify-between gap-4">
-                  <p className="text-xs font-medium leading-relaxed text-[#111318]/90">
-                    Launch task-driven test sprints, review actionable findings, and award
-                    verifiable reputation only on proven fixes.
+          <section aria-label="Hero overview">
+            <Card className="flex flex-col justify-between gap-8 rounded-[28px] p-7 sm:p-11">
+              <div className="flex flex-col gap-6 lg:flex-row lg:items-start lg:justify-between">
+                <div className="max-w-2xl space-y-5">
+                  <Badge tone="lime" dot>
+                    Launch → Get Tested → Build Proof
+                  </Badge>
+                  <h1 className="text-3xl font-semibold tracking-tight text-[#111318] sm:text-5xl sm:leading-[1.06]">
+                    Build something that matters.
+                  </h1>
+                  <p className="text-base leading-relaxed text-[#525866] sm:text-lg">
+                    Ship your product, get structured task-based feedback from real testers, fix
+                    what breaks, and earn public Proof-of-Impact reputation.
                   </p>
+                </div>
+                <div className="hidden lg:block">
                   <HeroPixelEmblem />
                 </div>
-              </Card>
+              </div>
 
-              {/* Dark Obsidian Proof-of-Impact Graph Preview Tile */}
-              <Card tone="obsidian" className="flex flex-col justify-between gap-4 rounded-[28px] p-6">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <ShieldCheck className="h-4 w-4 text-[#C8F352]" aria-hidden="true" />
-                    <h2 className="text-base font-semibold text-white">Proof-of-Impact Graph</h2>
-                  </div>
-                  <Badge tone="lime" dot>
-                    Live
-                  </Badge>
-                </div>
-
-                <div className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
-                  {['Project', 'Task', 'Verified +10', 'Retest +5'].map((step) => (
-                    <div
-                      key={step}
-                      className="flex items-center gap-1.5 rounded-2xl border border-white/10 bg-[#1B1F27] px-2.5 py-2 font-medium text-white"
-                    >
-                      <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#C8F352]" aria-hidden="true" />
-                      <span className="truncate">{step}</span>
-                    </div>
-                  ))}
-                </div>
-
-                <div className="flex items-center justify-between gap-2 border-t border-white/10 pt-3">
-                  <span className="text-xs text-slate-300">
-                    Zero synthetic scores — earned from real builder verification.
-                  </span>
-                  <Link
-                    href="/validate"
-                    className="inline-flex min-h-[36px] shrink-0 items-center gap-1 rounded-full bg-[#C8F352] px-3 text-xs font-semibold text-[#111318] hover:bg-[#B8E63E]"
-                  >
-                    <span>Explore</span>
-                    <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+              <div className="flex flex-wrap items-center justify-between gap-4 border-t border-[#E5E7EB] pt-6">
+                <div className="flex flex-wrap items-center gap-3">
+                  <Link href="/validate">
+                    <Button size="lg" variant="primary">
+                      <span>Start Validating</span>
+                      <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                    </Button>
+                  </Link>
+                  <Link href="/discover">
+                    <Button size="lg" variant="secondary">
+                      Explore Builders
+                    </Button>
                   </Link>
                 </div>
-              </Card>
-            </div>
+
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl bg-[#111318] px-4 py-2.5 text-sm font-medium text-white">
+                  <span className="inline-flex items-center gap-1.5 text-[#C8F352]">
+                    <ShieldCheck className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span>Server-enforced trust:</span>
+                  </span>
+                  <span className="text-zinc-200">No self-testing</span>
+                  <span className="text-zinc-200">Verified fixes (+10 / +5 Rep)</span>
+                </div>
+              </div>
+            </Card>
           </section>
         </CalmReveal>
 
@@ -300,7 +233,7 @@ export default function HomePage() {
                           <h3 className="mt-0.5 text-base font-semibold text-[#111318]">{title}</h3>
                         </div>
                       </div>
-                      <p className="text-xs leading-relaxed text-[#4B5563]">{summary}</p>
+                      <p className="line-clamp-3 text-sm leading-relaxed text-[#525866]">{summary}</p>
                     </Card>
                   </Link>
                 </InteractiveSurface>

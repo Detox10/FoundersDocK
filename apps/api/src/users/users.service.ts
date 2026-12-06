@@ -200,13 +200,14 @@ export class UsersService {
       ? {
           OR: [
             { visibility: 'PUBLIC' as const },
-            { userId: viewerId },
             ...(connectedUserIds.length > 0
               ? [{ visibility: 'CONNECTIONS' as const, userId: { in: connectedUserIds } }]
               : []),
           ],
         }
       : { visibility: 'PUBLIC' as const };
+
+    const excludeViewerFilter = viewerId ? { userId: { not: viewerId } } : {};
 
     const searchFilter = query.q
       ? {
@@ -231,7 +232,7 @@ export class UsersService {
     };
 
     const where = {
-      AND: [activeUserFilter, visibilityFilter, searchFilter],
+      AND: [activeUserFilter, excludeViewerFilter, visibilityFilter, searchFilter],
     };
 
     const fetchList = async () => {

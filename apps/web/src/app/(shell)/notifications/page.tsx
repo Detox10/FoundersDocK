@@ -128,8 +128,8 @@ export default function NotificationsPage() {
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <Badge tone={realtimeLive ? 'success' : 'neutral'}>
-            {realtimeLive ? 'Live' : 'Auto-sync / Offline'}
+          <Badge tone={realtimeLive ? 'success' : error ? 'warning' : 'neutral'}>
+            {realtimeLive ? 'Live' : error ? 'Connection paused' : 'Syncing'}
           </Badge>
           <Badge tone={unreadCount > 0 ? 'blue' : 'neutral'}>{unreadCount} unread</Badge>
           {unreadCount > 0 && (

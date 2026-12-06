@@ -15,8 +15,8 @@ test.describe('FoundersDocK Focused 5-Tab Shell, Command Bar, Responsive & Reduc
       desktopPage.getByRole('heading', { level: 1, name: 'Build something that matters.' }),
     ).toBeVisible();
     await expect(desktopPage.getByText('Launch → Get Tested → Build Proof')).toBeVisible();
-    await expect(desktopPage.getByRole('link', { name: /Start Testing/i })).toBeVisible();
-    await expect(desktopPage.getByRole('link', { name: /Explore Projects/i })).toBeVisible();
+    await expect(desktopPage.getByRole('link', { name: /Start Validating/i }).first()).toBeVisible();
+    await expect(desktopPage.getByRole('link', { name: /Explore Builders/i })).toBeVisible();
     const desktopLandingOverflow = await desktopPage.evaluate(
       () => document.documentElement.scrollWidth > window.innerWidth,
     );
@@ -37,27 +37,18 @@ test.describe('FoundersDocK Focused 5-Tab Shell, Command Bar, Responsive & Reduc
 
     const desktopNav = desktopPage.getByRole('navigation', { name: 'Primary navigation' });
     await expect(desktopNav).toBeVisible();
-    for (const label of ['Test', 'Discover', 'My Projects', 'Leaderboard', 'Profile']) {
+    for (const label of ['Validate', 'Discover', 'My Projects', 'Leaderboard', 'Profile']) {
       await expect(desktopNav.getByRole('link', { name: label })).toBeVisible();
     }
-    await expect(
-      desktopPage.getByRole('link', { name: 'Launch a new test campaign' }),
-    ).toBeVisible();
+    await expect(desktopPage.getByRole('link', { name: 'Launch Sprint' })).toBeVisible();
 
     await desktopPage.getByRole('button', { name: 'Open command bar' }).click();
-    await expect(
-      desktopPage.getByRole('dialog', { name: 'FoundersDocK Command Bar' }),
-    ).toBeVisible();
-    await expect(
-      desktopPage.getByRole('button', { name: /Launch test campaign/i }),
-    ).toBeVisible();
-    await expect(
-      desktopPage.getByRole('button', { name: /View leaderboard/i }),
-    ).toBeVisible();
+    const commandDialog = desktopPage.getByRole('dialog', { name: 'FoundersDocK Command Bar' });
+    await expect(commandDialog).toBeVisible();
+    await expect(commandDialog.getByRole('button', { name: /Launch Sprint/i })).toBeVisible();
+    await expect(commandDialog.getByRole('button', { name: /View leaderboard/i })).toBeVisible();
     await desktopPage.keyboard.press('Escape');
-    await expect(
-      desktopPage.getByRole('dialog', { name: 'FoundersDocK Command Bar' }),
-    ).toBeHidden();
+    await expect(commandDialog).toBeHidden();
 
     await desktopPage.goto('/onboarding');
     await expect(desktopPage.getByRole('heading', { level: 1, name: /Welcome/i })).toBeVisible();
@@ -134,7 +125,7 @@ test.describe('FoundersDocK Focused 5-Tab Shell, Command Bar, Responsive & Reduc
     await expect(mobilePage.getByRole('heading', { level: 1, name: 'Messages' })).toBeVisible();
     const mobileNav = mobilePage.getByRole('navigation', { name: 'Mobile bottom navigation' });
     await expect(mobileNav).toBeVisible();
-    for (const label of ['Test', 'Discover', 'Projects', 'Profile']) {
+    for (const label of ['Validate', 'Discover', 'Projects', 'Profile']) {
       await expect(mobileNav.getByRole('link', { name: label })).toBeVisible();
     }
     const mobileOverflow = await mobilePage.evaluate(

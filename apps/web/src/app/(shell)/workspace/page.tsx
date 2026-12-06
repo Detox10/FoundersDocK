@@ -31,6 +31,7 @@ import {
 import type { JourneyStage } from '@innovanta/types';
 import { CalmReveal, InteractiveBentoCard } from '../../../components/motion/MotionSystem';
 import { ApiErrorBanner } from '../../../components/ApiErrorBanner';
+import { EmptyStateCard } from '../../../components/EmptyStateCard';
 import { useToast } from '../../../components/ToastProvider';
 import { UserPicker, type PickerUser } from '../../../components/UserPicker';
 import { apiFetch } from '../../../lib/api';
@@ -487,7 +488,7 @@ export default function WorkspacePage() {
         <div className="space-y-1">
           <p className="break-words text-sm font-semibold">{task.title}</p>
           {task.description ? (
-            <p className="break-words text-xs text-[#111318]/80">{task.description}</p>
+            <p className="line-clamp-2 break-words text-sm text-[#111318]/85">{task.description}</p>
           ) : null}
           {task.dueAt ? (
             <p className="inline-flex items-center gap-1 text-[11px] tabular-nums text-[#111318]/75">
@@ -657,10 +658,15 @@ export default function WorkspacePage() {
           <WorkspaceCardSkeleton />
         </div>
       ) : projects.length === 0 ? (
-        <StateNotice
-          kind="empty"
+        <EmptyStateCard
+          variant="workspace"
           title="No projects yet"
-          description="Create your first project workspace above to invite collaborators and track milestones."
+          description="Create your first project workspace above to invite collaborators, track tasks, and ship verified updates."
+          action={
+            <Button size="sm" variant="primary" onClick={() => setCreateOpen(true)}>
+              Create Project
+            </Button>
+          }
         />
       ) : (
         <>
@@ -962,7 +968,7 @@ export default function WorkspacePage() {
                       href="/validate"
                       className="inline-flex min-h-[34px] items-center gap-1 rounded-full border border-[#E5E7EB] bg-[#F6F7F8] px-3 text-xs font-medium text-[#111318] hover:bg-[#EEF0F4]"
                     >
-                      <span>Review in Test Lab</span>
+                      <span>Open Validation Lab</span>
                       <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
                     </Link>
                   </div>
@@ -978,14 +984,13 @@ export default function WorkspacePage() {
                         <p className="text-sm font-semibold text-[#111318]">
                           No test feedback updates yet
                         </p>
-                        <p className="text-xs text-[#525866]">
-                          Launch a test campaign to collect structured findings and connect fixes.
+                        <p className="text-sm text-[#525866]">
+                          Launch a sprint in Validation Lab to collect structured findings and verify shipped fixes.
                         </p>
                       </div>
                       <Link href="/validate?launch=1" className="shrink-0">
                         <Button size="sm" variant="primary">
-                          <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                          <span>+ Launch Test Campaign</span>
+                          <span>+ Launch Sprint</span>
                         </Button>
                       </Link>
                     </div>
@@ -998,41 +1003,80 @@ export default function WorkspacePage() {
                             const testerHandle = imp.submission?.tester.profile?.username
                               ? `@${imp.submission.tester.profile.username}`
                               : (imp.submission?.tester.profile?.displayName ?? null);
+                            const isVerified = Boolean(imp.retestedAt);
 
                             return (
                               <li key={imp.id} className="relative space-y-2">
                                 <span
                                   aria-hidden="true"
                                   className={`absolute -left-[27px] top-1.5 h-3 w-3 rounded-full border-2 border-white ${
-                                    imp.retestedAt ? 'bg-[#C8F352]' : 'bg-[#111318]'
+                                    isVerified ? 'bg-[#C8F352]' : 'bg-[#111318]'
                                   }`}
                                 />
-                                <div className="rounded-2xl border border-[#E5E7EB] bg-[#F6F7F8] p-3.5 space-y-2">
+                                <div className="space-y-3 rounded-2xl border border-[#E5E7EB] bg-[#F6F7F8] p-4">
+                                  {/* 3-Step Visual Progression Rail: 1. Found -> 2. Fixed -> 3. Verified */}
+                                  <div
+                                    aria-label="Feedback resolution lifecycle"
+                                    className="flex flex-wrap items-center gap-1.5"
+                                  >
+                                    <span
+                                      className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold ${
+                                        imp.submission
+                                          ? 'border border-[#111318]/20 bg-white text-[#111318]'
+                                          : 'border border-[#E5E7EB] bg-white/70 text-[#525866]'
+                                      }`}
+                                    >
+                                      <span className="h-1.5 w-1.5 rounded-full bg-[#111318]" />
+                                      1. Found
+                                    </span>
+                                    <ArrowRight
+                                      className="h-3 w-3 shrink-0 text-[#525866]"
+                                      aria-hidden="true"
+                                    />
+                                    <span className="inline-flex items-center gap-1.5 rounded-full bg-[#111318] px-2.5 py-1 text-xs font-semibold text-white">
+                                      <span className="h-1.5 w-1.5 rounded-full bg-[#C8F352]" />
+                                      2. Fixed
+                                    </span>
+                                    <ArrowRight
+                                      className="h-3 w-3 shrink-0 text-[#525866]"
+                                      aria-hidden="true"
+                                    />
+                                    <span
+                                      className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold ${
+                                        isVerified
+                                          ? 'bg-[#C8F352] text-[#111318]'
+                                          : 'border border-dashed border-[#CBD5E1] bg-white text-[#525866]'
+                                      }`}
+                                    >
+                                      {isVerified ? '3. Verified (+5 Rep)' : '3. Awaiting Retest'}
+                                    </span>
+                                  </div>
+
                                   <div className="flex flex-wrap items-start justify-between gap-2">
                                     <div className="min-w-0">
                                       <p className="text-sm font-semibold text-[#111318]">
                                         {imp.title}
                                       </p>
-                                      <p className="text-[11px] tabular-nums text-[#525866]">
+                                      <p className="text-xs tabular-nums text-[#525866]">
                                         Shipped {new Date(imp.shippedAt).toLocaleDateString()}
-                                        {testerHandle ? ` · Triggered by ${testerHandle}` : ''}
+                                        {testerHandle ? ` · Reported by ${testerHandle}` : ''}
                                       </p>
                                     </div>
-                                    <Badge tone={imp.retestedAt ? 'lime' : 'neutral'} dot>
-                                      {imp.retestedAt ? 'Retested' : 'Awaiting Retest'}
+                                    <Badge tone={isVerified ? 'lime' : 'neutral'} dot>
+                                      {isVerified ? 'Verified' : 'Fixed · Pending Retest'}
                                     </Badge>
                                   </div>
 
-                                  <p className="break-words text-xs leading-relaxed text-[#525866]">
+                                  <p className="line-clamp-3 break-words text-sm leading-relaxed text-[#525866]">
                                     {imp.description}
                                   </p>
 
                                   {imp.submission ? (
-                                    <div className="rounded-xl border border-[#E5E7EB] bg-white px-3 py-2 text-xs text-[#111318]">
+                                    <div className="rounded-xl border border-[#E5E7EB] bg-white px-3.5 py-2.5 text-sm leading-relaxed text-[#111318]">
                                       <span className="font-semibold">
-                                        Linked finding{testerHandle ? ` (${testerHandle})` : ''}:
+                                        1. Found{testerHandle ? ` (${testerHandle})` : ''}:
                                       </span>{' '}
-                                      {imp.submission.findings}
+                                      <span className="line-clamp-2">{imp.submission.findings}</span>
                                     </div>
                                   ) : null}
 

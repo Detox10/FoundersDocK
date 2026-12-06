@@ -33,7 +33,7 @@ export const siteConfig = {
     mutedText: '#525866',
   },
   primaryNav: [
-    { href: '/validate', label: 'Test', mobileLabel: 'Test', stage: 'BUILD', iconKey: 'test' },
+    { href: '/validate', label: 'Validate', mobileLabel: 'Validate', stage: 'BUILD', iconKey: 'test' },
     {
       href: '/discover',
       label: 'Discover',
@@ -58,7 +58,7 @@ export const siteConfig = {
     { href: '/profile', label: 'Profile', mobileLabel: 'Profile', stage: 'GROW', iconKey: 'profile' },
   ] satisfies ReadonlyArray<PrimaryNavConfig>,
   mobileNav: [
-    { href: '/validate', label: 'Test', iconKey: 'test' },
+    { href: '/validate', label: 'Validate', iconKey: 'test' },
     { href: '/discover', label: 'Discover', iconKey: 'discover' },
     { href: '/workspace', label: 'Projects', iconKey: 'projects' },
     { href: '/profile', label: 'Profile', iconKey: 'profile' },
@@ -66,17 +66,17 @@ export const siteConfig = {
   commandActions: [
     {
       id: 'launch-test',
-      label: 'Launch test campaign',
+      label: 'Launch Sprint',
       hint: 'Validation Lab',
       href: '/validate?launch=1',
-      keywords: ['launch', 'test', 'campaign', 'validate', 'task'],
+      keywords: ['launch', 'sprint', 'test', 'campaign', 'validate', 'task'],
     },
     {
       id: 'open-tasks',
-      label: 'Open my test tasks',
+      label: 'Open Validation Lab',
       hint: 'Validation Lab',
       href: '/validate',
-      keywords: ['tasks', 'test', 'validate', 'findings', 'retest'],
+      keywords: ['tasks', 'test', 'validate', 'sprint', 'findings', 'retest'],
     },
     {
       id: 'create-project',
