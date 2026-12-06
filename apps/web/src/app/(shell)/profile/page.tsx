@@ -46,6 +46,7 @@ import type {
 import type { JourneyStage } from '@innovanta/types';
 import { ApiErrorBanner } from '../../../components/ApiErrorBanner';
 import { CreditsPill } from '../../../components/CreditsPill';
+import { InfoTooltip } from '../../../components/InfoTooltip';
 import { InteractiveTabs } from '../../../components/InteractiveTabs';
 import { ProofMilestoneBadges } from '../../../components/ProofMilestoneBadges';
 import { ProofVisuals } from '../../../components/profile/ProofVisuals';
@@ -757,6 +758,10 @@ export default function ProfilePage() {
                   <h3 className="text-sm font-semibold text-[#111318]">
                     Referral Invite Loop (+1 Credit per verified tester)
                   </h3>
+                  <InfoTooltip
+                    topic="Referral Invite Link"
+                    explanation="Share your personal invite link with friends or peers. You automatically get +1 free Sprint Credit the first time they submit helpful feedback."
+                  />
                   <Badge tone="obsidian" dot>
                     {creditsData?.referralCount ?? 0} Verified
                   </Badge>
@@ -1240,7 +1245,13 @@ export default function ProfilePage() {
                   <Laptop className="h-4 w-4" aria-hidden="true" />
                 </span>
                 <div>
-                  <h2 className="text-base font-semibold text-[#111318]">Active Sessions</h2>
+                  <div className="flex items-center gap-1.5">
+                    <h2 className="text-base font-semibold text-[#111318]">Active Sessions</h2>
+                    <InfoTooltip
+                      topic="Active Sessions"
+                      explanation="See every device signed into your account and log out unknown devices in 1 click."
+                    />
+                  </div>
                   <p className="text-sm text-[#525866]">
                     Review signed-in browsers and revoke stale or unrecognized devices anytime.
                   </p>

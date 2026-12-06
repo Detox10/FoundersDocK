@@ -32,6 +32,7 @@ import type { JourneyStage } from '@innovanta/types';
 import { CalmReveal, InteractiveBentoCard } from '../../../components/motion/MotionSystem';
 import { ApiErrorBanner } from '../../../components/ApiErrorBanner';
 import { EmptyStateCard } from '../../../components/EmptyStateCard';
+import { InfoTooltip } from '../../../components/InfoTooltip';
 import { useToast } from '../../../components/ToastProvider';
 import { UserPicker, type PickerUser } from '../../../components/UserPicker';
 import { apiFetch } from '../../../lib/api';
@@ -956,21 +957,34 @@ export default function WorkspacePage() {
                         <FlaskConical className="h-4 w-4" aria-hidden="true" />
                       </span>
                       <div>
-                        <h3 className="text-base font-semibold text-[#111318]">
-                          Updates Because of Feedback
-                        </h3>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <h3 className="text-base font-semibold text-[#111318]">
+                            Updates Because of Feedback
+                          </h3>
+                          <InfoTooltip
+                            topic="Found → Fixed → Verified"
+                            explanation="Proof you actually listened to users: someone spots a problem, you fix it, and an outside tester confirms it works."
+                            tip="Tip: Every completed loop builds customer & investor trust."
+                          />
+                        </div>
                         <p className="text-xs text-[#525866]">
-                          Trace shipped product fixes back to verified tester findings.
+                          Trace shipped updates back to real user feedback without coding jargon.
                         </p>
                       </div>
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
                       {feedbackDetail ?? projectCampaigns[0] ? (
-                        <Link href={`/report/${encodeURIComponent((feedbackDetail ?? projectCampaigns[0])!.id)}`}>
-                          <Button size="sm" variant="secondary">
-                            View Validation Report
-                          </Button>
-                        </Link>
+                        <span className="inline-flex items-center gap-1.5">
+                          <Link href={`/report/${encodeURIComponent((feedbackDetail ?? projectCampaigns[0])!.id)}`}>
+                            <Button size="sm" variant="secondary">
+                              View Validation Report
+                            </Button>
+                          </Link>
+                          <InfoTooltip
+                            topic="Validation Report"
+                            explanation="A clean, shareable scorecard summarizing how ready your product is and which user fixes have been independently confirmed."
+                          />
+                        </span>
                       ) : null}
                       <Link
                         href="/validate"

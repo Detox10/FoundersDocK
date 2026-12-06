@@ -1,9 +1,12 @@
+'use client';
+
 import { AlertTriangle, Layers, Sparkles, TrendingUp } from 'lucide-react';
 import type {
   SmartTriageSeverity,
   ValidationCampaignTriageResponse,
 } from '@innovanta/api-contracts';
 import { Badge, Card } from '@innovanta/ui';
+import { InfoTooltip } from '../InfoTooltip';
 
 function triageBadgeTone(severity: SmartTriageSeverity): 'error' | 'warning' | 'neutral' | 'lime' {
   switch (severity) {
@@ -31,12 +34,19 @@ export function SmartTriageCard({ triage }: SmartTriageCardProps) {
             <Sparkles className="h-4 w-4" aria-hidden="true" />
           </span>
           <div>
-            <h3 className="text-base font-semibold text-[#111318]">
-              Smart Triage — Top Fix Priorities
-            </h3>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <h3 className="text-base font-semibold text-[#111318]">
+                Smart Triage — Top Fix Priorities
+              </h3>
+              <InfoTooltip
+                topic="Smart Triage"
+                explanation="Automatically groups repeat issues so you see the top 3 problems to fix first."
+                tip="Tip: Start with item #1 for the fastest readiness boost."
+              />
+            </div>
             <p className="text-sm text-[#525866]">
-              Zero-API deterministic ranking merging near-duplicate tester findings by severity and
-              vote signal.
+              Merges similar user reports automatically so you know what to fix first — no AI setup
+              needed.
             </p>
           </div>
         </div>

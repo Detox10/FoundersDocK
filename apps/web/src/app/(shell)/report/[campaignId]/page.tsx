@@ -28,6 +28,7 @@ import {
 } from '@innovanta/ui';
 import { ApiErrorBanner } from '../../../../components/ApiErrorBanner';
 import { EmptyStateCard } from '../../../../components/EmptyStateCard';
+import { InfoTooltip } from '../../../../components/InfoTooltip';
 import { SmartTriageCard } from '../../../../components/validation/SmartTriageCard';
 import { useToast } from '../../../../components/ToastProvider';
 import { ApiClientError, API_BASE_URL, apiFetch } from '../../../../lib/api';
@@ -233,6 +234,11 @@ export default function ValidationReportPage() {
                 <div className="flex items-center gap-2">
                   <ShieldCheck className="h-4 w-4 text-[#C8F352]" aria-hidden="true" />
                   <h2 className="text-base font-semibold text-white">Readiness Score</h2>
+                  <InfoTooltip
+                    topic="Readiness Score"
+                    explanation="A 0–100 score showing how ready your product is for real customers based on tests and verified fixes."
+                    tip="Tip: Confirm fixes with outside testers to reach Launch Ready (75+)."
+                  />
                 </div>
                 <Badge tone="lime" dot>
                   {report.readinessBand}
@@ -370,6 +376,11 @@ export default function ValidationReportPage() {
                   <Badge tone="lime" dot>
                     HMAC-SHA256
                   </Badge>
+                  <InfoTooltip
+                    topic="Verified Proof Seal"
+                    explanation="A tamper-proof digital stamp proving these results are real and weren't faked."
+                    tip="Tip: Click Verify Integrity to check live records anytime."
+                  />
                 </div>
                 <p className="text-xs text-zinc-300">
                   Tamper-evident signature computed over immutable sprint findings, shipped fixes,
@@ -438,12 +449,17 @@ export default function ValidationReportPage() {
                   <Code2 className="h-4 w-4" aria-hidden="true" />
                 </span>
                 <div>
-                  <h2 className="text-base font-semibold text-[#111318]">
-                    Embed Readiness Badge
-                  </h2>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <h2 className="text-base font-semibold text-[#111318]">
+                      Embed Readiness Badge
+                    </h2>
+                    <InfoTooltip
+                      topic="Embed Readiness Badge"
+                      explanation="A live status pill you can paste onto your project page, portfolio, or code repo that automatically updates as new fixes are verified."
+                    />
+                  </div>
                   <p className="text-sm text-[#525866]">
-                    Add a live Verified Proof badge to your GitHub README, portfolio, or launch
-                    page.
+                    Add a live Verified Proof badge to your website, portfolio, or README.
                   </p>
                 </div>
               </div>

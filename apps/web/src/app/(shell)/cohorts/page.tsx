@@ -24,6 +24,7 @@ import {
 } from '@innovanta/ui';
 import { ApiErrorBanner } from '../../../components/ApiErrorBanner';
 import { EmptyStateCard } from '../../../components/EmptyStateCard';
+import { InfoTooltip } from '../../../components/InfoTooltip';
 import { useToast } from '../../../components/ToastProvider';
 import { apiFetch, formatApiError, isAuthRequiredError } from '../../../lib/api';
 
@@ -175,9 +176,16 @@ export default function CohortsPage() {
         title="Cohorts & Batch Sprints"
         description="Launch a shared validation sprint for hackathons, college E-Cells, and incubators, then rank every team by live Proof-of-Impact velocity."
         badge={
-          <Badge tone="obsidian" dot>
-            {cohorts.length > 0 ? `${cohorts.length} Cohorts` : 'Batch Distribution'}
-          </Badge>
+          <div className="flex items-center gap-1.5">
+            <Badge tone="obsidian" dot>
+              {cohorts.length > 0 ? `${cohorts.length} Cohorts` : 'Batch Distribution'}
+            </Badge>
+            <InfoTooltip
+              topic="Cohorts"
+              explanation="A shared space for college clubs, hackathons, or startup batches to track every team's progress together."
+              tip="Tip: Organizers share 1 short invite code so all teams join in seconds."
+            />
+          </div>
         }
         actions={
           <Link href="/leaderboard">

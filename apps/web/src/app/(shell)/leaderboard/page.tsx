@@ -20,6 +20,7 @@ import {
   springs,
 } from '@innovanta/ui';
 import { EmptyStateCard } from '../../../components/EmptyStateCard';
+import { InfoTooltip } from '../../../components/InfoTooltip';
 import { API_BASE_URL, apiFetch } from '../../../lib/api';
 
 const REP_TIERS = [10, 25, 50, 100] as const;
@@ -121,17 +122,24 @@ export default function LeaderboardPage() {
     <div className="space-y-6">
       <PageHeader
         title="Verified Leaderboard"
-        description="Public builders ranked strictly by tamper-resistant Proof-of-Impact reputation from verified tasks and independent retests."
+        description="See who gives the most helpful feedback — every point comes from real founders marking feedback useful or testers confirming fixes."
         badge={
-          entries.length > 0 ? (
-            <Badge tone="lime" dot>
-              {entries.length} Verified
-            </Badge>
-          ) : (
-            <Badge tone="obsidian" dot>
-              Public Ranking
-            </Badge>
-          )
+          <div className="flex items-center gap-1.5">
+            {entries.length > 0 ? (
+              <Badge tone="lime" dot>
+                {entries.length} Verified
+              </Badge>
+            ) : (
+              <Badge tone="obsidian" dot>
+                Public Ranking
+              </Badge>
+            )}
+            <InfoTooltip
+              topic="Reputation (+10 / +5 Rep)"
+              explanation="You earn +10 points whenever a founder marks your feedback helpful, and +5 points when you double-check that a fix works."
+              tip="Tip: Points can never be self-awarded or bought."
+            />
+          </div>
         }
         actions={
           <Link href="/validate">
@@ -174,7 +182,13 @@ export default function LeaderboardPage() {
 
             <div className="space-y-1.5 border-t border-white/10 pt-3">
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-300">
-                <span>Tier Ladder: 10 → 25 → 50 → 100 Rep</span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span>Tier Ladder: 10 → 25 → 50 → 100 Rep</span>
+                  <InfoTooltip
+                    topic="Tier Ladder"
+                    explanation="Milestone levels that unlock as you help more founders improve their products."
+                  />
+                </span>
                 <span className="tabular-nums font-medium text-[#C8F352]">
                   {viewerProgress.nextTarget
                     ? `${viewer.totalReputationPoints} / ${viewerProgress.nextTarget} Rep`

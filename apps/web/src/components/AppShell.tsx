@@ -3,30 +3,17 @@
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
-  Award,
   Bell,
-  Compass,
-  FlaskConical,
-  FolderKanban,
   MessageSquare,
-  Plus,
   Search,
   User,
 } from 'lucide-react';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { Badge, Button, Modal, StateNotice, TableRowSkeleton } from '@innovanta/ui';
+import { Badge, Modal, StateNotice, TableRowSkeleton } from '@innovanta/ui';
 import { siteConfig } from '../config/site';
 import { apiFetch, formatApiError } from '../lib/api';
+import { OrbitalNavHub } from './OrbitalNavHub';
 import { ToastProvider } from './ToastProvider';
-
-type IconKey = 'test' | 'discover' | 'projects' | 'leaderboard' | 'profile';
-
-interface GlobalSearchItem {
-  id: string;
-  type: 'user' | 'idea' | 'project' | 'opportunity' | 'organization';
-  title: string;
-  subtitle: string | null;
-}
 
 interface CommandEntry {
   key: string;
@@ -36,19 +23,28 @@ interface CommandEntry {
   kind: 'action' | 'result';
 }
 
-function NavIcon({ iconKey, className }: { iconKey: IconKey; className?: string }) {
-  switch (iconKey) {
-    case 'test':
-      return <FlaskConical className={className} aria-hidden="true" />;
-    case 'discover':
-      return <Compass className={className} aria-hidden="true" />;
-    case 'projects':
-      return <FolderKanban className={className} aria-hidden="true" />;
-    case 'leaderboard':
-      return <Award className={className} aria-hidden="true" />;
-    case 'profile':
-      return <User className={className} aria-hidden="true" />;
-  }
+function pageTitleForPath(pathname: string): string {
+  if (pathname.startsWith('/validate')) return 'Validation Lab';
+  if (pathname.startsWith('/discover')) return 'Discover';
+  if (pathname.startsWith('/workspace')) return 'My Projects';
+  if (pathname.startsWith('/leaderboard')) return 'Leaderboard';
+  if (pathname.startsWith('/profile') || pathname.startsWith('/u/')) return 'Profile';
+  if (pathname.startsWith('/cohorts')) return 'Cohorts';
+  if (pathname.startsWith('/report')) return 'Validation Report';
+  if (pathname.startsWith('/messages')) return 'Messages';
+  if (pathname.startsWith('/notifications')) return 'Notifications';
+  if (pathname.startsWith('/showcase')) return 'Showcase';
+  if (pathname.startsWith('/feed')) return 'Ecosystem Feed';
+  if (pathname.startsWith('/onboarding')) return 'Onboarding';
+  if (pathname.startsWith('/auth')) return 'Account';
+  return 'FoundersDocK';
+}
+
+interface GlobalSearchItem {
+  id: string;
+  type: 'user' | 'idea' | 'project' | 'opportunity' | 'organization';
+  title: string;
+  subtitle: string | null;
 }
 
 function routeForSearchType(type: GlobalSearchItem['type']): string {
@@ -200,9 +196,11 @@ export function AppShell({ children }: { children: ReactNode }) {
     router.push(entry.href);
   }
 
+  const activeRouteTitle = pageTitleForPath(pathname);
+
   return (
     <ToastProvider>
-      <div className="min-h-screen bg-[#F6F7F8] text-[#111318] md:flex">
+      <div className="min-h-screen bg-[#F6F7F8] text-[#111318]">
         <a
           href="#main-content"
           className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-full focus:bg-[#111318] focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-white focus:shadow-md"
@@ -210,79 +208,29 @@ export function AppShell({ children }: { children: ReactNode }) {
           Skip to main content
         </a>
 
-        {/* Focused 5-Tab Desktop Left Sidebar */}
-        <aside className="hidden md:sticky md:top-0 md:flex md:h-screen md:w-[76px] md:shrink-0 md:flex-col md:justify-between md:border-r md:border-[#E5E7EB] md:bg-white md:px-3 md:py-5 lg:w-[224px] lg:px-4">
-          <div className="space-y-6">
-            <Link
-              href="/"
-              className="flex min-h-[40px] items-center justify-center gap-2.5 rounded-2xl px-1.5 font-semibold tracking-tight text-[#111318] lg:justify-start"
-            >
-              <BrandEmblem />
-              <span className="hidden text-sm font-semibold tracking-tight lg:inline">
-                {siteConfig.brand.name}
-              </span>
-            </Link>
+        {/* Unique Circular Orbital Hover Hub + Mobile Tap Hub */}
+        <OrbitalNavHub onOpenSearch={() => setSearchOpen(true)} />
 
-            <nav aria-label="Primary navigation" className="space-y-1">
-              {siteConfig.primaryNav.map(({ href, label, iconKey }) => {
-                const active = pathname === href || pathname.startsWith(`${href}/`);
-                return (
-                  <Link
-                    key={href}
-                    href={href}
-                    aria-current={active ? 'page' : undefined}
-                    title={label}
-                    className={`flex min-h-[42px] items-center justify-center gap-3 rounded-full px-3 py-2 text-sm font-medium transition-colors lg:justify-start ${
-                      active
-                        ? 'bg-[#111318] text-white shadow-sm'
-                        : 'text-[#525866] hover:bg-[#F6F7F8] hover:text-[#111318]'
-                    }`}
-                  >
-                    <NavIcon iconKey={iconKey} className="h-4 w-4 shrink-0" />
-                    <span className="hidden truncate lg:inline">{label}</span>
-                  </Link>
-                );
-              })}
-            </nav>
-          </div>
-
-          {!(pathname === '/validate' || pathname.startsWith('/validate/')) ? (
-            <div className="pt-4">
-              <Link href="/validate?launch=1" aria-label="Launch Sprint" className="block">
-                <Button size="md" variant="accent" className="w-full justify-center px-0 lg:px-4">
-                  <Plus className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  <span className="hidden lg:inline">Launch Sprint</span>
-                </Button>
-              </Link>
-            </div>
-          ) : null}
-        </aside>
-
-        {/* Main Content Shell */}
+        {/* Airy Full-Canvas Content Shell */}
         <div className="flex min-w-0 flex-1 flex-col pb-24 md:pb-10">
           <header className="sticky top-0 z-30 border-b border-[#E5E7EB] bg-[#F6F7F8]/95 backdrop-blur-xl">
-            <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-2.5 px-4 sm:px-6">
+            <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-2.5 px-4 sm:px-6 md:pl-24">
               <div className="flex min-w-0 items-center gap-2.5">
                 <Link
                   href="/"
-                  className="flex min-h-[38px] items-center gap-2 font-semibold tracking-tight text-[#111318] md:hidden"
+                  className="flex min-h-[38px] items-center gap-2 font-semibold tracking-tight text-[#111318]"
                 >
                   <BrandEmblem />
-                  <span className="text-sm">{siteConfig.brand.name}</span>
+                  <span className="text-sm font-semibold tracking-tight">
+                    {siteConfig.brand.name}
+                  </span>
                 </Link>
-
-                <button
-                  type="button"
-                  onClick={() => setSearchOpen(true)}
-                  aria-label="Open command bar"
-                  className="inline-flex min-h-[38px] min-w-[38px] items-center gap-2 rounded-full border border-[#E5E7EB] bg-white px-3.5 text-xs font-medium text-[#525866] shadow-[0_1px_2px_rgba(17,19,24,0.03)] transition-colors hover:border-[#CFD4DC] hover:text-[#111318]"
-                >
-                  <Search className="h-3.5 w-3.5 text-[#525866]" aria-hidden="true" />
-                  <span className="hidden sm:inline">Search or jump…</span>
-                  <kbd className="hidden rounded-full border border-[#E5E7EB] bg-[#F6F7F8] px-2 py-0.5 font-mono text-[10px] text-[#525866] md:inline">
-                    ⌘K
-                  </kbd>
-                </button>
+                <span className="hidden text-[#D1D5DB] sm:inline" aria-hidden="true">
+                  /
+                </span>
+                <span className="hidden truncate rounded-full border border-[#E5E7EB] bg-white px-3 py-1 text-xs font-medium text-[#111318] sm:inline-flex">
+                  {activeRouteTitle}
+                </span>
               </div>
 
               <div className="flex items-center gap-1.5 sm:gap-2">
@@ -329,38 +277,10 @@ export function AppShell({ children }: { children: ReactNode }) {
 
           <main
             id="main-content"
-            className="mx-auto w-full min-w-0 max-w-6xl flex-1 px-4 py-6 sm:px-6 sm:py-8"
+            className="mx-auto w-full min-w-0 max-w-6xl flex-1 px-4 py-6 sm:px-6 sm:py-8 md:pl-24"
           >
             {children}
           </main>
-        </div>
-
-        {/* Focused 4-Icon Mobile Bottom Tab Bar (< md) */}
-        <div className="fixed bottom-3 left-1/2 z-40 w-max max-w-[calc(100vw-1rem)] -translate-x-1/2 md:hidden">
-          <nav
-            aria-label="Mobile bottom navigation"
-            className="flex items-center gap-1 rounded-full border border-[#1B1F27] bg-[#111318] px-2 py-1.5 text-white shadow-[0_14px_34px_rgba(17,19,24,0.28)]"
-          >
-            {siteConfig.mobileNav.map(({ href, label, iconKey }) => {
-              const active = pathname === href || pathname.startsWith(`${href}/`);
-              return (
-                <Link
-                  key={href}
-                  href={href}
-                  aria-current={active ? 'page' : undefined}
-                  aria-label={label}
-                  className={`inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-full px-3.5 text-xs font-medium transition-colors ${
-                    active
-                      ? 'bg-[#C8F352] font-semibold text-[#111318]'
-                      : 'text-slate-300 hover:bg-[#1B1F27] hover:text-white'
-                  }`}
-                >
-                  <NavIcon iconKey={iconKey} className="h-4 w-4 shrink-0" />
-                  <span className="text-[11px]">{label}</span>
-                </Link>
-              );
-            })}
-          </nav>
         </div>
 
         {/* Actionable Ctrl/Cmd+K Command Bar */}

@@ -28,6 +28,7 @@ import {
 import type { JourneyStage } from '@innovanta/types';
 import { ApiErrorBanner } from '../../../components/ApiErrorBanner';
 import { EmptyStateCard } from '../../../components/EmptyStateCard';
+import { InfoTooltip } from '../../../components/InfoTooltip';
 import { ProjectLassoCanvas } from '../../../components/discover/ProjectLassoCanvas';
 import { InteractiveTabs } from '../../../components/InteractiveTabs';
 import { InteractiveBentoCard } from '../../../components/motion/MotionSystem';
@@ -936,9 +937,16 @@ export default function DiscoverPage() {
       ) : tab === 'projects' ? (
         <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <p className="text-sm font-medium text-[#525866]">
-              Explore public project teams via compact list, card grid, or freehand lasso canvas.
-            </p>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <p className="text-sm font-medium text-[#525866]">
+                Explore public project teams via compact list, card grid, or freehand lasso canvas.
+              </p>
+              <InfoTooltip
+                topic="Lasso Filter"
+                explanation="Draw a circle around cards to compare builders side-by-side — or just type a skill above."
+                tip="Tip: Works best on desktop or tablet screens."
+              />
+            </div>
             <InteractiveTabs
               layoutId="discover-project-view"
               ariaLabel="Project view mode"

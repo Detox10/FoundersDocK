@@ -156,8 +156,8 @@ export default function HomePage() {
                     Build something that matters.
                   </h1>
                   <p className="text-base leading-relaxed text-[#525866] sm:text-lg">
-                    Ship your product, get structured task-based feedback from real testers, fix
-                    what breaks, and earn public Proof-of-Impact reputation.
+                    Get real people to test your idea, fix what&apos;s broken, and share verified
+                    proof — no coding jargon required.
                   </p>
                 </div>
                 <div className="hidden lg:block">

@@ -41,6 +41,7 @@ import {
   SkeletonBlock,
   StateNotice,
 } from '@innovanta/ui';
+import { InfoTooltip } from '../../../components/InfoTooltip';
 import { ApiErrorBanner } from '../../../components/ApiErrorBanner';
 import { CreditsPill } from '../../../components/CreditsPill';
 import { EmptyStateCard } from '../../../components/EmptyStateCard';
@@ -171,6 +172,7 @@ export default function ValidatePage() {
 
   const [loading, setLoading] = useState(true);
   const [loadingDetail, setLoadingDetail] = useState(false);
+  const [showNewGuide, setShowNewGuide] = useState(false);
   const [composerOpen, setComposerOpen] = useState(false);
   const [submittingCampaign, setSubmittingCampaign] = useState(false);
   const [submittingMission, setSubmittingMission] = useState(false);
@@ -226,6 +228,15 @@ export default function ValidatePage() {
       setRepPop(null);
       repPopTimerRef.current = null;
     }, 1100);
+  }, []);
+
+  useEffect(() => {
+    try {
+      const dismissed = window.localStorage.getItem('foundersdock:hide-validate-guide') === '1';
+      if (!dismissed) setShowNewGuide(true);
+    } catch {
+      setShowNewGuide(true);
+    }
   }, []);
 
   useEffect(() => {
@@ -657,7 +668,7 @@ export default function ValidatePage() {
       </Suspense>
       <PageHeader
         title="Validation Lab"
-        description="Structured test sprints where verified user feedback earns Proof-of-Impact reputation and guides shipped product fixes."
+        description="Plain-English product testing hub: invite real users to try 3 simple tasks, spot what confuses them, and build shareable proof."
         badge={
           <div className="flex flex-wrap items-center gap-1.5">
             {campaigns.length > 0 ? (
@@ -680,27 +691,82 @@ export default function ValidatePage() {
                 Validation Lab
               </Badge>
             ) : null}
+            <InfoTooltip
+              topic="Validation Lab"
+              explanation="A structured place to get honest step-by-step feedback on your app or website before spending time or money scaling."
+              tip="Tip: Try testing one product below first to see how simple tasks work."
+            />
             {creditsData ? (
-              <CreditsPill balance={creditsData.balance} ledger={creditsData.ledger} />
+              <span className="inline-flex items-center gap-1">
+                <CreditsPill balance={creditsData.balance} ledger={creditsData.ledger} />
+                <InfoTooltip
+                  topic="Sprint Credits"
+                  explanation="Free points. Test someone else's product to earn +1 credit, then spend 1 credit to get your own product tested."
+                  tip="Tip: Every new builder starts with 2 free credits."
+                />
+              </span>
             ) : null}
           </div>
         }
         actions={
-          <Button
-            size="sm"
-            variant="primary"
-            onClick={() => setComposerOpen((prev) => !prev)}
-            aria-expanded={composerOpen}
-            aria-controls="launch-campaign-panel"
-          >
-            <span>{composerOpen ? 'Hide Sprint Form' : '+ Launch Sprint'}</span>
-          </Button>
+          <div className="flex items-center gap-1.5">
+            <Button
+              size="sm"
+              variant="primary"
+              onClick={() => setComposerOpen((prev) => !prev)}
+              aria-expanded={composerOpen}
+              aria-controls="launch-campaign-panel"
+            >
+              <span>{composerOpen ? 'Hide Sprint Form' : '+ Launch Sprint'}</span>
+            </Button>
+            <InfoTooltip
+              topic="Launch Sprint"
+              explanation="Share your website or app link with 3 simple tasks so real people can test it and tell you what's confusing."
+              tip="Tip: Pick a preset below so your sprint takes under 60 seconds."
+            />
+          </div>
         }
       />
 
       <ApiErrorBanner error={error} title="Validation Lab notice" />
       {successMessage ? (
         <StateNotice kind="success" title="Validation Lab updated" description={successMessage} />
+      ) : null}
+
+      {showNewGuide ? (
+        <Card className="space-y-2.5 border-[#111318]/15 bg-white p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-sm font-semibold text-[#111318]">
+              New here? How FoundersDocK works in 3 simple steps
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                setShowNewGuide(false);
+                try {
+                  window.localStorage.setItem('foundersdock:hide-validate-guide', '1');
+                } catch {
+                  // Ignore storage errors
+                }
+              }}
+              className="text-xs font-medium text-[#525866] hover:text-[#111318] hover:underline"
+            >
+              Got it, hide
+            </button>
+          </div>
+          <div className="grid gap-2 text-xs sm:grid-cols-3">
+            <div className="rounded-2xl border border-[#E5E7EB] bg-[#F6F7F8] px-3 py-2 text-[#111318]">
+              <span className="font-semibold">1. Pick a product &amp; share feedback</span>{' '}
+              <span className="font-semibold text-[#4B5563]">(+1 Credit)</span>
+            </div>
+            <div className="rounded-2xl border border-[#E5E7EB] bg-[#F6F7F8] px-3 py-2 text-[#111318]">
+              <span className="font-semibold">2. Launch your own test link</span>
+            </div>
+            <div className="rounded-2xl border border-[#B6E13D] bg-[#EBFAC2]/65 px-3 py-2 text-[#111318]">
+              <span className="font-semibold">3. Fix issues &amp; share verified proof</span>
+            </div>
+          </div>
+        </Card>
       ) : null}
 
       {momentum ? (
@@ -713,6 +779,11 @@ export default function ValidatePage() {
                   {momentum.activeWeeksStreak}-Week Streak
                 </span>
               </Badge>
+              <InfoTooltip
+                topic="Weekly Streak"
+                explanation="Counts how many weeks in a row you tested a product, reviewed findings, or shipped a verified fix."
+                tip="Tip: Just one helpful action each week keeps your streak alive."
+              />
               {momentum.pendingRetestsCount > 0 ? (
                 <Badge tone="neutral">{momentum.pendingRetestsCount} Retest Waiting</Badge>
               ) : null}
@@ -858,9 +929,15 @@ export default function ValidatePage() {
                 </div>
 
                 <div className="space-y-1.5">
-                  <p className="text-xs font-medium text-[#525866]">
-                    One-click testing presets (prefills structured tasks):
-                  </p>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <p className="text-xs font-medium text-[#525866]">
+                      One-click testing presets (prefills structured tasks):
+                    </p>
+                    <InfoTooltip
+                      topic="Quick Testing Presets"
+                      explanation="Ready-made checklists designed for slow mobile data, small Android phones, and checkout bugs so you don't have to write instructions from scratch."
+                    />
+                  </div>
                   <div className="flex flex-wrap gap-1.5" role="group" aria-label="Mission preset chips">
                     {INDIA_MISSION_PRESETS.map((preset) => {
                       const added = missionDrafts.some(
