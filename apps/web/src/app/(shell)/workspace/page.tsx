@@ -1093,7 +1093,7 @@ export default function WorkspacePage() {
                                     <a
                                       href={safeRelease}
                                       target="_blank"
-                                      rel="noopener noreferrer"
+                                      rel="noopener noreferrer nofollow"
                                       className="inline-flex items-center gap-1 text-xs font-medium text-[#111318] hover:underline"
                                     >
                                       <span>Release Evidence</span>

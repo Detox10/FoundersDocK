@@ -326,7 +326,7 @@ export default function ShowcasePage() {
                         <a
                           href={safeEvidence}
                           target="_blank"
-                          rel="noopener noreferrer"
+                          rel="noopener noreferrer nofollow"
                           aria-label={`Open repository or evidence for ${item.title}`}
                           className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-[#111318] px-3.5 text-xs font-medium text-white transition-colors hover:bg-[#232732]"
                         >

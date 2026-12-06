@@ -301,6 +301,63 @@ export interface ValidationCampaignReportResponse {
   severityBreakdown: CampaignReportSeverityBreakdown;
   topFindings: CampaignReportFindingDto[];
   timeline: CampaignReportTimelineItemDto[];
+  trustProof: CampaignTrustProofDto;
+}
+
+export interface CampaignTrustProofDto {
+  fingerprint: string;
+  uniqueTesters: number;
+  checks: string[];
+  issuedAt: string;
+}
+
+export interface VerifyCampaignProofResponse {
+  valid: boolean;
+  fingerprint: string;
+  readinessScore: number;
+  verifiedRetests: number;
+  uniqueTesters: number;
+  message: string;
+}
+
+export interface TriagePriorityFixDto {
+  title: string;
+  severity: FeedbackSeverity;
+  reportsCount: number;
+  missionTitle: string | null;
+  status: 'FIXED_RETESTED' | 'FIX_SHIPPED' | 'VERIFIED_HELPFUL' | 'NEEDS_REVIEW';
+  recommendedStep: string;
+  priorityScore: number;
+}
+
+export interface CampaignTriageResponse {
+  engine: 'deterministic-local';
+  totalSubmissions: number;
+  uniqueIssuesCount: number;
+  duplicatesMerged: number;
+  bottleneckMission: {
+    missionId: string;
+    title: string;
+    findingsCount: number;
+    highSeverityCount: number;
+  } | null;
+  projectedReadinessGain: number;
+  prioritizedFixes: TriagePriorityFixDto[];
+}
+
+export interface SessionRecordDto {
+  id: string;
+  deviceLabel: string;
+  userAgent: string | null;
+  lastSeenAt: string;
+  expiresAt: string;
+  createdAt: string;
+  isCurrent: boolean;
+}
+
+export interface RevokeOtherSessionsResponse {
+  ok: boolean;
+  revokedCount: number;
 }
 
 export interface CreditLedgerItemDto {

@@ -17,6 +17,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import type {
+  CampaignTriageResponse,
   FeedbackSeverity,
   SubmissionStatus,
   ValidationCampaignDetail,
@@ -41,6 +42,7 @@ import { CreditsPill } from '../../../components/CreditsPill';
 import { EmptyStateCard } from '../../../components/EmptyStateCard';
 import { InteractiveTabs } from '../../../components/InteractiveTabs';
 import { useToast } from '../../../components/ToastProvider';
+import { SmartTriageCard } from '../../../components/validation/SmartTriageCard';
 import { ApiClientError, apiFetch, buildQueryPath } from '../../../lib/api';
 import { safeExternalUrl } from '../../../lib/url';
 
@@ -152,6 +154,8 @@ export default function ValidatePage() {
   const [leaderboard, setLeaderboard] = useState<ValidationLeaderboardEntry[]>([]);
   const [loadingLeaderboard, setLoadingLeaderboard] = useState(true);
   const [selected, setSelected] = useState<ValidationCampaignDetail | null>(null);
+  const [triage, setTriage] = useState<CampaignTriageResponse | null>(null);
+  const [loadingTriage, setLoadingTriage] = useState(false);
   const [myProjects, setMyProjects] = useState<ProjectOption[]>([]);
 
   const [loading, setLoading] = useState(true);
@@ -241,16 +245,23 @@ export default function ValidatePage() {
 
   const openCampaign = useCallback(async (id: string) => {
     setLoadingDetail(true);
+    setLoadingTriage(true);
     setError(null);
     try {
-      const detail = await apiFetch<ValidationCampaignDetail>(`/validation/campaigns/${id}`);
+      const [detail, triageData] = await Promise.all([
+        apiFetch<ValidationCampaignDetail>(`/validation/campaigns/${id}`),
+        apiFetch<CampaignTriageResponse>(`/validation/campaigns/${id}/triage`).catch(() => null),
+      ]);
       setSelected(detail);
+      setTriage(triageData);
       setActiveMissionId(null);
       setActiveRetestId(null);
     } catch (err) {
+      setTriage(null);
       setError(err);
     } finally {
       setLoadingDetail(false);
+      setLoadingTriage(false);
     }
   }, []);
 
@@ -1024,7 +1035,7 @@ export default function ValidatePage() {
                         <a
                           href={safeTarget}
                           target="_blank"
-                          rel="noopener noreferrer"
+                          rel="noopener noreferrer nofollow"
                           className="inline-flex min-h-[38px] items-center gap-1 rounded-full px-3 text-xs font-medium text-[#111318] hover:bg-[#F5F6F8]"
                         >
                           <span>Open Target</span>
@@ -1074,7 +1085,7 @@ export default function ValidatePage() {
                       <a
                         href={selectedSafeTarget}
                         target="_blank"
-                        rel="noopener noreferrer"
+                        rel="noopener noreferrer nofollow"
                         aria-label="Open campaign target URL"
                         className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-[#111318] text-white transition-transform hover:scale-105"
                       >
@@ -1096,7 +1107,14 @@ export default function ValidatePage() {
                         View Validation Report
                       </Button>
                     </Link>
-                    <Button size="sm" variant="secondary" onClick={() => setSelected(null)}>
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => {
+                        setSelected(null);
+                        setTriage(null);
+                      }}
+                    >
                       Close Panel
                     </Button>
                   </div>
@@ -1140,6 +1158,9 @@ export default function ValidatePage() {
                   );
                 })() : null}
               </Card>
+
+              {/* Zero-AI Deterministic Smart Triage */}
+              <SmartTriageCard triage={triage} loading={loadingTriage} />
 
               {/* Structured Task Cards */}
               <Card className="space-y-3.5">
@@ -1361,7 +1382,7 @@ export default function ValidatePage() {
                             <a
                               href={safeEvidence}
                               target="_blank"
-                              rel="noopener noreferrer"
+                              rel="noopener noreferrer nofollow"
                               className="inline-flex min-h-[36px] items-center gap-1 text-xs font-medium text-[#111318] hover:underline"
                             >
                               <span>View Evidence</span>
@@ -1542,7 +1563,7 @@ export default function ValidatePage() {
                             <a
                               href={safeRelease}
                               target="_blank"
-                              rel="noopener noreferrer"
+                              rel="noopener noreferrer nofollow"
                               className="inline-flex min-h-[36px] items-center gap-1 text-xs font-medium text-[#111318] hover:underline"
                             >
                               <span>Release / PR Evidence</span>

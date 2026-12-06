@@ -74,6 +74,25 @@ export class ValidationController {
     return this.validationService.getCampaignReport(id, user?.id);
   }
 
+  @Get('campaigns/:id/verify')
+  @UseGuards(OptionalAuthGuard)
+  verifyCampaignProof(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query('fingerprint') fingerprint: string | undefined,
+    @CurrentUser() user: AuthenticatedUser | undefined,
+  ) {
+    return this.validationService.verifyCampaignProof(id, fingerprint ?? '', user?.id);
+  }
+
+  @Get('campaigns/:id/triage')
+  @UseGuards(OptionalAuthGuard)
+  getCampaignTriage(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() user: AuthenticatedUser | undefined,
+  ) {
+    return this.validationService.getCampaignTriage(id, user?.id);
+  }
+
   @Post('campaigns')
   @UseGuards(SessionAuthGuard)
   createCampaign(

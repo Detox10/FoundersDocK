@@ -877,7 +877,7 @@ export default function DiscoverPage() {
                         <a
                           href={safeWeb}
                           target="_blank"
-                          rel="noopener noreferrer"
+                          rel="noopener noreferrer nofollow"
                           className="inline-flex min-h-[38px] items-center gap-1 rounded-full px-3 text-xs font-medium text-[#4B5563] hover:bg-[#F5F6F8] hover:text-[#111318]"
                         >
                           <span>Website</span>

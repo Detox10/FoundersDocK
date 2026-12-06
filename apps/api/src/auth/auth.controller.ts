@@ -119,7 +119,14 @@ export class AuthController {
   @Get('sessions')
   @UseGuards(SessionAuthGuard)
   listSessions(@CurrentUser() user: AuthenticatedUser) {
-    return this.authService.listSessions(user.id);
+    return this.authService.listSessions(user.id, user.sessionId);
+  }
+
+  @Delete('sessions/others')
+  @UseGuards(SessionAuthGuard)
+  @Throttle({ default: { limit: 5, ttl: 60000 } })
+  revokeOtherSessions(@CurrentUser() user: AuthenticatedUser) {
+    return this.authService.revokeOtherSessions(user.id, user.sessionId);
   }
 
   @Delete('sessions/:id')

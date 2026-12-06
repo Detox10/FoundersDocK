@@ -743,4 +743,99 @@ describe('ValidationService (Validation Lab & Proof-of-Impact Anti-Abuse)', () =
     expect(credits.balance).toBe(1);
     expect(credits.ledger).toHaveLength(1);
   });
+
+  it('verifies HMAC-SHA256 trustProof fingerprint (true on valid, false on tampered) and runs deterministic Smart Triage', async () => {
+    const now = new Date('2026-12-06T12:00:00Z');
+    const prisma = {
+      testCampaign: {
+        findUnique: vi.fn().mockResolvedValue({
+          id: CAMPAIGN_ID,
+          creatorId: OWNER_ID,
+          title: 'Smart Triage Sprint',
+          summary: 'Validate deterministic duplicate clustering and HMAC proof.',
+          targetUrl: 'https://foundersdock.app',
+          status: 'PUBLISHED',
+          publishedAt: now,
+          closedAt: null,
+          createdAt: now,
+          project: {
+            id: PROJECT_ID,
+            name: 'FoundersDocK Core',
+            slug: 'foundersdock-core',
+            stage: 'BUILD',
+            isPrivate: false,
+            members: [{ userId: OWNER_ID, role: 'OWNER' }],
+          },
+          missions: [
+            { id: 'm1', title: 'Checkout Payment Flow' },
+            { id: 'm2', title: 'Footer Spacing' },
+          ],
+          submissions: [
+            {
+              id: 's1',
+              campaignId: CAMPAIGN_ID,
+              missionId: 'm1',
+              testerId: TESTER_ID,
+              findings: 'Checkout spinner freezes after network timeout recovery attempt.',
+              severity: 'CRITICAL',
+              status: 'HELPFUL',
+              createdAt: now,
+              mission: { id: 'm1', title: 'Checkout Payment Flow' },
+              tester: { id: TESTER_ID, profile: { displayName: 'Tester 1', username: 't1' } },
+            },
+            {
+              id: 's2',
+              campaignId: CAMPAIGN_ID,
+              missionId: 'm1',
+              testerId: 'tester-b',
+              findings: 'Checkout spinner freezes after network timeout during payment recovery.',
+              severity: 'CRITICAL',
+              status: 'SUBMITTED',
+              createdAt: now,
+              mission: { id: 'm1', title: 'Checkout Payment Flow' },
+              tester: { id: 'tester-b', profile: { displayName: 'Tester 2', username: 't2' } },
+            },
+            {
+              id: 's3',
+              campaignId: CAMPAIGN_ID,
+              missionId: 'm2',
+              testerId: 'tester-c',
+              findings: 'Minor typo in legal footer copyright year notice.',
+              severity: 'LOW',
+              status: 'SUBMITTED',
+              createdAt: now,
+              mission: { id: 'm2', title: 'Footer Spacing' },
+              tester: { id: 'tester-c', profile: { displayName: 'Tester 3', username: 't3' } },
+            },
+          ],
+          improvements: [],
+        }),
+      },
+    } as unknown as PrismaService;
+
+    const service = new ValidationService(prisma, new UsersService(prisma));
+    const report = await service.getCampaignReport(CAMPAIGN_ID);
+    expect(report.trustProof.fingerprint).toMatch(/^FDK-[A-F0-9]{4}-[A-F0-9]{4}-[A-F0-9]{4}$/);
+    expect(report.trustProof.uniqueTesters).toBe(3);
+
+    const validVerify = await service.verifyCampaignProof(
+      CAMPAIGN_ID,
+      report.trustProof.fingerprint,
+    );
+    expect(validVerify.valid).toBe(true);
+
+    const tamperedVerify = await service.verifyCampaignProof(CAMPAIGN_ID, 'FDK-0000-0000-0000');
+    expect(tamperedVerify.valid).toBe(false);
+
+    const triage = await service.getCampaignTriage(CAMPAIGN_ID);
+    expect(triage.engine).toBe('deterministic-local');
+    expect(triage.totalSubmissions).toBe(3);
+    expect(triage.uniqueIssuesCount).toBe(2);
+    expect(triage.duplicatesMerged).toBe(1);
+    expect(triage.bottleneckMission?.missionId).toBe('m1');
+    expect(triage.projectedReadinessGain).toBeGreaterThan(0);
+    expect(triage.prioritizedFixes[0]?.severity).toBe('CRITICAL');
+    expect(triage.prioritizedFixes[0]?.reportsCount).toBe(2);
+    expect(triage.prioritizedFixes[1]?.severity).toBe('LOW');
+  });
 });

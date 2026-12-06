@@ -13,8 +13,10 @@ import {
   History,
   KeyRound,
   Lightbulb,
+  LogOut,
   Mail,
   MapPin,
+  MonitorSmartphone,
   Rocket,
   ShieldCheck,
   Trash2,
@@ -32,6 +34,8 @@ import {
 } from '@innovanta/ui';
 import type {
   ProofOfImpactResponse,
+  RevokeOtherSessionsResponse,
+  SessionRecordDto,
   ValidationCreditsResponse,
   WeeklyDigestPreviewResponse,
 } from '@innovanta/api-contracts';
@@ -145,6 +149,9 @@ export default function ProfilePage() {
   const [updatingDigestPref, setUpdatingDigestPref] = useState(false);
   const [digestPreview, setDigestPreview] = useState<WeeklyDigestPreviewResponse | null>(null);
   const [loadingDigestPreview, setLoadingDigestPreview] = useState(false);
+  const [sessions, setSessions] = useState<SessionRecordDto[]>([]);
+  const [revokingSessionId, setRevokingSessionId] = useState<string | null>(null);
+  const [revokingOtherSessions, setRevokingOtherSessions] = useState(false);
 
   const usernameInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -170,7 +177,7 @@ export default function ProfilePage() {
           setEmailDigestOptIn(profile.user.emailDigestOptIn);
         }
 
-        const [ideasRes, projectsRes, showcasesRes, impactRes, creditsRes] =
+        const [ideasRes, projectsRes, showcasesRes, impactRes, creditsRes, sessionsRes] =
           await Promise.allSettled([
             apiFetch<CursorPage<IdeaSummary>>('/ideas'),
             apiFetch<{ items: ProjectSummary[] }>('/projects'),
@@ -179,6 +186,7 @@ export default function ProfilePage() {
               `/validation/impact/${encodeURIComponent(profile.username ?? profile.userId)}`,
             ),
             apiFetch<ValidationCreditsResponse>('/validation/credits'),
+            apiFetch<SessionRecordDto[]>('/auth/sessions'),
           ]);
 
         if (ideasRes.status === 'fulfilled') {
@@ -201,6 +209,9 @@ export default function ProfilePage() {
           setCreditsData(creditsRes.value);
         } else if (typeof profile.user?.creditBalance === 'number') {
           setCreditsData({ balance: profile.user.creditBalance, ledger: [] });
+        }
+        if (sessionsRes.status === 'fulfilled') {
+          setSessions(Array.isArray(sessionsRes.value) ? sessionsRes.value : []);
         }
       } catch (err) {
         setAuthenticated(false);
@@ -451,6 +462,61 @@ export default function ProfilePage() {
     }
   }
 
+  async function refreshActiveSessions() {
+    try {
+      const next = await apiFetch<SessionRecordDto[]>('/auth/sessions');
+      setSessions(Array.isArray(next) ? next : []);
+    } catch {
+      // Keep current session list if refresh fails
+    }
+  }
+
+  async function handleRevokeSession(sessionId: string) {
+    if (revokingSessionId) return;
+    setRevokingSessionId(sessionId);
+    try {
+      await apiFetch(`/auth/sessions/${encodeURIComponent(sessionId)}`, { method: 'DELETE' });
+      await refreshActiveSessions();
+      pushToast({
+        title: 'Session revoked',
+        description: 'That device has been signed out.',
+        tone: 'obsidian',
+      });
+    } catch (err) {
+      pushToast({
+        title: 'Could not revoke session',
+        description: formatApiError(err),
+        tone: 'error',
+      });
+    } finally {
+      setRevokingSessionId(null);
+    }
+  }
+
+  async function handleRevokeOtherSessions() {
+    if (revokingOtherSessions) return;
+    setRevokingOtherSessions(true);
+    try {
+      const res = await apiFetch<RevokeOtherSessionsResponse>('/auth/sessions/others', {
+        method: 'DELETE',
+      });
+      await refreshActiveSessions();
+      pushToast({
+        title: 'Other devices signed out',
+        description: `Revoked ${res.revokedCount} other ${res.revokedCount === 1 ? 'session' : 'sessions'}.`,
+        tone: 'lime',
+      });
+    } catch (err) {
+      pushToast({
+        title: 'Could not sign out other devices',
+        description: formatApiError(err),
+        tone: 'error',
+      });
+    } finally {
+      setRevokingOtherSessions(false);
+    }
+  }
+
   return (
     <div className="space-y-6">
       <PageHeader
@@ -565,7 +631,7 @@ export default function ProfilePage() {
                       <a
                         href={safeWebsite}
                         target="_blank"
-                        rel="noopener noreferrer"
+                        rel="noopener noreferrer nofollow"
                         className="inline-flex items-center gap-1 font-medium text-[#111318] hover:underline"
                       >
                         Website
@@ -576,7 +642,7 @@ export default function ProfilePage() {
                       <a
                         href={safePortfolio}
                         target="_blank"
-                        rel="noopener noreferrer"
+                        rel="noopener noreferrer nofollow"
                         className="inline-flex items-center gap-1 font-medium text-[#111318] hover:underline"
                       >
                         Portfolio
@@ -1074,6 +1140,80 @@ export default function ProfilePage() {
                 </div>
               </div>
             ) : null}
+          </Card>
+
+          <Card className="max-w-xl space-y-4">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="flex items-start gap-2.5">
+                <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-2xl bg-[#111318] text-[#C8F352]">
+                  <MonitorSmartphone className="h-4 w-4" aria-hidden="true" />
+                </span>
+                <div>
+                  <h2 className="text-base font-semibold text-[#111318]">Active Sessions</h2>
+                  <p className="text-sm text-[#525866]">
+                    {sessions.length} active ·{' '}
+                    {sessions.filter((s) => !s.isCurrent).length} on other devices. Session tokens
+                    are never exposed.
+                  </p>
+                </div>
+              </div>
+
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                disabled={
+                  revokingOtherSessions || sessions.filter((s) => !s.isCurrent).length === 0
+                }
+                onClick={() => void handleRevokeOtherSessions()}
+              >
+                <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>
+                  {revokingOtherSessions ? 'Signing out...' : 'Sign out all other devices'}
+                </span>
+              </Button>
+            </div>
+
+            {sessions.length === 0 ? (
+              <p className="text-sm text-[#525866]">No active session metadata available.</p>
+            ) : (
+              <ul className="space-y-2">
+                {sessions.map((s) => (
+                  <li
+                    key={s.id}
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E5E7EB] bg-[#F6F7F8] px-3.5 py-3 text-sm"
+                  >
+                    <div className="min-w-0 flex-1 space-y-0.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-semibold text-[#111318]">
+                          {s.deviceLabel || 'Web session'}
+                        </span>
+                        {s.isCurrent ? (
+                          <Badge tone="lime" dot>
+                            Current Session
+                          </Badge>
+                        ) : null}
+                      </div>
+                      <p className="text-xs tabular-nums text-[#525866]">
+                        Last active {new Date(s.lastSeenAt).toLocaleString()} · Expires{' '}
+                        {new Date(s.expiresAt).toLocaleDateString()}
+                      </p>
+                    </div>
+                    {!s.isCurrent ? (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        disabled={revokingSessionId === s.id}
+                        onClick={() => void handleRevokeSession(s.id)}
+                      >
+                        {revokingSessionId === s.id ? 'Revoking...' : 'Revoke'}
+                      </Button>
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
+            )}
           </Card>
 
           <Card className="max-w-xl space-y-4 border-red-200 bg-white">

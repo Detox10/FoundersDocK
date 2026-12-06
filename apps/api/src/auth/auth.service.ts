@@ -1,7 +1,6 @@
 import {
   BadRequestException,
   ConflictException,
-  ForbiddenException,
   Inject,
   Injectable,
   NotFoundException,
@@ -269,8 +268,29 @@ export class AuthService {
     return safeUser;
   }
 
-  async listSessions(userId: string) {
-    return this.prisma.session.findMany({
+  private formatDeviceLabel(userAgent: string | null | undefined): string {
+    const raw = (userAgent ?? '').trim();
+    if (!raw) return 'Web session';
+    let browser = 'Browser';
+    if (/Edg\//i.test(raw)) browser = 'Edge';
+    else if (/Chrome\//i.test(raw) && !/Chromium/i.test(raw)) browser = 'Chrome';
+    else if (/Firefox\//i.test(raw)) browser = 'Firefox';
+    else if (/Safari\//i.test(raw) && !/Chrome/i.test(raw)) browser = 'Safari';
+    else if (/Playwright|HeadlessChrome/i.test(raw)) browser = 'Automated Browser';
+    else if (/curl|node|undici|PowerShell/i.test(raw)) browser = 'API Client';
+
+    let os = '';
+    if (/iPhone|iPad/i.test(raw)) os = 'iOS';
+    else if (/Android/i.test(raw)) os = 'Android';
+    else if (/Windows/i.test(raw)) os = 'Windows';
+    else if (/Mac OS X|Macintosh/i.test(raw)) os = 'macOS';
+    else if (/Linux/i.test(raw)) os = 'Linux';
+
+    return os ? `${browser} on ${os}` : browser;
+  }
+
+  async listSessions(userId: string, currentSessionId?: string) {
+    const sessions = await this.prisma.session.findMany({
       where: {
         userId,
         revokedAt: null,
@@ -286,6 +306,23 @@ export class AuthService {
         createdAt: true,
       },
     });
+
+    return sessions.map((session) => ({
+      id: session.id,
+      deviceLabel: this.formatDeviceLabel(session.userAgent),
+      userAgent: session.userAgent ? session.userAgent.slice(0, 120) : null,
+      lastSeenAt: session.lastSeenAt,
+      expiresAt: session.expiresAt,
+      createdAt: session.createdAt,
+      isCurrent: Boolean(currentSessionId && session.id === currentSessionId),
+    }));
+  }
+
+  async revokeOtherSessions(userId: string, currentSessionId?: string) {
+    const res = await this.prisma.session.deleteMany({
+      where: currentSessionId ? { userId, id: { not: currentSessionId } } : { userId },
+    });
+    return { ok: true, revokedCount: res.count };
   }
 
   async revokeSession(sessionId: string, actorId: string) {
@@ -293,14 +330,8 @@ export class AuthService {
       where: { id: sessionId },
       select: { id: true, userId: true },
     });
-    if (!session) {
+    if (!session || session.userId !== actorId) {
       throw new NotFoundException({ code: 'SESSION_NOT_FOUND', message: 'Session not found.' });
-    }
-    if (session.userId !== actorId) {
-      throw new ForbiddenException({
-        code: 'FORBIDDEN',
-        message: 'You cannot revoke another user session.',
-      });
     }
 
     await this.prisma.session.updateMany({

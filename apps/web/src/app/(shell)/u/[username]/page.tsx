@@ -285,7 +285,7 @@ export default function PublicProfilePage() {
                   <a
                     href={safeWebsite}
                     target="_blank"
-                    rel="noopener noreferrer"
+                    rel="noopener noreferrer nofollow"
                     className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full bg-[#111318] px-4 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#1E222A]"
                   >
                     Website
@@ -296,7 +296,7 @@ export default function PublicProfilePage() {
                   <a
                     href={safePortfolio}
                     target="_blank"
-                    rel="noopener noreferrer"
+                    rel="noopener noreferrer nofollow"
                     className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full border border-[#E6E8EC] bg-[#F5F6F8] px-4 py-1.5 text-xs font-semibold text-[#111318] transition-colors hover:bg-[#EEF0F4]"
                   >
                     Portfolio & Case Studies

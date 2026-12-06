@@ -1,3 +1,4 @@
+import { createHmac, timingSafeEqual } from 'node:crypto';
 import {
   BadRequestException,
   ConflictException,
@@ -36,6 +37,134 @@ const SEVERITY_RANK: Record<'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL', number> = {
   MEDIUM: 2,
   LOW: 1,
 };
+
+const TRIAGE_SEVERITY_WEIGHT: Record<string, number> = {
+  CRITICAL: 100,
+  BLOCKER: 100,
+  HIGH: 60,
+  MAJOR: 60,
+  MEDIUM: 25,
+  MINOR: 25,
+  LOW: 5,
+  PRAISE: 5,
+};
+
+const TRIAGE_STOPWORDS = new Set([
+  'the',
+  'and',
+  'for',
+  'with',
+  'that',
+  'this',
+  'from',
+  'when',
+  'into',
+  'are',
+  'was',
+  'not',
+  'but',
+  'have',
+  'has',
+  'your',
+  'you',
+  'on',
+  'in',
+  'to',
+  'of',
+  'is',
+  'it',
+  'an',
+  'as',
+  'be',
+  'or',
+  'by',
+  'at',
+  'after',
+  'before',
+  'page',
+  'screen',
+  'flow',
+]);
+
+function normalizeTriageTokens(text: string): Set<string> {
+  const words = text
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .split(/\s+/)
+    .filter((w) => w.length >= 3 && !TRIAGE_STOPWORDS.has(w));
+  return new Set(words);
+}
+
+function jaccardSimilarity(a: Set<string>, b: Set<string>): number {
+  if (a.size === 0 || b.size === 0) return 0;
+  let intersection = 0;
+  for (const token of a) {
+    if (b.has(token)) intersection += 1;
+  }
+  const union = a.size + b.size - intersection;
+  return union === 0 ? 0 : intersection / union;
+}
+
+export function computeReadinessMetrics(params: {
+  totalMissions: number;
+  coveredMissions: number;
+  helpfulCount: number;
+  resolvedHelpfulCount: number;
+  shippedFixes: number;
+  verifiedRetests: number;
+}): { readinessScore: number; readinessBand: 'Early' | 'Improving' | 'Launch Ready' } {
+  const coverageScore =
+    params.totalMissions > 0 ? (params.coveredMissions / params.totalMissions) * 40 : 0;
+  const resolutionScore =
+    params.helpfulCount > 0
+      ? (params.resolvedHelpfulCount / params.helpfulCount) * 35
+      : params.shippedFixes > 0
+        ? 20
+        : 0;
+  const retestScore = params.shippedFixes > 0 ? (params.verifiedRetests / params.shippedFixes) * 25 : 0;
+  const readinessScore = Math.max(
+    0,
+    Math.min(100, Math.round(coverageScore + resolutionScore + retestScore)),
+  );
+  const readinessBand =
+    readinessScore >= 75 ? 'Launch Ready' : readinessScore >= 40 ? 'Improving' : 'Early';
+  return { readinessScore, readinessBand };
+}
+
+function resolveProofHmacSecret(): string {
+  const secret = process.env.SESSION_SECRET?.trim();
+  if (secret) return secret;
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error('SESSION_SECRET is required for cryptographic proof verification in production.');
+  }
+  return 'foundersdock-local-dev-proof-secret';
+}
+
+export function computeTrustFingerprint(params: {
+  campaignId: string;
+  projectId: string;
+  readinessScore: number;
+  helpfulCount: number;
+  shippedFixes: number;
+  verifiedRetests: number;
+  uniqueTesters: number;
+}): string {
+  const canonical = [
+    params.campaignId,
+    params.projectId,
+    params.readinessScore,
+    params.helpfulCount,
+    params.shippedFixes,
+    params.verifiedRetests,
+    params.uniqueTesters,
+  ].join('|');
+  const hex12 = createHmac('sha256', resolveProofHmacSecret())
+    .update(canonical)
+    .digest('hex')
+    .slice(0, 12)
+    .toUpperCase();
+  return `FDK-${hex12.slice(0, 4)}-${hex12.slice(4, 8)}-${hex12.slice(8, 12)}`;
+}
 
 export function escapeXml(raw: string): string {
   return raw
@@ -917,7 +1046,7 @@ export class ValidationService {
     return { items, limit };
   }
 
-  async getCampaignReport(campaignId: string, viewerId?: string) {
+  private async loadAuthorizedCampaignForReport(campaignId: string, viewerId?: string) {
     const campaign = await this.prisma.testCampaign.findUnique({
       where: { id: campaignId },
       include: {
@@ -993,6 +1122,12 @@ export class ValidationService {
       });
     }
 
+    return campaign;
+  }
+
+  async getCampaignReport(campaignId: string, viewerId?: string) {
+    const campaign = await this.loadAuthorizedCampaignForReport(campaignId, viewerId);
+
     const totalMissions = campaign.missions.length;
     const coveredMissionIds = new Set(campaign.submissions.map((s) => s.missionId));
     const coveredMissions = Math.min(totalMissions, coveredMissionIds.size);
@@ -1016,21 +1151,36 @@ export class ValidationService {
     const verifiedRetests = campaign.improvements.filter((imp) => Boolean(imp.retestedAt)).length;
     const blockerCount = severityBreakdown.HIGH + severityBreakdown.CRITICAL;
 
-    // Deterministic 0-100 Readiness Score: Coverage (40) + Fix Resolution (35) + Independent Retest (25)
-    const coverageScore = totalMissions > 0 ? (coveredMissions / totalMissions) * 40 : 0;
-    const resolutionScore =
-      helpfulSubmissions.length > 0
-        ? (resolvedHelpfulCount / helpfulSubmissions.length) * 35
-        : shippedFixes > 0
-          ? 20
-          : 0;
-    const retestScore = shippedFixes > 0 ? (verifiedRetests / shippedFixes) * 25 : 0;
-    const readinessScore = Math.max(
-      0,
-      Math.min(100, Math.round(coverageScore + resolutionScore + retestScore)),
+    const { readinessScore, readinessBand } = computeReadinessMetrics({
+      totalMissions,
+      coveredMissions,
+      helpfulCount: helpfulSubmissions.length,
+      resolvedHelpfulCount,
+      shippedFixes,
+      verifiedRetests,
+    });
+
+    const managerIds = new Set(
+      campaign.project.members
+        .filter((m) => m.role === 'OWNER' || m.role === 'MAINTAINER')
+        .map((m) => m.userId),
     );
-    const readinessBand =
-      readinessScore >= 75 ? 'Launch Ready' : readinessScore >= 40 ? 'Improving' : 'Early';
+    managerIds.add(campaign.creatorId);
+    const uniqueTesters = new Set(
+      campaign.submissions
+        .map((s) => s.testerId ?? s.tester?.id ?? '')
+        .filter((id) => Boolean(id) && !managerIds.has(id)),
+    ).size;
+
+    const fingerprint = computeTrustFingerprint({
+      campaignId: campaign.id,
+      projectId: campaign.project.id,
+      readinessScore,
+      helpfulCount: helpfulSubmissions.length,
+      shippedFixes,
+      verifiedRetests,
+      uniqueTesters,
+    });
 
     const topFindings = [...helpfulSubmissions]
       .sort((a, b) => {
@@ -1095,6 +1245,216 @@ export class ValidationService {
       severityBreakdown,
       topFindings,
       timeline,
+      trustProof: {
+        fingerprint,
+        uniqueTesters,
+        checks: [
+          'Self-testing blocked server-side',
+          'Self-review blocked server-side',
+          'Independent fix retests enforced',
+        ],
+        issuedAt: new Date().toISOString(),
+      },
+    };
+  }
+
+  async verifyCampaignProof(campaignId: string, candidateFingerprint: string, viewerId?: string) {
+    const report = await this.getCampaignReport(campaignId, viewerId);
+    const expected = report.trustProof.fingerprint;
+    const normalizedCandidate = candidateFingerprint.trim().toUpperCase();
+    const expectedBuf = Buffer.from(expected, 'utf8');
+    const candidateBuf = Buffer.from(normalizedCandidate, 'utf8');
+    const valid =
+      expectedBuf.length === candidateBuf.length && timingSafeEqual(expectedBuf, candidateBuf);
+
+    return {
+      valid,
+      fingerprint: expected,
+      readinessScore: report.readinessScore,
+      verifiedRetests: report.stats.verifiedRetests,
+      uniqueTesters: report.trustProof.uniqueTesters,
+      message: valid
+        ? 'Cryptographic proof verified — metrics match the tamper-evident server ledger.'
+        : 'Fingerprint mismatch — report data changed or the provided signature is invalid.',
+    };
+  }
+
+  async getCampaignTriage(campaignId: string, viewerId?: string) {
+    const campaign = await this.loadAuthorizedCampaignForReport(campaignId, viewerId);
+    const totalSubmissions = campaign.submissions.length;
+    const totalMissions = campaign.missions.length;
+    const coveredMissions = Math.min(
+      totalMissions,
+      new Set(campaign.submissions.map((s) => s.missionId)).size,
+    );
+    const helpfulSubmissions = campaign.submissions.filter((s) => s.status === 'HELPFUL');
+    const improvementBySubId = new Map<string, (typeof campaign.improvements)[number]>();
+    for (const imp of campaign.improvements) {
+      if (imp.submissionId && !improvementBySubId.has(imp.submissionId)) {
+        improvementBySubId.set(imp.submissionId, imp);
+      }
+    }
+    const resolvedHelpfulCount = helpfulSubmissions.filter((s) => improvementBySubId.has(s.id)).length;
+    const shippedFixes = campaign.improvements.length;
+    const verifiedRetests = campaign.improvements.filter((i) => Boolean(i.retestedAt)).length;
+
+    const { readinessScore: currentScore } = computeReadinessMetrics({
+      totalMissions,
+      coveredMissions,
+      helpfulCount: helpfulSubmissions.length,
+      resolvedHelpfulCount,
+      shippedFixes,
+      verifiedRetests,
+    });
+
+    interface TriageCluster {
+      missionId: string;
+      missionTitle: string | null;
+      severity: (typeof campaign.submissions)[number]['severity'];
+      tokens: Set<string>;
+      items: Array<(typeof campaign.submissions)[number]>;
+    }
+
+    const clusters: TriageCluster[] = [];
+    for (const sub of campaign.submissions) {
+      const tokens = normalizeTriageTokens(sub.findings);
+      const match = clusters.find(
+        (c) =>
+          c.missionId === sub.missionId &&
+          c.severity === sub.severity &&
+          jaccardSimilarity(c.tokens, tokens) >= 0.4,
+      );
+      if (match) {
+        match.items.push(sub);
+        for (const t of tokens) match.tokens.add(t);
+      } else {
+        clusters.push({
+          missionId: sub.missionId,
+          missionTitle: sub.mission?.title ?? null,
+          severity: sub.severity,
+          tokens,
+          items: [sub],
+        });
+      }
+    }
+
+    const scoredClusters = clusters
+      .map((cluster) => {
+        const sortedItems = [...cluster.items].sort((a, b) => {
+          const aHelpful = a.status === 'HELPFUL' ? 1 : 0;
+          const bHelpful = b.status === 'HELPFUL' ? 1 : 0;
+          if (bHelpful !== aHelpful) return bHelpful - aHelpful;
+          return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+        });
+        const rep = sortedItems[0]!;
+        const helpfulVotes = cluster.items.filter((i) => i.status === 'HELPFUL').length;
+        const linkedImps = cluster.items
+          .map((i) => improvementBySubId.get(i.id))
+          .filter((imp): imp is NonNullable<typeof imp> => Boolean(imp));
+        const hasVerifiedRetest = linkedImps.some((imp) => Boolean(imp.retestedAt));
+        const hasShippedFix = linkedImps.length > 0;
+
+        const status: 'FIXED_RETESTED' | 'FIX_SHIPPED' | 'VERIFIED_HELPFUL' | 'NEEDS_REVIEW' =
+          hasVerifiedRetest
+            ? 'FIXED_RETESTED'
+            : hasShippedFix
+              ? 'FIX_SHIPPED'
+              : helpfulVotes > 0
+                ? 'VERIFIED_HELPFUL'
+                : 'NEEDS_REVIEW';
+
+        const recommendedStep =
+          status === 'FIXED_RETESTED'
+            ? 'Verified & retested cleanly.'
+            : status === 'FIX_SHIPPED'
+              ? 'Invite an independent tester to confirm retest (+5 Rep / +1 Credit).'
+              : status === 'VERIFIED_HELPFUL'
+                ? 'Ship fix and link this finding to unlock independent retest (+5 Rep).'
+                : 'Review finding; mark Helpful (+10 Rep / +1 Credit) if actionable.';
+
+        const sevWeight = TRIAGE_SEVERITY_WEIGHT[cluster.severity] ?? 25;
+        const priorityScore = sevWeight + (cluster.items.length - 1) * 18 + helpfulVotes * 20;
+        const rawFinding = rep.findings.trim().replace(/\s+/g, ' ');
+        const title = rawFinding.length > 96 ? `${rawFinding.slice(0, 93)}...` : rawFinding;
+
+        return {
+          missionId: cluster.missionId,
+          title,
+          severity: cluster.severity,
+          reportsCount: cluster.items.length,
+          missionTitle: cluster.missionTitle,
+          status,
+          recommendedStep,
+          priorityScore,
+        };
+      })
+      .sort((a, b) => {
+        if (b.priorityScore !== a.priorityScore) return b.priorityScore - a.priorityScore;
+        return b.reportsCount - a.reportsCount;
+      });
+
+    // Bottleneck mission: mission with highest unresolved cluster load
+    const missionStats = new Map<
+      string,
+      { missionId: string; title: string; findingsCount: number; highSeverityCount: number; score: number }
+    >();
+    for (const c of scoredClusters) {
+      const prev = missionStats.get(c.missionId) ?? {
+        missionId: c.missionId,
+        title: c.missionTitle ?? 'General Sprint Task',
+        findingsCount: 0,
+        highSeverityCount: 0,
+        score: 0,
+      };
+      prev.findingsCount += c.reportsCount;
+      if (c.severity === 'HIGH' || c.severity === 'CRITICAL') {
+        prev.highSeverityCount += c.reportsCount;
+      }
+      if (c.status !== 'FIXED_RETESTED') {
+        prev.score += c.priorityScore;
+      }
+      missionStats.set(c.missionId, prev);
+    }
+
+    const bottleneckEntry =
+      Array.from(missionStats.values()).sort((a, b) => {
+        if (b.score !== a.score) return b.score - a.score;
+        return b.findingsCount - a.findingsCount;
+      })[0] ?? null;
+
+    // Projected Readiness Score boost if top 3 unresolved clusters are fixed & independently retested
+    const unresolvedTop3 = scoredClusters.filter((c) => c.status !== 'FIXED_RETESTED').slice(0, 3);
+    const newlyHelpful = unresolvedTop3.filter((c) => c.status === 'NEEDS_REVIEW').length;
+    const newlyResolvedHelpful = unresolvedTop3.filter(
+      (c) => c.status === 'NEEDS_REVIEW' || c.status === 'VERIFIED_HELPFUL',
+    ).length;
+    const newShipsFromUnshipped = newlyResolvedHelpful;
+    const newRetestsFromTop3 = unresolvedTop3.length;
+
+    const { readinessScore: projectedScore } = computeReadinessMetrics({
+      totalMissions,
+      coveredMissions,
+      helpfulCount: helpfulSubmissions.length + newlyHelpful,
+      resolvedHelpfulCount: resolvedHelpfulCount + newlyResolvedHelpful,
+      shippedFixes: shippedFixes + newShipsFromUnshipped,
+      verifiedRetests: verifiedRetests + newRetestsFromTop3,
+    });
+
+    return {
+      engine: 'deterministic-local' as const,
+      totalSubmissions,
+      uniqueIssuesCount: scoredClusters.length,
+      duplicatesMerged: Math.max(0, totalSubmissions - scoredClusters.length),
+      bottleneckMission: bottleneckEntry
+        ? {
+            missionId: bottleneckEntry.missionId,
+            title: bottleneckEntry.title,
+            findingsCount: bottleneckEntry.findingsCount,
+            highSeverityCount: bottleneckEntry.highSeverityCount,
+          }
+        : null,
+      projectedReadinessGain: Math.max(0, projectedScore - currentScore),
+      prioritizedFixes: scoredClusters.slice(0, 8).map(({ missionId: _m, ...rest }) => rest),
     };
   }
 
