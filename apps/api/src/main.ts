@@ -15,9 +15,9 @@ async function bootstrap(): Promise<void> {
   app.use(
     helmet({
       contentSecurityPolicy: env.NODE_ENV === 'production' ? undefined : false,
-      frameguard: { action: 'deny' },
+      xContentTypeOptions: true,
       referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
-      noSniff: true,
+      frameguard: { action: 'deny' },
     }),
   );
   app.useBodyParser('json', { limit: env.BODY_LIMIT });

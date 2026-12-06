@@ -277,6 +277,13 @@ export interface CampaignReportTimelineItemDto {
   } | null;
 }
 
+export interface ValidationTrustProofDto {
+  fingerprint: string;
+  uniqueTesters: number;
+  checks: string[];
+  issuedAt: string;
+}
+
 export interface ValidationCampaignReportResponse {
   campaign: {
     id: string;
@@ -301,14 +308,7 @@ export interface ValidationCampaignReportResponse {
   severityBreakdown: CampaignReportSeverityBreakdown;
   topFindings: CampaignReportFindingDto[];
   timeline: CampaignReportTimelineItemDto[];
-  trustProof: CampaignTrustProofDto;
-}
-
-export interface CampaignTrustProofDto {
-  fingerprint: string;
-  uniqueTesters: number;
-  checks: string[];
-  issuedAt: string;
+  trustProof: ValidationTrustProofDto;
 }
 
 export interface VerifyCampaignProofResponse {
@@ -320,32 +320,33 @@ export interface VerifyCampaignProofResponse {
   message: string;
 }
 
-export interface TriagePriorityFixDto {
+export type SmartTriageSeverity = 'BLOCKER' | 'MAJOR' | 'MINOR' | 'PRAISE';
+
+export interface SmartTriagePriorityItemDto {
   title: string;
-  severity: FeedbackSeverity;
+  severity: SmartTriageSeverity;
+  rawSeverity: FeedbackSeverity;
   reportsCount: number;
   missionTitle: string | null;
-  status: 'FIXED_RETESTED' | 'FIX_SHIPPED' | 'VERIFIED_HELPFUL' | 'NEEDS_REVIEW';
+  status: SubmissionStatus;
   recommendedStep: string;
-  priorityScore: number;
 }
 
-export interface CampaignTriageResponse {
+export interface ValidationCampaignTriageResponse {
   engine: 'deterministic-local';
   totalSubmissions: number;
   uniqueIssuesCount: number;
   duplicatesMerged: number;
   bottleneckMission: {
-    missionId: string;
+    id: string;
     title: string;
-    findingsCount: number;
-    highSeverityCount: number;
+    openFindingsCount: number;
   } | null;
   projectedReadinessGain: number;
-  prioritizedFixes: TriagePriorityFixDto[];
+  prioritizedFixes: SmartTriagePriorityItemDto[];
 }
 
-export interface SessionRecordDto {
+export interface AuthSessionItemDto {
   id: string;
   deviceLabel: string;
   userAgent: string | null;

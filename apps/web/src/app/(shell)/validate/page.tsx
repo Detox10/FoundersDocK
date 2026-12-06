@@ -17,11 +17,11 @@ import {
   Trash2,
 } from 'lucide-react';
 import type {
-  CampaignTriageResponse,
   FeedbackSeverity,
   SubmissionStatus,
   ValidationCampaignDetail,
   ValidationCampaignSummary,
+  ValidationCampaignTriageResponse,
   ValidationCreditsResponse,
   ValidationLeaderboardEntry,
   ValidationLeaderboardResponse,
@@ -41,8 +41,8 @@ import { ApiErrorBanner } from '../../../components/ApiErrorBanner';
 import { CreditsPill } from '../../../components/CreditsPill';
 import { EmptyStateCard } from '../../../components/EmptyStateCard';
 import { InteractiveTabs } from '../../../components/InteractiveTabs';
-import { useToast } from '../../../components/ToastProvider';
 import { SmartTriageCard } from '../../../components/validation/SmartTriageCard';
+import { useToast } from '../../../components/ToastProvider';
 import { ApiClientError, apiFetch, buildQueryPath } from '../../../lib/api';
 import { safeExternalUrl } from '../../../lib/url';
 
@@ -154,8 +154,7 @@ export default function ValidatePage() {
   const [leaderboard, setLeaderboard] = useState<ValidationLeaderboardEntry[]>([]);
   const [loadingLeaderboard, setLoadingLeaderboard] = useState(true);
   const [selected, setSelected] = useState<ValidationCampaignDetail | null>(null);
-  const [triage, setTriage] = useState<CampaignTriageResponse | null>(null);
-  const [loadingTriage, setLoadingTriage] = useState(false);
+  const [selectedTriage, setSelectedTriage] = useState<ValidationCampaignTriageResponse | null>(null);
   const [myProjects, setMyProjects] = useState<ProjectOption[]>([]);
 
   const [loading, setLoading] = useState(true);
@@ -245,23 +244,22 @@ export default function ValidatePage() {
 
   const openCampaign = useCallback(async (id: string) => {
     setLoadingDetail(true);
-    setLoadingTriage(true);
     setError(null);
     try {
-      const [detail, triageData] = await Promise.all([
+      const [detail, triageRes] = await Promise.all([
         apiFetch<ValidationCampaignDetail>(`/validation/campaigns/${id}`),
-        apiFetch<CampaignTriageResponse>(`/validation/campaigns/${id}/triage`).catch(() => null),
+        apiFetch<ValidationCampaignTriageResponse>(
+          `/validation/campaigns/${id}/triage`,
+        ).catch(() => null),
       ]);
       setSelected(detail);
-      setTriage(triageData);
+      setSelectedTriage(triageRes);
       setActiveMissionId(null);
       setActiveRetestId(null);
     } catch (err) {
-      setTriage(null);
       setError(err);
     } finally {
       setLoadingDetail(false);
-      setLoadingTriage(false);
     }
   }, []);
 
@@ -1107,14 +1105,7 @@ export default function ValidatePage() {
                         View Validation Report
                       </Button>
                     </Link>
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      onClick={() => {
-                        setSelected(null);
-                        setTriage(null);
-                      }}
-                    >
+                    <Button size="sm" variant="secondary" onClick={() => setSelected(null)}>
                       Close Panel
                     </Button>
                   </div>
@@ -1158,9 +1149,6 @@ export default function ValidatePage() {
                   );
                 })() : null}
               </Card>
-
-              {/* Zero-AI Deterministic Smart Triage */}
-              <SmartTriageCard triage={triage} loading={loadingTriage} />
 
               {/* Structured Task Cards */}
               <Card className="space-y-3.5">
@@ -1621,6 +1609,8 @@ export default function ValidatePage() {
                   </div>
                 )}
               </Card>
+
+              {selectedTriage ? <SmartTriageCard triage={selectedTriage} /> : null}
             </div>
           ) : null}
         </div>

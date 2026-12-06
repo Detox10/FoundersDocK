@@ -123,6 +123,7 @@ export class AuthController {
   }
 
   @Delete('sessions/others')
+  @HttpCode(HttpStatus.OK)
   @UseGuards(SessionAuthGuard)
   @Throttle({ default: { limit: 5, ttl: 60000 } })
   revokeOtherSessions(@CurrentUser() user: AuthenticatedUser) {
@@ -135,7 +136,7 @@ export class AuthController {
     @Param('id', ParseUUIDPipe) id: string,
     @CurrentUser() user: AuthenticatedUser,
   ) {
-    return this.authService.revokeSession(id, user.id);
+    return this.authService.revokeSession(id, user.id, user.sessionId);
   }
 
   @Post('change-password')

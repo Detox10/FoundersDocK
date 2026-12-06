@@ -1,84 +1,67 @@
 import { z } from 'zod';
 
-function isBlockedIpv4(host: string): boolean {
-  const parts = host.split('.');
-  if (parts.length !== 4 || parts.some((p) => !/^\d{1,3}$/.test(p))) {
-    return false;
-  }
-  const nums = parts.map((p) => Number(p));
-  if (nums.some((n) => n < 0 || n > 255)) return true;
-  const [a, b] = nums as [number, number, number, number];
-  if (a === 0 || a === 10 || a === 127) return true;
-  if (a === 169 && b === 254) return true;
-  if (a === 192 && b === 168) return true;
-  if (a === 172 && b >= 16 && b <= 31) return true;
-  if (a === 100 && b >= 64 && b <= 127) return true;
-  return false;
-}
-
-export function isSafePublicUrl(rawUrl: string): boolean {
-  const trimmed = rawUrl.trim();
-  if (!trimmed || trimmed.length > 2048) return false;
-  try {
-    const parsed = new URL(trimmed);
-    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return false;
-    if (parsed.username || parsed.password) return false;
-
-    const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '').replace(/\.+$/, '');
-    if (!host) return false;
-    if (
-      host === 'localhost' ||
-      host === 'metadata.google.internal' ||
-      host.endsWith('.local') ||
-      host.endsWith('.localhost') ||
-      host.endsWith('.internal') ||
-      host.endsWith('.home.arpa')
-    ) {
-      return false;
-    }
-
-    if (/^\d+$/.test(host) || /^0x[0-9a-f]+$/i.test(host)) return false;
-    if (isBlockedIpv4(host)) return false;
-
-    if (
-      host === '::1' ||
-      host === '::' ||
-      host === '0:0:0:0:0:0:0:1' ||
-      /^f[cd][0-9a-f:]*$/i.test(host) ||
-      /^fe80:/i.test(host)
-    ) {
-      return false;
-    }
-    if (host.startsWith('::ffff:')) {
-      const mapped = host.slice('::ffff:'.length);
-      if (isBlockedIpv4(mapped)) return false;
-      const hexParts = mapped.split(':');
-      if (hexParts.length === 2 && hexParts.every((p) => /^[0-9a-f]{1,4}$/i.test(p))) {
-        const hi = parseInt(hexParts[0]!, 16);
-        const lo = parseInt(hexParts[1]!, 16);
-        const ipv4 = `${(hi >> 8) & 0xff}.${hi & 0xff}.${(lo >> 8) & 0xff}.${lo & 0xff}`;
-        if (isBlockedIpv4(ipv4)) return false;
-      }
-    }
-
+function isPrivateOrBlockedHostname(hostnameRaw: string): boolean {
+  const host = hostnameRaw.toLowerCase().replace(/^\[|\]$/g, '');
+  if (!host) return true;
+  if (
+    host === 'localhost' ||
+    host.endsWith('.localhost') ||
+    host.endsWith('.local') ||
+    host.endsWith('.internal') ||
+    host === '::1' ||
+    host === '::' ||
+    host === '0:0:0:0:0:0:0:1' ||
+    host.startsWith('fe80:') ||
+    host.startsWith('fc') ||
+    host.startsWith('fd') ||
+    host.startsWith('::ffff:')
+  ) {
     return true;
-  } catch {
-    return false;
   }
+
+  // Block integer/hex IP encodings (e.g. 2130706433, 0x7f000001) or bare single-label hosts
+  if (/^(0x[0-9a-f]+|\d+)$/i.test(host) || !host.includes('.')) {
+    return true;
+  }
+
+  const ipv4Match = host.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+  if (ipv4Match) {
+    const octets = ipv4Match.slice(1).map((n) => Number(n));
+    if (octets.some((o) => Number.isNaN(o) || o < 0 || o > 255)) return true;
+    const [a, b] = octets as [number, number, number, number];
+    if (a === 0 || a === 10 || a === 127) return true;
+    if (a === 169 && b === 254) return true;
+    if (a === 192 && b === 168) return true;
+    if (a === 172 && b >= 16 && b <= 31) return true;
+    if (a === 100 && b >= 64 && b <= 127) return true;
+  }
+
+  return false;
 }
 
 export const safePublicUrlSchema = z
   .string()
   .trim()
-  .max(2048)
-  .refine(
-    isSafePublicUrl,
-    'URL must be a public http(s) address without private/local IPs or embedded credentials.',
-  );
+  .max(2048, 'URL must be at most 2048 characters')
+  .refine((val) => {
+    try {
+      const parsed = new URL(val);
+      if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+        return false;
+      }
+      if (parsed.username || parsed.password) {
+        return false;
+      }
+      if (isPrivateOrBlockedHostname(parsed.hostname)) {
+        return false;
+      }
+      return true;
+    } catch {
+      return false;
+    }
+  }, 'URL must use http(s):// with a public hostname and no embedded credentials');
 
-export const optionalSafePublicUrlSchema = z
-  .union([safePublicUrlSchema, z.literal('')])
-  .optional();
+export const optionalSafePublicUrlSchema = z.union([safePublicUrlSchema, z.literal('')]).optional();
 
 export const safeHttpUrlSchema = safePublicUrlSchema;
 export const optionalSafeHttpUrlSchema = optionalSafePublicUrlSchema;

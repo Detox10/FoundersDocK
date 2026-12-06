@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Inject,
   Injectable,
   NotFoundException,
@@ -268,27 +269,6 @@ export class AuthService {
     return safeUser;
   }
 
-  private formatDeviceLabel(userAgent: string | null | undefined): string {
-    const raw = (userAgent ?? '').trim();
-    if (!raw) return 'Web session';
-    let browser = 'Browser';
-    if (/Edg\//i.test(raw)) browser = 'Edge';
-    else if (/Chrome\//i.test(raw) && !/Chromium/i.test(raw)) browser = 'Chrome';
-    else if (/Firefox\//i.test(raw)) browser = 'Firefox';
-    else if (/Safari\//i.test(raw) && !/Chrome/i.test(raw)) browser = 'Safari';
-    else if (/Playwright|HeadlessChrome/i.test(raw)) browser = 'Automated Browser';
-    else if (/curl|node|undici|PowerShell/i.test(raw)) browser = 'API Client';
-
-    let os = '';
-    if (/iPhone|iPad/i.test(raw)) os = 'iOS';
-    else if (/Android/i.test(raw)) os = 'Android';
-    else if (/Windows/i.test(raw)) os = 'Windows';
-    else if (/Mac OS X|Macintosh/i.test(raw)) os = 'macOS';
-    else if (/Linux/i.test(raw)) os = 'Linux';
-
-    return os ? `${browser} on ${os}` : browser;
-  }
-
   async listSessions(userId: string, currentSessionId?: string) {
     const sessions = await this.prisma.session.findMany({
       where: {
@@ -319,13 +299,24 @@ export class AuthService {
   }
 
   async revokeOtherSessions(userId: string, currentSessionId?: string) {
-    const res = await this.prisma.session.deleteMany({
-      where: currentSessionId ? { userId, id: { not: currentSessionId } } : { userId },
+    if (!currentSessionId) {
+      throw new UnauthorizedException({
+        code: 'UNAUTHORIZED',
+        message: 'Active session is required.',
+      });
+    }
+
+    const result = await this.prisma.session.deleteMany({
+      where: {
+        userId,
+        id: { not: currentSessionId },
+      },
     });
-    return { ok: true, revokedCount: res.count };
+
+    return { ok: true, revokedCount: result.count };
   }
 
-  async revokeSession(sessionId: string, actorId: string) {
+  async revokeSession(sessionId: string, actorId: string, currentSessionId?: string) {
     const session = await this.prisma.session.findUnique({
       where: { id: sessionId },
       select: { id: true, userId: true },
@@ -333,12 +324,45 @@ export class AuthService {
     if (!session || session.userId !== actorId) {
       throw new NotFoundException({ code: 'SESSION_NOT_FOUND', message: 'Session not found.' });
     }
+    if (currentSessionId && session.id === currentSessionId) {
+      throw new BadRequestException({
+        code: 'CANNOT_REVOKE_CURRENT_SESSION',
+        message: 'Use Sign out to end your current active session.',
+      });
+    }
 
-    await this.prisma.session.updateMany({
-      where: { id: sessionId, userId: actorId, revokedAt: null },
-      data: { revokedAt: new Date() },
+    await this.prisma.session.deleteMany({
+      where: { id: sessionId, userId: actorId },
     });
-    return { revoked: true, id: sessionId };
+    return { ok: true, revoked: true, id: sessionId };
+  }
+
+  private formatDeviceLabel(userAgent: string | null): string {
+    if (!userAgent) return 'Unknown device';
+    const ua = userAgent.toLowerCase();
+    const browser = ua.includes('edg/')
+      ? 'Edge'
+      : ua.includes('chrome/') || ua.includes('crios/')
+        ? 'Chrome'
+        : ua.includes('firefox/') || ua.includes('fxios/')
+          ? 'Firefox'
+          : ua.includes('safari/') && !ua.includes('chrome')
+            ? 'Safari'
+            : ua.includes('curl') || ua.includes('node') || ua.includes('playwright')
+              ? 'Automated Client'
+              : 'Browser';
+    const os = ua.includes('windows')
+      ? 'Windows'
+      : ua.includes('iphone') || ua.includes('ipad')
+        ? 'iOS'
+        : ua.includes('mac os') || ua.includes('macintosh')
+          ? 'macOS'
+          : ua.includes('android')
+            ? 'Android'
+            : ua.includes('linux')
+              ? 'Linux'
+              : 'Desktop';
+    return `${browser} on ${os}`;
   }
 
   async changePassword(userId: string, input: ChangePasswordInput, userAgent?: string) {

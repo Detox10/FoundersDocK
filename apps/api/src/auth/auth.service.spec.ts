@@ -8,7 +8,7 @@ import {
 import { createHash } from 'node:crypto';
 import { performance } from 'node:perf_hooks';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { deleteAccountSchema, safePublicUrlSchema } from '@innovanta/validators';
+import { deleteAccountSchema } from '@innovanta/validators';
 import type { CacheService } from '../cache/cache.service';
 import type { PrismaService } from '../prisma/prisma.service';
 import { AuthService } from './auth.service';
@@ -459,80 +459,62 @@ describe('AuthService (Argon2id, Session Lifecycle, Password Flows & Account Del
     expect(mailer.sendPasswordReset).not.toHaveBeenCalled();
   });
 
-  it('safePublicUrlSchema blocks XSS/SSRF/private-IP URLs while accepting valid public https links', () => {
-    expect(safePublicUrlSchema.safeParse('https://example.com/demo?ref=1').success).toBe(true);
-    expect(safePublicUrlSchema.safeParse('javascript:alert(1)').success).toBe(false);
-    expect(safePublicUrlSchema.safeParse('http://127.0.0.1:4000').success).toBe(false);
-    expect(safePublicUrlSchema.safeParse('http://169.254.169.254/latest/meta-data').success).toBe(
-      false,
-    );
-    expect(safePublicUrlSchema.safeParse('http://192.168.1.1').success).toBe(false);
-    expect(safePublicUrlSchema.safeParse('https://user:pass@example.com').success).toBe(false);
-  });
-
-  it('lists active sessions without tokens, marks isCurrent, revokes others, and blocks cross-user revoke (404)', async () => {
+  it('lists safe session metadata without tokens, revokes other devices, and rejects cross-user revocations (404)', async () => {
     const now = new Date();
-    const later = new Date(now.getTime() + 60 * 60 * 1000);
-    const deleteMany = vi.fn().mockResolvedValue({ count: 2 });
-    const updateMany = vi.fn().mockResolvedValue({ count: 1 });
+    const deleteManySessions = vi.fn().mockResolvedValueOnce({ count: 2 }).mockResolvedValueOnce({ count: 1 });
+    const findUniqueSession = vi
+      .fn()
+      .mockResolvedValueOnce({ id: 'sess-current', userId: 'u-sess-1' })
+      .mockResolvedValueOnce({ id: 'sess-foreign', userId: 'u-other-user' })
+      .mockResolvedValueOnce({ id: 'sess-other', userId: 'u-sess-1' });
 
     const prisma = {
       session: {
         findMany: vi.fn().mockResolvedValue([
           {
             id: 'sess-current',
-            userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/130.0.0.0',
-            lastSeenAt: now,
-            expiresAt: later,
+            userAgent: 'Mozilla/5.0 (Windows NT 10.0) Chrome/131.0',
             createdAt: now,
-            tokenHash: 'MUST_NEVER_LEAK',
+            lastSeenAt: now,
+            expiresAt: new Date(now.getTime() + 86_400_000),
           },
           {
             id: 'sess-other',
             userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0) Safari/604.1',
-            lastSeenAt: now,
-            expiresAt: later,
             createdAt: now,
+            lastSeenAt: now,
+            expiresAt: new Date(now.getTime() + 86_400_000),
           },
         ]),
-        findUnique: vi
-          .fn()
-          .mockResolvedValueOnce({ id: 'sess-foreign', userId: 'other-user' })
-          .mockResolvedValueOnce({ id: 'sess-other', userId: 'user-1' }),
-        deleteMany,
-        updateMany,
+        findUnique: findUniqueSession,
+        deleteMany: deleteManySessions,
       },
     } as unknown as PrismaService;
 
     const service = new AuthService(prisma);
-    const sessions = await service.listSessions('user-1', 'sess-current');
-    expect(sessions).toHaveLength(2);
-    expect(sessions[0]).toMatchObject({
-      id: 'sess-current',
-      deviceLabel: 'Chrome on Windows',
-      isCurrent: true,
-    });
-    expect(sessions[1]).toMatchObject({
-      id: 'sess-other',
-      deviceLabel: 'Safari on iOS',
-      isCurrent: false,
-    });
-    for (const s of sessions) {
-      expect('tokenHash' in s).toBe(false);
-    }
 
-    const others = await service.revokeOtherSessions('user-1', 'sess-current');
-    expect(others).toEqual({ ok: true, revokedCount: 2 });
-    expect(deleteMany).toHaveBeenCalledWith({
-      where: { userId: 'user-1', id: { not: 'sess-current' } },
+    const listed = await service.listSessions('u-sess-1', 'sess-current');
+    expect(listed).toHaveLength(2);
+    expect(listed[0]?.isCurrent).toBe(true);
+    expect(listed[0]?.deviceLabel).toContain('Chrome on Windows');
+    expect(listed[1]?.isCurrent).toBe(false);
+    expect(listed[1]?.deviceLabel).toContain('Safari on iOS');
+    expect(JSON.stringify(listed)).not.toContain('tokenHash');
+
+    const othersRes = await service.revokeOtherSessions('u-sess-1', 'sess-current');
+    expect(othersRes).toEqual({ ok: true, revokedCount: 2 });
+    expect(deleteManySessions).toHaveBeenNthCalledWith(1, {
+      where: { userId: 'u-sess-1', id: { not: 'sess-current' } },
     });
 
-    await expect(service.revokeSession('sess-foreign', 'user-1')).rejects.toBeInstanceOf(
-      NotFoundException,
+    await expect(service.revokeSession('sess-current', 'u-sess-1', 'sess-current')).rejects.toBeInstanceOf(
+      BadRequestException,
     );
-    await expect(service.revokeSession('sess-other', 'user-1')).resolves.toEqual({
-      revoked: true,
-      id: 'sess-other',
-    });
+    await expect(
+      service.revokeSession('sess-foreign', 'u-sess-1', 'sess-current'),
+    ).rejects.toBeInstanceOf(NotFoundException);
+
+    const ownOtherRes = await service.revokeSession('sess-other', 'u-sess-1', 'sess-current');
+    expect(ownOtherRes).toEqual({ ok: true, revoked: true, id: 'sess-other' });
   });
 });

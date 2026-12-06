@@ -13,9 +13,9 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import type {
-  CampaignTriageResponse,
   FeedbackSeverity,
   ValidationCampaignReportResponse,
+  ValidationCampaignTriageResponse,
   VerifyCampaignProofResponse,
 } from '@innovanta/api-contracts';
 import {
@@ -27,8 +27,8 @@ import {
 } from '@innovanta/ui';
 import { ApiErrorBanner } from '../../../../components/ApiErrorBanner';
 import { EmptyStateCard } from '../../../../components/EmptyStateCard';
-import { useToast } from '../../../../components/ToastProvider';
 import { SmartTriageCard } from '../../../../components/validation/SmartTriageCard';
+import { useToast } from '../../../../components/ToastProvider';
 import { ApiClientError, apiFetch } from '../../../../lib/api';
 import { safeExternalUrl } from '../../../../lib/url';
 
@@ -53,7 +53,7 @@ export default function ValidationReportPage() {
     typeof params?.campaignId === 'string' ? decodeURIComponent(params.campaignId) : '';
 
   const [report, setReport] = useState<ValidationCampaignReportResponse | null>(null);
-  const [triage, setTriage] = useState<CampaignTriageResponse | null>(null);
+  const [triage, setTriage] = useState<ValidationCampaignTriageResponse | null>(null);
   const [verifyResult, setVerifyResult] = useState<VerifyCampaignProofResponse | null>(null);
   const [verifyingProof, setVerifyingProof] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -69,11 +69,12 @@ export default function ValidationReportPage() {
     setLoading(true);
     setError(null);
     setVerifyResult(null);
+
     Promise.all([
       apiFetch<ValidationCampaignReportResponse>(
         `/validation/campaigns/${encodeURIComponent(campaignId)}/report`,
       ),
-      apiFetch<CampaignTriageResponse>(
+      apiFetch<ValidationCampaignTriageResponse>(
         `/validation/campaigns/${encodeURIComponent(campaignId)}/triage`,
       ).catch(() => null),
     ])
@@ -97,25 +98,23 @@ export default function ValidationReportPage() {
     };
   }, [campaignId]);
 
-  async function handleVerifyProof() {
-    if (!report) return;
+  async function handleVerifyIntegrity() {
+    if (!report || verifyingProof) return;
     setVerifyingProof(true);
     try {
-      const res = await apiFetch<VerifyCampaignProofResponse>(
-        `/validation/campaigns/${encodeURIComponent(campaignId)}/verify?fingerprint=${encodeURIComponent(
-          report.trustProof.fingerprint,
-        )}`,
+      const result = await apiFetch<VerifyCampaignProofResponse>(
+        `/validation/campaigns/${encodeURIComponent(report.campaign.id)}/verify?fingerprint=${encodeURIComponent(report.trustProof.fingerprint)}`,
       );
-      setVerifyResult(res);
+      setVerifyResult(result);
       pushToast({
-        title: res.valid ? 'Cryptographic seal verified' : 'Seal verification mismatch',
-        description: res.message,
-        tone: res.valid ? 'lime' : 'obsidian',
+        title: result.valid ? 'Proof fingerprint verified' : 'Fingerprint mismatch detected',
+        description: result.message,
+        tone: result.valid ? 'lime' : 'obsidian',
       });
     } catch (err) {
       pushToast({
-        title: 'Verification failed',
-        description: err instanceof Error ? err.message : 'Unable to verify campaign proof',
+        title: 'Verification unavailable',
+        description: err instanceof Error ? err.message : 'Unable to verify report integrity.',
         tone: 'obsidian',
       });
     } finally {
@@ -360,73 +359,78 @@ export default function ValidationReportPage() {
             </Card>
           </div>
 
-          {/* Verified Cryptographic Proof Seal */}
-          <Card className="space-y-4">
+          {/* Tamper-Evident Cryptographic Verified Proof Seal */}
+          <Card tone="obsidian" className="space-y-4">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="space-y-1">
                 <div className="flex flex-wrap items-center gap-2">
-                  <ShieldCheck className="h-4 w-4 text-[#111318]" aria-hidden="true" />
-                  <h2 className="text-base font-semibold text-[#111318]">Verified Proof Seal</h2>
+                  <ShieldCheck className="h-4 w-4 text-[#C8F352]" aria-hidden="true" />
+                  <h2 className="text-base font-semibold text-white">Verified Proof Seal</h2>
                   <Badge tone="lime" dot>
-                    HMAC-SHA256 Signed
+                    HMAC-SHA256
                   </Badge>
                 </div>
-                <p className="text-sm text-[#525866]">
-                  Tamper-evident ledger fingerprint computed deterministically from verified task
-                  counts, findings, fixes, retests, and {report.trustProof.uniqueTesters} independent{' '}
-                  {report.trustProof.uniqueTesters === 1 ? 'tester' : 'testers'}.
+                <p className="text-xs text-zinc-300">
+                  Tamper-evident signature computed over immutable sprint findings, shipped fixes,
+                  and independent tester retests.
                 </p>
               </div>
 
-              <Button
-                size="sm"
-                variant="primary"
-                disabled={verifyingProof}
-                onClick={() => void handleVerifyProof()}
-                className="print:hidden"
-              >
-                <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>{verifyingProof ? 'Verifying...' : 'Verify Integrity'}</span>
-              </Button>
+              <div className="flex flex-wrap items-center gap-2 print:hidden">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="accent"
+                  disabled={verifyingProof}
+                  onClick={() => void handleVerifyIntegrity()}
+                >
+                  <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>{verifyingProof ? 'Verifying...' : 'Verify Integrity'}</span>
+                </Button>
+              </div>
             </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E5E7EB] bg-[#F6F7F8] p-4">
-              <div className="space-y-1">
-                <p className="text-xs font-medium uppercase tracking-wide text-[#525866]">
+            <div className="grid gap-3 sm:grid-cols-4">
+              <div className="rounded-2xl border border-white/10 bg-[#1B1F27] p-3 sm:col-span-2">
+                <p className="text-[11px] uppercase tracking-wider text-zinc-300">
                   Cryptographic Fingerprint
                 </p>
-                <p className="font-mono text-sm font-semibold text-[#111318]">
+                <p className="mt-1 font-mono text-sm font-bold tracking-wider text-[#C8F352]">
                   {report.trustProof.fingerprint}
                 </p>
               </div>
-              <div className="flex flex-wrap items-center gap-1.5">
-                {report.trustProof.checks.map((check) => (
-                  <Badge key={check} tone="neutral">
-                    {check}
-                  </Badge>
-                ))}
+              <div className="rounded-2xl border border-white/10 bg-[#1B1F27] p-3">
+                <p className="text-[11px] uppercase tracking-wider text-zinc-300">
+                  Unique Testers
+                </p>
+                <p className="mt-1 text-lg font-bold tabular-nums text-white">
+                  {report.trustProof.uniqueTesters}
+                </p>
+              </div>
+              <div className="rounded-2xl border border-white/10 bg-[#1B1F27] p-3">
+                <p className="text-[11px] uppercase tracking-wider text-zinc-300">Issued At</p>
+                <p className="mt-1 text-xs font-medium tabular-nums text-white">
+                  {new Date(report.trustProof.issuedAt).toLocaleString()}
+                </p>
               </div>
             </div>
 
-            {verifyResult ? (
-              <div
-                role="status"
-                className={`rounded-2xl border p-3.5 text-sm ${
-                  verifyResult.valid
-                    ? 'border-[#B6E13D] bg-[#C8F352]/35 text-[#111318]'
-                    : 'border-red-300 bg-red-50 text-red-900'
-                }`}
-              >
-                <p className="font-semibold">
-                  {verifyResult.valid ? 'Integrity Confirmed' : 'Verification Alert'}
-                </p>
-                <p className="mt-0.5 text-xs">{verifyResult.message}</p>
-              </div>
-            ) : null}
+            <div className="flex flex-wrap items-center gap-2">
+              {report.trustProof.checks.map((checkLabel) => (
+                <Badge key={checkLabel} tone="lime">
+                  {checkLabel}
+                </Badge>
+              ))}
+              {verifyResult ? (
+                <Badge tone={verifyResult.valid ? 'lime' : 'error'} dot>
+                  {verifyResult.valid ? 'Integrity Verified Live' : 'Fingerprint Mismatch'}
+                </Badge>
+              ) : null}
+            </div>
           </Card>
 
           {/* Zero-AI Deterministic Smart Triage */}
-          <SmartTriageCard triage={triage} />
+          {triage ? <SmartTriageCard triage={triage} /> : null}
 
           {/* Verified Top Findings */}
           <Card className="space-y-4">

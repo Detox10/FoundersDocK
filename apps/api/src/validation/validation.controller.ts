@@ -81,7 +81,7 @@ export class ValidationController {
     @Query('fingerprint') fingerprint: string | undefined,
     @CurrentUser() user: AuthenticatedUser | undefined,
   ) {
-    return this.validationService.verifyCampaignProof(id, fingerprint ?? '', user?.id);
+    return this.validationService.verifyCampaignProof(id, fingerprint, user?.id);
   }
 
   @Get('campaigns/:id/triage')
