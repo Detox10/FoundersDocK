@@ -8,8 +8,15 @@ import {
   Patch,
   Post,
   Query,
+  Res,
   UseGuards,
 } from '@nestjs/common';
+
+interface SvgResponseLike {
+  status: (code: number) => unknown;
+  setHeader: (name: string, value: string) => void;
+  send: (body: string) => unknown;
+}
 import { Throttle } from '@nestjs/throttler';
 import {
   createImprovementSchema,
@@ -56,6 +63,15 @@ export class ValidationController {
     @CurrentUser() user: AuthenticatedUser | undefined,
   ) {
     return this.validationService.getCampaignById(id, user?.id);
+  }
+
+  @Get('campaigns/:id/report')
+  @UseGuards(OptionalAuthGuard)
+  getCampaignReport(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() user: AuthenticatedUser | undefined,
+  ) {
+    return this.validationService.getCampaignReport(id, user?.id);
   }
 
   @Post('campaigns')
@@ -150,5 +166,16 @@ export class ValidationController {
   getLeaderboard(@Query('limit') limitRaw?: string) {
     const parsed = limitRaw !== undefined ? Number(limitRaw) : undefined;
     return this.validationService.getLeaderboard(parsed);
+  }
+
+  @Get('badge/:username.svg')
+  async getBadgeSvg(@Param('username') username: string, @Res() res: SvgResponseLike) {
+    const { found, svg } = await this.validationService.getBadgeSvgByUsername(username);
+    res.status(found ? 200 : 404);
+    res.setHeader('Content-Type', 'image/svg+xml; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=300');
+    res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.send(svg);
   }
 }

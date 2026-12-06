@@ -42,15 +42,76 @@ import { useToast } from '../../../components/ToastProvider';
 import { apiFetch, buildQueryPath } from '../../../lib/api';
 import { safeExternalUrl } from '../../../lib/url';
 
-function LaunchParamWatcher({ onLaunch }: { onLaunch: () => void }) {
+function ValidateParamWatcher({
+  onLaunch,
+  onCampaignId,
+}: {
+  onLaunch: () => void;
+  onCampaignId: (campaignId: string) => void;
+}) {
   const searchParams = useSearchParams();
   useEffect(() => {
     if (searchParams.get('launch') === '1') {
       onLaunch();
     }
-  }, [searchParams, onLaunch]);
+    const cid = searchParams.get('campaignId')?.trim();
+    if (cid) {
+      onCampaignId(cid);
+    }
+  }, [searchParams, onLaunch, onCampaignId]);
   return null;
 }
+
+const INDIA_MISSION_PRESETS: ReadonlyArray<{
+  id: string;
+  label: string;
+  draft: MissionDraft;
+}> = [
+  {
+    id: 'low-end-android',
+    label: 'Low-End Android Check',
+    draft: {
+      title: 'Low-End Android Check (2GB/3GB RAM)',
+      instructions:
+        'Test scrolling smoothness, modal overlays, >=36px touch targets, and mobile keyboard overlap on a compact 390px viewport or budget Android device.',
+      expectedOutcome:
+        'Smooth scroll without jank, easy thumb-reach taps, and active form inputs remain visible above the keyboard.',
+    },
+  },
+  {
+    id: 'slow-network',
+    label: 'Slow 3G / 4G Network',
+    draft: {
+      title: 'Slow 3G / 4G Network Resilience',
+      instructions:
+        'Simulate Slow 3G / flaky 4G in DevTools, cold-load primary views, and verify loading skeletons, API timeouts, and retry recovery.',
+      expectedOutcome:
+        'Screens render calm loading skeletons within budget and recover cleanly on retry without raw errors.',
+    },
+  },
+  {
+    id: 'upi-checkout',
+    label: 'UPI & Checkout Flow',
+    draft: {
+      title: 'UPI & Checkout Flow Edge Cases',
+      instructions:
+        'Test UPI QR/intent fallback, payment timeout handling, back-button cancellation, and post-payment receipt state.',
+      expectedOutcome:
+        'Timeout and canceled UPI flows guide users to retry safely with zero duplicate state or lost input.',
+    },
+  },
+  {
+    id: 'first-time-signup',
+    label: 'First-Time Signup & Core Flow',
+    draft: {
+      title: 'First-Time Signup & Core Flow',
+      instructions:
+        'Sign up with a fresh account, complete onboarding, verify initial empty states, and complete the primary workflow end-to-end.',
+      expectedOutcome:
+        'Zero dead-end screens, clear inline validation feedback, and smooth completion under 5 minutes.',
+    },
+  },
+];
 
 interface ProjectOption {
   id: string;
@@ -131,6 +192,7 @@ export default function ValidatePage() {
   const [leaderboardError, setLeaderboardError] = useState(false);
   const [repPop, setRepPop] = useState<{ id: string; text: string } | null>(null);
   const repPopTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const deepLinkedCampaignRef = useRef<string | null>(null);
   const prefersReduced = useReducedMotion();
 
   const triggerRepPop = useCallback((id: string, text: string) => {
@@ -173,7 +235,7 @@ export default function ValidatePage() {
     }
   }
 
-  async function openCampaign(id: string) {
+  const openCampaign = useCallback(async (id: string) => {
     setLoadingDetail(true);
     setError(null);
     try {
@@ -186,6 +248,34 @@ export default function ValidatePage() {
     } finally {
       setLoadingDetail(false);
     }
+  }, []);
+
+  const handleDeepLinkCampaign = useCallback(
+    (campaignId: string) => {
+      if (deepLinkedCampaignRef.current === campaignId) return;
+      deepLinkedCampaignRef.current = campaignId;
+      void openCampaign(campaignId);
+    },
+    [openCampaign],
+  );
+
+  function applyMissionPreset(preset: (typeof INDIA_MISSION_PRESETS)[number]) {
+    const isSingleBlank =
+      missionDrafts.length === 1 &&
+      !missionDrafts[0]?.title.trim() &&
+      !missionDrafts[0]?.instructions.trim() &&
+      !missionDrafts[0]?.expectedOutcome.trim();
+
+    if (isSingleBlank) {
+      setMissionDrafts([{ ...preset.draft }]);
+    } else if (!missionDrafts.some((d) => d.title.trim() === preset.draft.title)) {
+      setMissionDrafts((prev) => [...prev, { ...preset.draft }]);
+    }
+    pushToast({
+      title: `Preset added: ${preset.label}`,
+      description: 'Editable task details ready in your sprint form.',
+      tone: 'obsidian',
+    });
   }
 
   async function loadLeaderboard() {
@@ -506,7 +596,7 @@ export default function ValidatePage() {
   return (
     <div className="space-y-6">
       <Suspense fallback={null}>
-        <LaunchParamWatcher onLaunch={openLaunchComposer} />
+        <ValidateParamWatcher onLaunch={openLaunchComposer} onCampaignId={handleDeepLinkCampaign} />
       </Suspense>
       <PageHeader
         title="Validation Lab"
@@ -655,6 +745,33 @@ export default function ValidatePage() {
                   >
                     + Add Task
                   </Button>
+                </div>
+
+                <div className="space-y-1.5">
+                  <p className="text-xs font-medium text-[#525866]">
+                    One-click testing presets (prefills structured tasks):
+                  </p>
+                  <div className="flex flex-wrap gap-1.5" role="group" aria-label="Mission preset chips">
+                    {INDIA_MISSION_PRESETS.map((preset) => {
+                      const added = missionDrafts.some(
+                        (d) => d.title.trim() === preset.draft.title,
+                      );
+                      return (
+                        <button
+                          key={preset.id}
+                          type="button"
+                          onClick={() => applyMissionPreset(preset)}
+                          className={`min-h-[34px] rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
+                            added
+                              ? 'border-[#111318] bg-[#C8F352] text-[#111318]'
+                              : 'border-[#E5E7EB] bg-white text-[#111318] hover:border-[#111318]/40'
+                          }`}
+                        >
+                          + {preset.label}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
 
                 {missionDrafts.map((m, idx) => (
@@ -929,6 +1046,11 @@ export default function ValidatePage() {
                         Close Campaign
                       </Button>
                     ) : null}
+                    <Link href={`/report/${encodeURIComponent(selected.id)}`}>
+                      <Button size="sm" variant="secondary">
+                        View Validation Report
+                      </Button>
+                    </Link>
                     <Button size="sm" variant="secondary" onClick={() => setSelected(null)}>
                       Close Panel
                     </Button>

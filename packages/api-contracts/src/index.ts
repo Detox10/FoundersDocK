@@ -231,3 +231,74 @@ export interface ValidationLeaderboardResponse {
   items: ValidationLeaderboardEntry[];
   limit: number;
 }
+
+export type ReadinessBand = 'Early' | 'Improving' | 'Launch Ready';
+
+export interface CampaignReportStats {
+  totalMissions: number;
+  coveredMissions: number;
+  totalSubmissions: number;
+  helpfulCount: number;
+  blockerCount: number;
+  shippedFixes: number;
+  verifiedRetests: number;
+}
+
+export interface CampaignReportSeverityBreakdown {
+  LOW: number;
+  MEDIUM: number;
+  HIGH: number;
+  CRITICAL: number;
+}
+
+export interface CampaignReportFindingDto {
+  id: string;
+  severity: FeedbackSeverity;
+  findings: string;
+  createdAt: string;
+  missionTitle: string | null;
+  tester: ValidationPublicUser;
+}
+
+export interface CampaignReportTimelineItemDto {
+  id: string;
+  title: string;
+  description: string;
+  releaseUrl: string | null;
+  shippedAt: string;
+  retestedAt: string | null;
+  retestNote: string | null;
+  retestedBy: ValidationPublicUser | null;
+  submission: {
+    id: string;
+    findings: string;
+    severity: FeedbackSeverity;
+    tester: ValidationPublicUser;
+  } | null;
+}
+
+export interface ValidationCampaignReportResponse {
+  campaign: {
+    id: string;
+    title: string;
+    summary: string;
+    targetUrl: string | null;
+    status: CampaignStatus;
+    publishedAt: string | null;
+    closedAt: string | null;
+    createdAt: string;
+  };
+  project: {
+    id: string;
+    name: string;
+    slug: string;
+    stage: string;
+    isPrivate: boolean;
+  };
+  readinessScore: number;
+  readinessBand: ReadinessBand;
+  stats: CampaignReportStats;
+  severityBreakdown: CampaignReportSeverityBreakdown;
+  topFindings: CampaignReportFindingDto[];
+  timeline: CampaignReportTimelineItemDto[];
+}

@@ -964,13 +964,22 @@ export default function WorkspacePage() {
                         </p>
                       </div>
                     </div>
-                    <Link
-                      href="/validate"
-                      className="inline-flex min-h-[34px] items-center gap-1 rounded-full border border-[#E5E7EB] bg-[#F6F7F8] px-3 text-xs font-medium text-[#111318] hover:bg-[#EEF0F4]"
-                    >
-                      <span>Open Validation Lab</span>
-                      <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-                    </Link>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {feedbackDetail ?? projectCampaigns[0] ? (
+                        <Link href={`/report/${encodeURIComponent((feedbackDetail ?? projectCampaigns[0])!.id)}`}>
+                          <Button size="sm" variant="secondary">
+                            View Validation Report
+                          </Button>
+                        </Link>
+                      ) : null}
+                      <Link
+                        href="/validate"
+                        className="inline-flex min-h-[34px] items-center gap-1 rounded-full border border-[#E5E7EB] bg-[#F6F7F8] px-3 text-xs font-medium text-[#111318] hover:bg-[#EEF0F4]"
+                      >
+                        <span>Open Validation Lab</span>
+                        <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                      </Link>
+                    </div>
                   </div>
 
                   {loadingFeedback ? (

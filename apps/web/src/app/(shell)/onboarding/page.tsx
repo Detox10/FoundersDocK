@@ -2,7 +2,8 @@
 
 import Link from 'next/link';
 import { useEffect, useState, type FormEvent } from 'react';
-import { ArrowRight, CheckCircle2, Compass, FolderKanban, Lightbulb, Sparkles, X } from 'lucide-react';
+import { ArrowRight, CheckCircle2, Compass, FlaskConical, FolderKanban, Lightbulb, Sparkles, X } from 'lucide-react';
+import type { ValidationCampaignSummary } from '@innovanta/api-contracts';
 import {
   AuthPromptCard,
   Badge,
@@ -10,6 +11,7 @@ import {
   Card,
   PageHeader,
   ProfileHeaderSkeleton,
+  SkeletonBlock,
   StateNotice,
 } from '@innovanta/ui';
 import { CalmReveal } from '../../../components/motion/MotionSystem';
@@ -110,6 +112,8 @@ export default function OnboardingPage() {
   const [saveError, setSaveError] = useState<unknown>(null);
   const [validationError, setValidationError] = useState<string | null>(null);
   const [completed, setCompleted] = useState(false);
+  const [featuredCampaigns, setFeaturedCampaigns] = useState<ValidationCampaignSummary[]>([]);
+  const [loadingSprints, setLoadingSprints] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -194,6 +198,17 @@ export default function OnboardingPage() {
         }),
       });
       setCompleted(true);
+      setLoadingSprints(true);
+      apiFetch<{ items: ValidationCampaignSummary[] }>('/validation/campaigns?limit=3')
+        .then((res) => {
+          setFeaturedCampaigns(Array.isArray(res.items) ? res.items : []);
+        })
+        .catch(() => {
+          setFeaturedCampaigns([]);
+        })
+        .finally(() => {
+          setLoadingSprints(false);
+        });
     } catch (err) {
       setSaveError(err);
     } finally {
@@ -233,60 +248,129 @@ export default function OnboardingPage() {
         )
       ) : completed ? (
         <CalmReveal>
-          <Card tone="accent" className="space-y-5 p-6 sm:p-8">
-            <StateNotice
-              kind="success"
-              title="Profile ready — let's build!"
-              description={`Your ${focus} profile is saved. Pick your recommended first action below.`}
-            />
+          <div className="space-y-5">
+            <Card className="space-y-5 p-6 sm:p-8">
+              <StateNotice
+                kind="success"
+                title="Profile ready — let's build!"
+                description={`Your ${focus} profile is saved. Claim your first 5-minute win below.`}
+              />
 
-            <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
-              <Link href={activePreset.primaryCtaHref}>
-                <Button size="lg">
-                  {activePreset.primaryCtaLabel}
-                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                </Button>
-              </Link>
-              <Link href={activePreset.secondaryCtaHref}>
-                <Button size="lg" variant="outline">
-                  {activePreset.secondaryCtaLabel}
-                </Button>
-              </Link>
-              <Link href="/discover" className="text-sm font-medium text-sky-700 hover:underline sm:ml-2">
-                Browse builders &amp; opportunities
-              </Link>
-            </div>
+              {/* First 5-Minute Win Card */}
+              <Card tone="obsidian" className="space-y-4 p-5 sm:p-6">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <FlaskConical className="h-4 w-4 text-[#C8F352]" aria-hidden="true" />
+                    <h2 className="text-base font-semibold text-white">First 5-Minute Win</h2>
+                  </div>
+                  <Badge tone="lime" dot>
+                    +10 Rep Opportunity
+                  </Badge>
+                </div>
 
-            <div className="grid gap-3 pt-2 sm:grid-cols-3">
-              <Link href="/feed" className="block">
-                <Card className="h-full space-y-1 transition-colors hover:border-sky-200">
-                  <div className="flex items-center gap-2 text-sm font-semibold text-slate-900">
-                    <Lightbulb className="h-4 w-4 text-sky-600" aria-hidden="true" />
-                    <span>Ideas Feed</span>
+                {loadingSprints ? (
+                  <div className="space-y-2.5" aria-busy="true" aria-label="Loading active sprints">
+                    <SkeletonBlock className="h-5 w-56 bg-white/15" />
+                    <SkeletonBlock className="h-4 w-full max-w-md bg-white/10" />
                   </div>
-                  <p className="text-xs text-slate-600">Share a problem statement or join discussions.</p>
-                </Card>
-              </Link>
-              <Link href="/workspace" className="block">
-                <Card className="h-full space-y-1 transition-colors hover:border-sky-200">
-                  <div className="flex items-center gap-2 text-sm font-semibold text-slate-900">
-                    <FolderKanban className="h-4 w-4 text-violet-600" aria-hidden="true" />
-                    <span>Workspace</span>
+                ) : featuredCampaigns[0] ? (
+                  <div className="space-y-4">
+                    <div className="space-y-1.5">
+                      <p className="text-xs font-medium text-[#C8F352]">
+                        Featured Sprint · {featuredCampaigns[0].project.name} ·{' '}
+                        {featuredCampaigns[0]._count.missions}{' '}
+                        {featuredCampaigns[0]._count.missions === 1 ? 'task' : 'tasks'}
+                      </p>
+                      <h3 className="text-lg font-semibold text-white">
+                        {featuredCampaigns[0].title}
+                      </h3>
+                      <p className="line-clamp-2 text-sm leading-relaxed text-zinc-200">
+                        {featuredCampaigns[0].summary}
+                      </p>
+                    </div>
+
+                    <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
+                      <Link
+                        href={`/validate?campaignId=${encodeURIComponent(featuredCampaigns[0].id)}`}
+                      >
+                        <Button size="lg" variant="accent">
+                          <span>Complete 1st Task (+10 Rep)</span>
+                          <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                        </Button>
+                      </Link>
+                      <Link href="/validate?launch=1">
+                        <Button size="lg" variant="secondary">
+                          Launch My Own Sprint
+                        </Button>
+                      </Link>
+                    </div>
                   </div>
-                  <p className="text-xs text-slate-600">Spin up a project and invite collaborators.</p>
-                </Card>
-              </Link>
-              <Link href="/discover" className="block">
-                <Card className="h-full space-y-1 transition-colors hover:border-sky-200">
-                  <div className="flex items-center gap-2 text-sm font-semibold text-slate-900">
-                    <Compass className="h-4 w-4 text-emerald-600" aria-hidden="true" />
-                    <span>Discover</span>
+                ) : (
+                  <div className="space-y-4">
+                    <div className="space-y-1.5">
+                      <h3 className="text-lg font-semibold text-white">
+                        Turn your build into a 5-minute validation sprint
+                      </h3>
+                      <p className="text-sm leading-relaxed text-zinc-200">
+                        No active community sprints are open yet — launch your own sprint in 60
+                        seconds or meet fellow builders in Discover.
+                      </p>
+                    </div>
+
+                    <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
+                      <Link href="/validate?launch=1">
+                        <Button size="lg" variant="accent">
+                          <span>Launch Your First Sprint (60s)</span>
+                          <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                        </Button>
+                      </Link>
+                      <Link href="/discover">
+                        <Button size="lg" variant="secondary">
+                          Explore Builders
+                        </Button>
+                      </Link>
+                    </div>
                   </div>
-                  <p className="text-xs text-slate-600">Find teammates, projects, and open roles.</p>
-                </Card>
-              </Link>
-            </div>
-          </Card>
+                )}
+              </Card>
+
+              <div className="grid gap-3 pt-1 sm:grid-cols-3">
+                <Link href="/validate" className="block">
+                  <Card className="h-full space-y-1 transition-colors hover:border-[#111318]/25">
+                    <div className="flex items-center gap-2 text-sm font-semibold text-[#111318]">
+                      <FlaskConical className="h-4 w-4 text-[#111318]" aria-hidden="true" />
+                      <span>Validation Lab</span>
+                    </div>
+                    <p className="text-sm text-[#525866]">
+                      Test structured tasks and earn verified reputation.
+                    </p>
+                  </Card>
+                </Link>
+                <Link href="/workspace" className="block">
+                  <Card className="h-full space-y-1 transition-colors hover:border-[#111318]/25">
+                    <div className="flex items-center gap-2 text-sm font-semibold text-[#111318]">
+                      <FolderKanban className="h-4 w-4 text-[#111318]" aria-hidden="true" />
+                      <span>Workspace</span>
+                    </div>
+                    <p className="text-sm text-[#525866]">
+                      Spin up a project and invite collaborators.
+                    </p>
+                  </Card>
+                </Link>
+                <Link href="/discover" className="block">
+                  <Card className="h-full space-y-1 transition-colors hover:border-[#111318]/25">
+                    <div className="flex items-center gap-2 text-sm font-semibold text-[#111318]">
+                      <Compass className="h-4 w-4 text-[#111318]" aria-hidden="true" />
+                      <span>Discover</span>
+                    </div>
+                    <p className="text-sm text-[#525866]">
+                      Find teammates, projects, and open roles.
+                    </p>
+                  </Card>
+                </Link>
+              </div>
+            </Card>
+          </div>
         </CalmReveal>
       ) : (
         <form onSubmit={handleSave} className="space-y-5">

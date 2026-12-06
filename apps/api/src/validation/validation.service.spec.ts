@@ -2,7 +2,7 @@ import { BadRequestException, ConflictException, ForbiddenException } from '@nes
 import { describe, expect, it, vi } from 'vitest';
 import type { PrismaService } from '../prisma/prisma.service';
 import { UsersService } from '../users/users.service';
-import { ValidationService } from './validation.service';
+import { buildValidationBadgeSvg, escapeXml, ValidationService } from './validation.service';
 
 describe('ValidationService (Validation Lab & Proof-of-Impact Anti-Abuse)', () => {
   const OWNER_ID = '11111111-1111-4111-8111-111111111111';
@@ -458,5 +458,154 @@ describe('ValidationService (Validation Lab & Proof-of-Impact Anti-Abuse)', () =
     for (const item of res.items) {
       expect('email' in item).toBe(false);
     }
+  });
+
+  it('computes deterministic 0-100 Readiness Score, band, severity breakdown, and Found->Fixed->Verified timeline', async () => {
+    const now = new Date('2026-12-06T12:00:00Z');
+    const prisma = {
+      testCampaign: {
+        findUnique: vi.fn().mockResolvedValue({
+          id: CAMPAIGN_ID,
+          creatorId: OWNER_ID,
+          title: 'Android & UPI Sprint',
+          summary: 'Validate low-end Android scrolling and UPI checkout fallbacks.',
+          targetUrl: 'https://staging.foundersdock.app',
+          status: 'PUBLISHED',
+          publishedAt: now,
+          closedAt: null,
+          createdAt: now,
+          project: {
+            id: PROJECT_ID,
+            name: 'FoundersDocK Mobile',
+            slug: 'foundersdock-mobile',
+            stage: 'BUILD',
+            isPrivate: false,
+            members: [{ userId: OWNER_ID, role: 'OWNER' }],
+          },
+          missions: [
+            { id: 'm1', title: 'Low-End Android Check' },
+            { id: 'm2', title: 'UPI & Checkout Flow' },
+          ],
+          submissions: [
+            {
+              id: 's1',
+              campaignId: CAMPAIGN_ID,
+              missionId: 'm1',
+              testerId: TESTER_ID,
+              findings: 'List jank below 3GB RAM on Discover cards.',
+              severity: 'HIGH',
+              status: 'HELPFUL',
+              createdAt: now,
+              mission: { id: 'm1', title: 'Low-End Android Check' },
+              tester: { id: TESTER_ID, profile: { displayName: 'Asha QA', username: 'asha_qa' } },
+            },
+            {
+              id: 's2',
+              campaignId: CAMPAIGN_ID,
+              missionId: 'm2',
+              testerId: 'tester-2',
+              findings: 'UPI fallback timer stayed visible after cancellation.',
+              severity: 'CRITICAL',
+              status: 'SUBMITTED',
+              createdAt: now,
+              mission: { id: 'm2', title: 'UPI & Checkout Flow' },
+              tester: { id: 'tester-2', profile: { displayName: 'Ravi', username: 'ravi_dev' } },
+            },
+          ],
+          improvements: [
+            {
+              id: 'imp1',
+              title: 'Debounced Discover list virtualization',
+              description: 'Reduced GPU overdraw on low-RAM Android devices.',
+              releaseUrl: 'https://github.com/org/repo/pull/42',
+              shippedAt: now,
+              retestedAt: now,
+              retestNote: 'Confirmed smooth 60fps scroll on Redmi.',
+              submissionId: 's1',
+              retestedBy: { id: 'tester-2', profile: { displayName: 'Ravi', username: 'ravi_dev' } },
+              submission: {
+                id: 's1',
+                findings: 'List jank below 3GB RAM on Discover cards.',
+                severity: 'HIGH',
+                tester: { id: TESTER_ID, profile: { displayName: 'Asha QA', username: 'asha_qa' } },
+              },
+            },
+          ],
+        }),
+      },
+    } as unknown as PrismaService;
+
+    const service = new ValidationService(prisma, new UsersService(prisma));
+    const report = await service.getCampaignReport(CAMPAIGN_ID);
+
+    // 2/2 missions covered (40) + 1/1 helpful resolved (35) + 1/1 retested (25) = 100
+    expect(report.readinessScore).toBe(100);
+    expect(report.readinessBand).toBe('Launch Ready');
+    expect(report.stats).toEqual({
+      totalMissions: 2,
+      coveredMissions: 2,
+      totalSubmissions: 2,
+      helpfulCount: 1,
+      blockerCount: 2,
+      shippedFixes: 1,
+      verifiedRetests: 1,
+    });
+    expect(report.severityBreakdown).toEqual({ LOW: 0, MEDIUM: 0, HIGH: 1, CRITICAL: 1 });
+    expect(report.topFindings).toHaveLength(1);
+    expect(report.topFindings[0]?.tester.profile?.username).toBe('asha_qa');
+    expect(report.timeline).toHaveLength(1);
+    expect(report.timeline[0]?.retestedAt).toEqual(now);
+    expect(JSON.stringify(report)).not.toContain('email');
+  });
+
+  it('escapes XML characters in README SVG badges and returns 404 fallback SVG for deleted or missing users', async () => {
+    const escaped = escapeXml('<script>alert("xss")</script> & \'test\'');
+    expect(escaped).not.toContain('<script>');
+    expect(escaped).toContain('&lt;script&gt;');
+    expect(escaped).toContain('&amp;');
+    expect(escaped).toContain('&quot;');
+    expect(escaped).toContain('&#39;');
+
+    const rawSvg = buildValidationBadgeSvg('25 Rep · 2 Verified', true);
+    expect(rawSvg).toContain('<svg');
+    expect(rawSvg).toContain('FoundersDocK');
+    expect(rawSvg).toContain('25 Rep · 2 Verified');
+
+    const prismaDeleted = {
+      profile: {
+        findFirst: vi.fn().mockResolvedValue({
+          userId: TESTER_ID,
+          visibility: 'PUBLIC',
+          user: { isActive: false, deletedAt: new Date() },
+        }),
+      },
+      reputationEvent: { findMany: vi.fn() },
+    } as unknown as PrismaService;
+
+    const serviceDeleted = new ValidationService(prismaDeleted, new UsersService(prismaDeleted));
+    const deletedRes = await serviceDeleted.getBadgeSvgByUsername('deleted_user.svg');
+    expect(deletedRes.found).toBe(false);
+    expect(deletedRes.svg).toContain('Profile Not Found');
+
+    const prismaActive = {
+      profile: {
+        findFirst: vi.fn().mockResolvedValue({
+          userId: TESTER_ID,
+          visibility: 'PUBLIC',
+          user: { isActive: true, deletedAt: null },
+        }),
+      },
+      reputationEvent: {
+        findMany: vi.fn().mockResolvedValue([
+          { type: 'VERIFIED_FEEDBACK', points: 10 },
+          { type: 'IMPROVEMENT_RETESTED', points: 5 },
+        ]),
+      },
+    } as unknown as PrismaService;
+
+    const serviceActive = new ValidationService(prismaActive, new UsersService(prismaActive));
+    const activeRes = await serviceActive.getBadgeSvgByUsername('asha_qa.svg');
+    expect(activeRes.found).toBe(true);
+    expect(activeRes.svg).toContain('15 Rep · 1 Verified');
   });
 });

@@ -1,6 +1,6 @@
 'use client';
 
-import { Copy, Download, Share2 } from 'lucide-react';
+import { Code2, Copy, Download, Share2 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ProofOfImpactResponse } from '@innovanta/api-contracts';
 import { Button, Modal } from '@innovanta/ui';
@@ -189,6 +189,16 @@ export function ShareProofButton({
 
   const cleanHandle = (username ?? '').trim();
   const safeId = (publicIdentifier ?? cleanHandle).trim();
+  const origin = typeof window !== 'undefined' ? window.location.origin : '';
+  const apiBase =
+    process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, '') ?? `${origin}/api/v1`;
+  const badgeBase = apiBase.startsWith('http') ? apiBase : `${origin}${apiBase}`;
+  const badgeUrl = cleanHandle
+    ? `${badgeBase}/validation/badge/${encodeURIComponent(cleanHandle)}.svg`
+    : '';
+  const readmeMarkdown = cleanHandle
+    ? `[![FoundersDocK Proof](${badgeUrl})](${origin}/u/${encodeURIComponent(cleanHandle)})`
+    : '';
   const earnedMilestones = getProofMilestones(impact)
     .filter((m) => m.earned)
     .map((m) => m.label);
@@ -256,6 +266,24 @@ export function ShareProofButton({
     }
   }
 
+  async function handleCopyMarkdown() {
+    if (!readmeMarkdown) return;
+    try {
+      await navigator.clipboard.writeText(readmeMarkdown);
+      pushToast({
+        title: 'GitHub README Markdown copied',
+        description: 'Paste into your GitHub profile or project README.md.',
+        tone: 'lime',
+      });
+    } catch {
+      pushToast({
+        title: 'Markdown ready',
+        description: readmeMarkdown,
+        tone: 'obsidian',
+      });
+    }
+  }
+
   return (
     <>
       <Button size="sm" variant="secondary" onClick={() => setOpen(true)}>
@@ -273,6 +301,46 @@ export function ShareProofButton({
               className="block h-auto w-full"
               aria-label="Preview of downloadable FoundersDocK Proof-of-Impact social card"
             />
+          </div>
+
+          <div className="space-y-2 rounded-2xl border border-[#E5E7EB] bg-[#F6F7F8] p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Code2 className="h-4 w-4 text-[#111318]" aria-hidden="true" />
+                <span className="text-sm font-semibold text-[#111318]">GitHub README Badge</span>
+              </div>
+              {cleanHandle ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => void handleCopyMarkdown()}
+                >
+                  <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Copy Markdown</span>
+                </Button>
+              ) : null}
+            </div>
+            {cleanHandle ? (
+              <div className="space-y-2">
+                <div className="flex items-center rounded-xl border border-[#E5E7EB] bg-white px-3 py-2.5">
+                  <img
+                    src={badgeUrl}
+                    alt={`FoundersDocK proof badge for @${cleanHandle}`}
+                    height={28}
+                    className="h-7 w-auto"
+                  />
+                </div>
+                <pre className="overflow-x-auto rounded-xl bg-[#111318] px-3 py-2 font-mono text-xs text-zinc-200">
+                  <code>{readmeMarkdown}</code>
+                </pre>
+              </div>
+            ) : (
+              <p className="text-sm text-[#525866]">
+                Set your `@username` handle on Profile to unlock a live SVG badge for your GitHub
+                README.
+              </p>
+            )}
           </div>
 
           <div className="flex flex-wrap items-center justify-end gap-2">

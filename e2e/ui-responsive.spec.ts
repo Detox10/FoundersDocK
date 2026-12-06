@@ -65,6 +65,7 @@ test.describe('FoundersDocK Focused 5-Tab Shell, Command Bar, Responsive & Reduc
       ['/leaderboard', 'Verified Leaderboard'],
       ['/showcase', 'Product & Impact Showcase'],
       ['/profile', 'Builder Profile'],
+      ['/report/00000000-0000-4000-8000-000000000000', 'Validation Report'],
     ] as const) {
       await desktopPage.goto(route);
       await expect(desktopPage.getByRole('heading', { level: 1, name: heading })).toBeVisible();
@@ -148,6 +149,7 @@ test.describe('FoundersDocK Focused 5-Tab Shell, Command Bar, Responsive & Reduc
       ['/leaderboard', 'Verified Leaderboard'],
       ['/showcase', 'Product & Impact Showcase'],
       ['/profile', 'Builder Profile'],
+      ['/report/00000000-0000-4000-8000-000000000000', 'Validation Report'],
     ] as const) {
       await mobilePage.goto(route);
       await expect(mobilePage.getByRole('heading', { level: 1, name: heading })).toBeVisible();

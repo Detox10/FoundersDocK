@@ -28,6 +28,49 @@ const PUBLIC_USER_SELECT = {
   },
 } as const;
 
+const SEVERITY_RANK: Record<'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL', number> = {
+  CRITICAL: 4,
+  HIGH: 3,
+  MEDIUM: 2,
+  LOW: 1,
+};
+
+export function escapeXml(raw: string): string {
+  return raw
+    .replace(/[\u0000-\u001f\u007f]/g, '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+export function buildValidationBadgeSvg(valueText: string, found = true): string {
+  const safeLabel = 'FoundersDocK';
+  const safeValue = escapeXml(valueText.slice(0, 64));
+  const leftW = 104;
+  const rightW = Math.max(124, Math.ceil(valueText.length * 7.1 + 24));
+  const totalW = leftW + rightW;
+  const height = 28;
+  const rightBg = found ? '#C8F352' : '#E5E7EB';
+  const rightTextColor = '#111318';
+  const titleText = escapeXml(`${safeLabel} | ${valueText}`);
+
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${totalW}" height="${height}" viewBox="0 0 ${totalW} ${height}" role="img" aria-label="${titleText}">
+  <title>${titleText}</title>
+  <clipPath id="fdk-badge-clip">
+    <rect width="${totalW}" height="${height}" rx="8" />
+  </clipPath>
+  <g clip-path="url(#fdk-badge-clip)">
+    <rect width="${leftW}" height="${height}" fill="#111318" />
+    <rect x="${leftW}" width="${rightW}" height="${height}" fill="${rightBg}" />
+    <circle cx="14" cy="14" r="3.5" fill="#C8F352" />
+    <text x="24" y="18" fill="#FFFFFF" font-family="ui-sans-serif,system-ui,-apple-system,Segoe UI,Roboto,sans-serif" font-size="11.5" font-weight="700">${safeLabel}</text>
+    <text x="${leftW + 12}" y="18" fill="${rightTextColor}" font-family="ui-sans-serif,system-ui,-apple-system,Segoe UI,Roboto,sans-serif" font-size="11.5" font-weight="700">${safeValue}</text>
+  </g>
+</svg>`;
+}
+
 @Injectable()
 export class ValidationService {
   constructor(
@@ -739,6 +782,244 @@ export class ValidationService {
       .map(({ latestAwardedAt: _latestAwardedAt, ...entry }) => entry);
 
     return { items, limit };
+  }
+
+  async getCampaignReport(campaignId: string, viewerId?: string) {
+    const campaign = await this.prisma.testCampaign.findUnique({
+      where: { id: campaignId },
+      include: {
+        project: {
+          select: {
+            id: true,
+            name: true,
+            slug: true,
+            stage: true,
+            isPrivate: true,
+            members: {
+              select: { userId: true, role: true },
+            },
+          },
+        },
+        missions: {
+          orderBy: [{ orderIndex: 'asc' }, { createdAt: 'asc' }],
+          select: { id: true, title: true },
+        },
+        submissions: {
+          orderBy: { createdAt: 'desc' },
+          include: {
+            tester: { select: PUBLIC_USER_SELECT },
+            mission: { select: { id: true, title: true } },
+          },
+        },
+        improvements: {
+          orderBy: { shippedAt: 'desc' },
+          include: {
+            retestedBy: { select: PUBLIC_USER_SELECT },
+            submission: {
+              select: {
+                id: true,
+                findings: true,
+                severity: true,
+                tester: { select: PUBLIC_USER_SELECT },
+              },
+            },
+          },
+        },
+      },
+    });
+
+    if (!campaign) {
+      throw new NotFoundException({
+        code: 'CAMPAIGN_NOT_FOUND',
+        message: 'Validation campaign not found.',
+      });
+    }
+
+    const viewerCanManage = Boolean(
+      viewerId &&
+        (campaign.creatorId === viewerId ||
+          campaign.project.members.some(
+            (m) => m.userId === viewerId && (m.role === 'OWNER' || m.role === 'MAINTAINER'),
+          )),
+    );
+    const isProjectMember = Boolean(
+      viewerId && campaign.project.members.some((m) => m.userId === viewerId),
+    );
+
+    if (campaign.status === 'DRAFT' && !viewerCanManage) {
+      throw new ForbiddenException({
+        code: 'FORBIDDEN',
+        message: 'Draft validation campaigns are visible only to project managers.',
+      });
+    }
+
+    if (campaign.project.isPrivate && !isProjectMember) {
+      throw new ForbiddenException({
+        code: 'FORBIDDEN',
+        message: 'This campaign belongs to a private project.',
+      });
+    }
+
+    const totalMissions = campaign.missions.length;
+    const coveredMissionIds = new Set(campaign.submissions.map((s) => s.missionId));
+    const coveredMissions = Math.min(totalMissions, coveredMissionIds.size);
+
+    const severityBreakdown = { LOW: 0, MEDIUM: 0, HIGH: 0, CRITICAL: 0 };
+    for (const sub of campaign.submissions) {
+      severityBreakdown[sub.severity] += 1;
+    }
+
+    const helpfulSubmissions = campaign.submissions.filter((s) => s.status === 'HELPFUL');
+    const linkedHelpfulIds = new Set(
+      campaign.improvements
+        .map((imp) => imp.submissionId)
+        .filter((id): id is string => Boolean(id)),
+    );
+    const resolvedHelpfulCount = helpfulSubmissions.filter((s) =>
+      linkedHelpfulIds.has(s.id),
+    ).length;
+
+    const shippedFixes = campaign.improvements.length;
+    const verifiedRetests = campaign.improvements.filter((imp) => Boolean(imp.retestedAt)).length;
+    const blockerCount = severityBreakdown.HIGH + severityBreakdown.CRITICAL;
+
+    // Deterministic 0-100 Readiness Score: Coverage (40) + Fix Resolution (35) + Independent Retest (25)
+    const coverageScore = totalMissions > 0 ? (coveredMissions / totalMissions) * 40 : 0;
+    const resolutionScore =
+      helpfulSubmissions.length > 0
+        ? (resolvedHelpfulCount / helpfulSubmissions.length) * 35
+        : shippedFixes > 0
+          ? 20
+          : 0;
+    const retestScore = shippedFixes > 0 ? (verifiedRetests / shippedFixes) * 25 : 0;
+    const readinessScore = Math.max(
+      0,
+      Math.min(100, Math.round(coverageScore + resolutionScore + retestScore)),
+    );
+    const readinessBand =
+      readinessScore >= 75 ? 'Launch Ready' : readinessScore >= 40 ? 'Improving' : 'Early';
+
+    const topFindings = [...helpfulSubmissions]
+      .sort((a, b) => {
+        const diff = SEVERITY_RANK[b.severity] - SEVERITY_RANK[a.severity];
+        if (diff !== 0) return diff;
+        return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+      })
+      .slice(0, 10)
+      .map((sub) => ({
+        id: sub.id,
+        severity: sub.severity,
+        findings: sub.findings,
+        createdAt: sub.createdAt,
+        missionTitle: sub.mission?.title ?? null,
+        tester: sub.tester,
+      }));
+
+    const timeline = campaign.improvements.map((imp) => ({
+      id: imp.id,
+      title: imp.title,
+      description: imp.description,
+      releaseUrl: imp.releaseUrl,
+      shippedAt: imp.shippedAt,
+      retestedAt: imp.retestedAt,
+      retestNote: imp.retestNote,
+      retestedBy: imp.retestedBy,
+      submission: imp.submission
+        ? {
+            id: imp.submission.id,
+            findings: imp.submission.findings,
+            severity: imp.submission.severity,
+            tester: imp.submission.tester,
+          }
+        : null,
+    }));
+
+    const { members: _members, ...publicProject } = campaign.project;
+
+    return {
+      campaign: {
+        id: campaign.id,
+        title: campaign.title,
+        summary: campaign.summary,
+        targetUrl: campaign.targetUrl,
+        status: campaign.status,
+        publishedAt: campaign.publishedAt,
+        closedAt: campaign.closedAt,
+        createdAt: campaign.createdAt,
+      },
+      project: publicProject,
+      readinessScore,
+      readinessBand,
+      stats: {
+        totalMissions,
+        coveredMissions,
+        totalSubmissions: campaign.submissions.length,
+        helpfulCount: helpfulSubmissions.length,
+        blockerCount,
+        shippedFixes,
+        verifiedRetests,
+      },
+      severityBreakdown,
+      topFindings,
+      timeline,
+    };
+  }
+
+  async getBadgeSvgByUsername(rawUsername: string): Promise<{ found: boolean; svg: string }> {
+    const cleaned = rawUsername.replace(/\.svg$/i, '').trim().toLowerCase();
+    if (!cleaned || !/^[a-z0-9_-]{3,32}$/.test(cleaned)) {
+      return { found: false, svg: buildValidationBadgeSvg('Profile Not Found', false) };
+    }
+
+    const profile = await this.prisma.profile.findFirst({
+      where: {
+        username: cleaned,
+        visibility: 'PUBLIC',
+        user: {
+          is: {
+            isActive: true,
+            deletedAt: null,
+            NOT: { email: { endsWith: '@deleted.foundersdock.invalid' } },
+          },
+        },
+      },
+      select: {
+        userId: true,
+        visibility: true,
+        user: {
+          select: {
+            isActive: true,
+            deletedAt: true,
+          },
+        },
+      },
+    });
+
+    if (
+      !profile ||
+      profile.visibility !== 'PUBLIC' ||
+      (profile.user && 'isActive' in profile.user && profile.user.isActive === false) ||
+      Boolean(profile.user && 'deletedAt' in profile.user && profile.user.deletedAt)
+    ) {
+      return { found: false, svg: buildValidationBadgeSvg('Profile Not Found', false) };
+    }
+
+    const events = await this.prisma.reputationEvent.findMany({
+      where: { userId: profile.userId },
+      select: { type: true, points: true },
+    });
+
+    let totalRep = 0;
+    let verifiedCount = 0;
+    for (const ev of events) {
+      totalRep += ev.points;
+      if (ev.type === 'VERIFIED_FEEDBACK') verifiedCount += 1;
+    }
+
+    return {
+      found: true,
+      svg: buildValidationBadgeSvg(`${totalRep} Rep · ${verifiedCount} Verified`, true),
+    };
   }
 
   private async requireProjectManager(projectId: string, userId: string) {
