@@ -835,7 +835,13 @@ export default function ProfilePage() {
               </Button>
             </div>
 
-            <ApiErrorBanner error={securityError} title="Password update error" />
+            {securityError ? (
+              <StateNotice
+                kind="error"
+                title="Password update failed"
+                description={formatApiError(securityError)}
+              />
+            ) : null}
 
             <form onSubmit={handleSecurityPasswordChange} className="space-y-3">
               <div>
@@ -943,7 +949,13 @@ export default function ProfilePage() {
                 immediately across FoundersDocK.
               </p>
 
-              <ApiErrorBanner error={deleteError} title="Deletion failed" />
+              {deleteError ? (
+                <StateNotice
+                  kind="error"
+                  title="Deletion failed"
+                  description={formatApiError(deleteError)}
+                />
+              ) : null}
 
               <div>
                 <label

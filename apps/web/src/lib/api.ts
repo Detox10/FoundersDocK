@@ -105,13 +105,20 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
 export function isAuthRequiredError(err: unknown): boolean {
   return (
     err instanceof ApiClientError &&
+    err.code !== 'INVALID_CREDENTIALS' &&
     (err.status === 401 || err.code === 'UNAUTHORIZED')
   );
 }
 
 export function isNetworkOfflineError(err: unknown): boolean {
   if (err instanceof ApiClientError) {
-    return err.status === 0 || err.status === 502 || err.status === 503 || err.status === 504;
+    return (
+      err.status === 0 ||
+      err.status === 502 ||
+      err.status === 503 ||
+      err.status === 504 ||
+      (err.status === 500 && err.code === 'HTTP_500')
+    );
   }
   if (err instanceof TypeError) return true;
   if (err instanceof Error) {

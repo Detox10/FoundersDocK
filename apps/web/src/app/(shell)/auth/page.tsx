@@ -426,7 +426,9 @@ export default function AuthPage() {
             </Button>
           </div>
 
-          {errorObj ? <ApiErrorBanner error={errorObj} title="Authentication notice" /> : null}
+          {formattedError ? (
+            <StateNotice kind="error" title="Authentication error" description={formattedError} />
+          ) : null}
 
           {mode === 'forgot' ? (
             <form onSubmit={handleForgotSubmit} className="space-y-4">

@@ -22,9 +22,15 @@ export class CsrfGuard implements CanActivate {
       return true;
     }
 
-    const allowedOrigin = process.env.WEB_ORIGIN ?? 'http://localhost:3000';
-    const originHeader = this.firstHeader(req.headers?.origin);
-    if (originHeader && originHeader !== allowedOrigin) {
+    const allowedOrigins = (process.env.WEB_ORIGIN ?? 'http://localhost:3000')
+      .split(',')
+      .map((o) => o.trim().replace(/\/+$/, ''))
+      .filter(Boolean);
+    if (process.env.NODE_ENV !== 'production' && allowedOrigins.includes('http://localhost:3000')) {
+      allowedOrigins.push('http://127.0.0.1:3000');
+    }
+    const originHeader = this.firstHeader(req.headers?.origin)?.replace(/\/+$/, '');
+    if (originHeader && !allowedOrigins.includes(originHeader)) {
       throw new ForbiddenException({
         code: 'CSRF_ORIGIN_MISMATCH',
         message: 'Request origin is not allowed.',
