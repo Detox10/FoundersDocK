@@ -536,3 +536,18 @@ export const updateEmailPreferencesSchema = z.object({
 });
 
 export type UpdateEmailPreferencesInput = z.infer<typeof updateEmailPreferencesSchema>;
+
+export const createCohortSchema = z.object({
+  name: z.string().trim().min(3).max(120),
+  organization: z.string().trim().min(2).max(120),
+  description: z.string().trim().max(1000).optional(),
+});
+
+export type CreateCohortInput = z.infer<typeof createCohortSchema>;
+
+export const joinCohortSchema = z.object({
+  inviteCode: z.string().trim().min(4).max(32),
+  projectId: z.string().uuid(),
+});
+
+export type JoinCohortInput = z.infer<typeof joinCohortSchema>;

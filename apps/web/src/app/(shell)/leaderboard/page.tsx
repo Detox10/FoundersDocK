@@ -20,7 +20,7 @@ import {
   springs,
 } from '@innovanta/ui';
 import { EmptyStateCard } from '../../../components/EmptyStateCard';
-import { apiFetch } from '../../../lib/api';
+import { API_BASE_URL, apiFetch } from '../../../lib/api';
 
 const REP_TIERS = [10, 25, 50, 100] as const;
 
@@ -66,8 +66,7 @@ export default function LeaderboardPage() {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 8000);
     try {
-      const base = (process.env.NEXT_PUBLIC_API_URL ?? '/api/v1').replace(/\/$/, '');
-      const res = await fetch(`${base}/validation/leaderboard?limit=10`, {
+      const res = await fetch(`${API_BASE_URL}/validation/leaderboard?limit=10`, {
         credentials: 'include',
         signal: controller.signal,
       });
@@ -192,6 +191,24 @@ export default function LeaderboardPage() {
           </Card>
         );
       })() : null}
+
+      <Card tone="lime" className="flex flex-wrap items-center justify-between gap-3 p-4">
+        <div className="space-y-0.5">
+          <p className="text-sm font-semibold text-[#111318]">
+            Running a Hackathon or E-Cell? Open Cohorts
+          </p>
+          <p className="text-xs text-[#111318]/85">
+            Spin up a private organizer invite code to onboard 20–100 student or startup teams with
+            one Judge Readiness Leaderboard.
+          </p>
+        </div>
+        <Link href="/cohorts">
+          <Button size="sm" variant="primary">
+            <span>Open Cohorts</span>
+            <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+          </Button>
+        </Link>
+      </Card>
 
       <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_320px]">
         <Card className="space-y-4">

@@ -424,3 +424,73 @@ export interface WeeklyDigestPreviewResponse {
   previewText: string;
   summary: WeeklyDigestSummaryResponse;
 }
+
+export interface CohortSummaryDto {
+  id: string;
+  slug: string;
+  name: string;
+  organization: string;
+  description: string | null;
+  inviteCode: string | null;
+  ownerId: string;
+  isOwner: boolean;
+  teamsCount: number;
+  createdAt: string;
+}
+
+export interface CohortListResponse {
+  items: CohortSummaryDto[];
+}
+
+export interface CohortLeaderboardTeamDto {
+  projectId: string;
+  projectTitle: string;
+  projectSlug: string;
+  stage: string;
+  ownerUsername: string | null;
+  ownerDisplayName: string;
+  latestCampaignId: string | null;
+  readinessScore: number;
+  totalFindings: number;
+  helpfulFindings: number;
+  shippedFixes: number;
+  verifiedRetests: number;
+  reportHref: string | null;
+}
+
+export interface CohortDetailStatsDto {
+  teamsCount: number;
+  activeSprints: number;
+  totalFindings: number;
+  helpfulFindings: number;
+  shippedFixes: number;
+  verifiedRetests: number;
+  avgReadinessScore: number;
+}
+
+export interface CohortDetailResponse {
+  cohort: {
+    id: string;
+    slug: string;
+    name: string;
+    organization: string;
+    description: string | null;
+    inviteCode: string | null;
+    ownerId: string;
+    isOwner: boolean;
+    createdAt: string;
+  };
+  stats: CohortDetailStatsDto;
+  teams: CohortLeaderboardTeamDto[];
+}
+
+export interface JoinCohortResponse {
+  joined: boolean;
+  alreadyJoined: boolean;
+  cohort: {
+    id: string;
+    slug: string;
+    name: string;
+    organization: string;
+  };
+}

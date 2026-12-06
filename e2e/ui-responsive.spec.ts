@@ -47,6 +47,7 @@ test.describe('FoundersDocK Focused 5-Tab Shell, Command Bar, Responsive & Reduc
     await expect(commandDialog).toBeVisible();
     await expect(commandDialog.getByRole('button', { name: /Launch Sprint/i })).toBeVisible();
     await expect(commandDialog.getByRole('button', { name: /View leaderboard/i })).toBeVisible();
+    await expect(commandDialog.getByRole('button', { name: /Cohorts & Hackathons/i })).toBeVisible();
     await desktopPage.keyboard.press('Escape');
     await expect(commandDialog).toBeHidden();
 
@@ -63,6 +64,7 @@ test.describe('FoundersDocK Focused 5-Tab Shell, Command Bar, Responsive & Reduc
       ['/validate', 'Validation Lab'],
       ['/workspace', 'Project Workspace'],
       ['/leaderboard', 'Verified Leaderboard'],
+      ['/cohorts', 'Cohorts & Batch Sprints'],
       ['/showcase', 'Product & Impact Showcase'],
       ['/profile', 'Builder Profile'],
       ['/report/00000000-0000-4000-8000-000000000000', 'Validation Report'],
@@ -147,6 +149,7 @@ test.describe('FoundersDocK Focused 5-Tab Shell, Command Bar, Responsive & Reduc
       ['/validate', 'Validation Lab'],
       ['/workspace', 'Project Workspace'],
       ['/leaderboard', 'Verified Leaderboard'],
+      ['/cohorts', 'Cohorts & Batch Sprints'],
       ['/showcase', 'Product & Impact Showcase'],
       ['/profile', 'Builder Profile'],
       ['/report/00000000-0000-4000-8000-000000000000', 'Validation Report'],

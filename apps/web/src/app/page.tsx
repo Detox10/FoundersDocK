@@ -241,6 +241,23 @@ export default function HomePage() {
             </div>
           </section>
         </CalmReveal>
+
+        <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-[#E5E7EB] pt-6 text-xs text-[#525866]">
+          <span className="font-medium text-[#111318]">
+            FoundersDocK · Build. Validate. Prove.
+          </span>
+          <nav aria-label="Footer navigation" className="flex flex-wrap items-center gap-4">
+            <Link href="/validate" className="hover:text-[#111318] hover:underline">
+              Validation Lab
+            </Link>
+            <Link href="/leaderboard" className="hover:text-[#111318] hover:underline">
+              Leaderboard
+            </Link>
+            <Link href="/cohorts" className="font-medium text-[#111318] hover:underline">
+              Cohorts &amp; Hackathons
+            </Link>
+          </nav>
+        </footer>
       </main>
     </div>
   );

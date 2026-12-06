@@ -93,6 +93,13 @@ export const siteConfig = {
       keywords: ['leaderboard', 'rank', 'reputation', 'rep', 'top'],
     },
     {
+      id: 'open-cohorts',
+      label: 'Cohorts & Hackathons',
+      hint: 'Batch Sprints',
+      href: '/cohorts',
+      keywords: ['cohort', 'cohorts', 'hackathon', 'e-cell', 'incubator', 'batch', 'judge'],
+    },
+    {
       id: 'edit-profile',
       label: 'Edit my profile',
       hint: 'Builder Card',

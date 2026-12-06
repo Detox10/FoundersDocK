@@ -101,7 +101,7 @@ function jaccardSimilarity(a: Set<string>, b: Set<string>): number {
   return union > 0 ? intersection / union : 0;
 }
 
-function computeReadinessScore(input: {
+export function computeReadinessScore(input: {
   totalMissions: number;
   coveredMissions: number;
   helpfulTotal: number;
