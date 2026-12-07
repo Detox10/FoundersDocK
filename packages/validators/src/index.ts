@@ -110,7 +110,12 @@ export type SearchType = z.infer<typeof searchTypeSchema>;
 export type SearchQuery = z.infer<typeof searchQuerySchema>;
 
 export const registerSchema = z.object({
-  email: z.string().trim().email().max(255),
+  email: z
+    .string()
+    .trim()
+    .email()
+    .max(255)
+    .transform((v) => v.toLowerCase()),
   password: z.string().min(8).max(128),
   displayName: z.string().trim().min(2).max(80),
   ref: z.string().trim().max(40).optional(),
@@ -119,7 +124,12 @@ export const registerSchema = z.object({
 export type RegisterInput = z.infer<typeof registerSchema>;
 
 export const loginSchema = z.object({
-  email: z.string().trim().email().max(255),
+  email: z
+    .string()
+    .trim()
+    .email()
+    .max(255)
+    .transform((v) => v.toLowerCase()),
   password: z.string().min(1).max(128),
 });
 

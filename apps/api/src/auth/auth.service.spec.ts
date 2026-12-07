@@ -570,4 +570,124 @@ describe('AuthService (Argon2id, Session Lifecycle, Password Flows & Account Del
     });
     expect(createMock.mock.calls[1]?.[0]?.data?.referredByUserId).toBeUndefined();
   });
+
+  it('FDK-AUTH-002: blocks case-insensitive duplicate emails with 409 EMAIL_ALREADY_EXISTS (including P2002 race)', async () => {
+    const findFirst = vi
+      .fn()
+      .mockResolvedValueOnce({ id: 'u-existing', email: 'user@test.com', deletedAt: null })
+      .mockResolvedValueOnce(null);
+
+    const p2002Error = Object.assign(new Error('Unique constraint failed on the fields: (`email`)'), {
+      code: 'P2002',
+      meta: { target: ['email'] },
+    });
+
+    const prisma = {
+      user: { findFirst },
+      $transaction: vi.fn().mockRejectedValueOnce(p2002Error),
+    } as unknown as PrismaService;
+
+    const service = new AuthService(prisma);
+
+    await expect(
+      service.register({
+        email: '  User@Test.com ',
+        password: 'Str0ngPassw0rd!',
+        displayName: 'Duplicate User',
+      }),
+    ).rejects.toMatchObject({
+      status: 409,
+      response: expect.objectContaining({
+        code: 'EMAIL_ALREADY_EXISTS',
+      }),
+    });
+
+    expect(findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          email: { equals: 'user@test.com', mode: 'insensitive' },
+          deletedAt: null,
+        }),
+      }),
+    );
+
+    // Concurrent race hitting Postgres P2002 unique constraint also maps to 409 EMAIL_ALREADY_EXISTS
+    await expect(
+      service.register({
+        email: 'Race@Test.com',
+        password: 'Str0ngPassw0rd!',
+        displayName: 'Race User',
+      }),
+    ).rejects.toThrow(ConflictException);
+  });
+
+  it('FDK-AUTH-002: normalizes mixed-case whitespace login emails, returns hasProfile, and uses fast OWASP Argon2id', async () => {
+    const service = new AuthService({} as PrismaService);
+    const fastHash = await service.hashPassword('Str0ngPassw0rd!');
+    expect(fastHash).toContain('$argon2id$');
+    expect(fastHash).toContain('m=19456,t=2,p=1');
+
+    const findFirst = vi
+      .fn()
+      .mockResolvedValueOnce({
+        id: 'u-with-profile',
+        email: 'user@test.com',
+        passwordHash: fastHash,
+        role: 'MEMBER',
+        isActive: true,
+        deletedAt: null,
+        profile: { username: 'user_hero', displayName: 'User Hero' },
+      })
+      .mockResolvedValueOnce({
+        id: 'u-no-profile',
+        email: 'newbie@test.com',
+        passwordHash: fastHash,
+        role: 'MEMBER',
+        isActive: true,
+        deletedAt: null,
+        profile: null,
+      });
+
+    const prisma = {
+      user: { findFirst, update: vi.fn() },
+      session: {
+        create: vi.fn().mockResolvedValue({ id: 'sess-fast' }),
+      },
+    } as unknown as PrismaService;
+
+    const authed = new AuthService(prisma);
+    const t0 = performance.now();
+    const res1 = await authed.login({
+      email: '  User@Test.com  ',
+      password: 'Str0ngPassw0rd!',
+    });
+    const elapsedMs = performance.now() - t0;
+
+    expect(findFirst).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({
+        where: expect.objectContaining({
+          email: { equals: 'user@test.com', mode: 'insensitive' },
+          deletedAt: null,
+        }),
+        include: {
+          profile: {
+            select: {
+              username: true,
+              displayName: true,
+            },
+          },
+        },
+      }),
+    );
+    expect(res1.hasProfile).toBe(true);
+    expect(res1.user.email).toBe('user@test.com');
+    expect(elapsedMs).toBeLessThan(1000);
+
+    const res2 = await authed.login({
+      email: 'NEWBIE@TEST.COM',
+      password: 'Str0ngPassw0rd!',
+    });
+    expect(res2.hasProfile).toBe(false);
+  });
 });

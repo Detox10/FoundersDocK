@@ -42,8 +42,8 @@ export class AuthService {
   async hashPassword(password: string): Promise<string> {
     return argon2.hash(password, {
       type: argon2.argon2id,
-      memoryCost: 65536,
-      timeCost: 3,
+      memoryCost: 19456,
+      timeCost: 2,
       parallelism: 1,
     });
   }
@@ -59,16 +59,47 @@ export class AuthService {
     }
   }
 
-  async register(input: RegisterInput, userAgent?: string) {
-    const normalizedEmail = input.email.toLowerCase();
-    const existing = await this.prisma.user.findUnique({
+  private async findActiveUserByEmail(normalizedEmail: string) {
+    if (typeof this.prisma.user.findFirst === 'function') {
+      return this.prisma.user.findFirst({
+        where: {
+          email: { equals: normalizedEmail, mode: 'insensitive' },
+          deletedAt: null,
+        },
+        include: {
+          profile: {
+            select: { username: true, displayName: true },
+          },
+        },
+      });
+    }
+
+    return this.prisma.user.findUnique({
       where: { email: normalizedEmail },
-      select: { id: true },
+      include: {
+        profile: {
+          select: { username: true, displayName: true },
+        },
+      },
     });
+  }
+
+  private isEmailUniqueViolation(err: unknown): boolean {
+    return (
+      typeof err === 'object' &&
+      err !== null &&
+      'code' in err &&
+      (err as { code?: unknown }).code === 'P2002'
+    );
+  }
+
+  async register(input: RegisterInput, userAgent?: string) {
+    const normalizedEmail = input.email.trim().toLowerCase();
+    const existing = await this.findActiveUserByEmail(normalizedEmail);
     if (existing) {
       throw new ConflictException({
         code: 'EMAIL_ALREADY_EXISTS',
-        message: 'An account with this email already exists.',
+        message: 'An account with this email already exists. Please sign in or reset your password.',
       });
     }
 
@@ -94,46 +125,47 @@ export class AuthService {
     }
 
     const passwordHash = await this.hashPassword(input.password);
-    const user = await this.prisma.$transaction(async (tx) => {
-      return tx.user.create({
-        data: {
-          email: normalizedEmail,
-          passwordHash,
-          role: 'MEMBER', // Never accept client-supplied roles on registration.
-          ...(referredByUserId ? { referredByUserId } : {}),
-          profile: {
-            create: {
-              displayName: input.displayName,
+    let user;
+    try {
+      user = await this.prisma.$transaction(async (tx) => {
+        return tx.user.create({
+          data: {
+            email: normalizedEmail,
+            passwordHash,
+            role: 'MEMBER', // Never accept client-supplied roles on registration.
+            ...(referredByUserId ? { referredByUserId } : {}),
+            profile: {
+              create: {
+                displayName: input.displayName,
+              },
             },
           },
-        },
-        select: {
-          id: true,
-          email: true,
-          role: true,
-          profile: true,
-        },
+          select: {
+            id: true,
+            email: true,
+            role: true,
+            profile: true,
+          },
+        });
       });
-    });
+    } catch (err) {
+      if (this.isEmailUniqueViolation(err)) {
+        throw new ConflictException({
+          code: 'EMAIL_ALREADY_EXISTS',
+          message:
+            'An account with this email already exists. Please sign in or reset your password.',
+        });
+      }
+      throw err;
+    }
 
     const token = await this.issueSession(user.id, userAgent);
-    return { user, token };
+    return { user, hasProfile: Boolean(user.profile), token };
   }
 
   async login(input: LoginInput, userAgent?: string) {
-    const normalizedEmail = input.email.toLowerCase();
-    const user = await this.prisma.user.findUnique({
-      where: { email: normalizedEmail },
-      select: {
-        id: true,
-        email: true,
-        role: true,
-        isActive: true,
-        deletedAt: true,
-        passwordHash: true,
-        profile: true,
-      },
-    });
+    const normalizedEmail = input.email.trim().toLowerCase();
+    const user = await this.findActiveUserByEmail(normalizedEmail);
 
     if (
       !user ||
@@ -148,9 +180,28 @@ export class AuthService {
       });
     }
 
+    // Upgrade heavier legacy Argon2id params asynchronously without delaying sign-in.
+    if (
+      !user.passwordHash.includes('m=19456,t=2,p=1') &&
+      typeof this.prisma.user.update === 'function'
+    ) {
+      void this.hashPassword(input.password)
+        .then((upgradedHash) =>
+          this.prisma.user.update({
+            where: { id: user.id },
+            data: { passwordHash: upgradedHash },
+          }),
+        )
+        .catch(() => undefined);
+    }
+
     const token = await this.issueSession(user.id, userAgent);
     const { passwordHash: _omitted, deletedAt: _del, ...safeUser } = user;
-    return { user: safeUser, token };
+    return {
+      user: safeUser,
+      hasProfile: Boolean(user.profile),
+      token,
+    };
   }
 
   async logout(rawToken: string | undefined): Promise<void> {

@@ -78,9 +78,9 @@ export class AuthController {
   ) {
     const userAgent =
       typeof req.headers?.['user-agent'] === 'string' ? req.headers['user-agent'] : undefined;
-    const { user, token } = await this.authService.register(body, userAgent);
+    const { user, hasProfile, token } = await this.authService.register(body, userAgent);
     res.setHeader('Set-Cookie', serializeSessionCookie(token, Math.floor(SESSION_TTL_MS / 1000)));
-    return { user };
+    return { user, hasProfile };
   }
 
   @Post('login')
@@ -93,9 +93,9 @@ export class AuthController {
   ) {
     const userAgent =
       typeof req.headers?.['user-agent'] === 'string' ? req.headers['user-agent'] : undefined;
-    const { user, token } = await this.authService.login(body, userAgent);
+    const { user, hasProfile, token } = await this.authService.login(body, userAgent);
     res.setHeader('Set-Cookie', serializeSessionCookie(token, Math.floor(SESSION_TTL_MS / 1000)));
-    return { user };
+    return { user, hasProfile };
   }
 
   @Post('logout')

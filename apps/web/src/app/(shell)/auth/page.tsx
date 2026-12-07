@@ -3,7 +3,7 @@
 import { Suspense, useCallback, useEffect, useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { KeyRound, Lock, Mail, ShieldCheck } from 'lucide-react';
+import { Eye, EyeOff, KeyRound, Lock, Mail, ShieldCheck } from 'lucide-react';
 import {
   Avatar,
   Badge,
@@ -15,7 +15,7 @@ import {
 } from '@innovanta/ui';
 import { ApiErrorBanner } from '../../../components/ApiErrorBanner';
 import { useToast } from '../../../components/ToastProvider';
-import { apiFetch, formatApiError } from '../../../lib/api';
+import { ApiClientError, apiFetch, formatApiError } from '../../../lib/api';
 
 interface AuthMeResponse {
   user: {
@@ -24,10 +24,12 @@ interface AuthMeResponse {
     role: string;
     profile?: {
       displayName: string;
+      username?: string | null;
       headline?: string | null;
-      visibility: string;
+      visibility?: string;
     } | null;
   };
+  hasProfile?: boolean;
 }
 
 interface SessionRecord {
@@ -93,6 +95,7 @@ export default function AuthPage() {
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [displayName, setDisplayName] = useState('');
   const [referrerHandle, setReferrerHandle] = useState('');
 
@@ -100,6 +103,7 @@ export default function AuthPage() {
   const [resetToken, setResetToken] = useState('');
   const [resetPassword, setResetPassword] = useState('');
   const [confirmResetPassword, setConfirmResetPassword] = useState('');
+  const [showResetPassword, setShowResetPassword] = useState(false);
 
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
@@ -175,7 +179,7 @@ export default function AuthPage() {
         const res = await apiFetch<AuthMeResponse>('/auth/register', {
           method: 'POST',
           body: JSON.stringify({
-            email,
+            email: email.trim().toLowerCase(),
             password,
             displayName,
             ...(referrerHandle ? { ref: referrerHandle } : {}),
@@ -188,16 +192,17 @@ export default function AuthPage() {
         }
         setUser(res.user);
         setPassword('');
-        router.push('/onboarding');
+        router.replace('/onboarding');
         return;
       }
       const res = await apiFetch<AuthMeResponse>('/auth/login', {
         method: 'POST',
-        body: JSON.stringify({ email, password }),
+        body: JSON.stringify({ email: email.trim().toLowerCase(), password }),
       });
       setUser(res.user);
       setPassword('');
-      await loadSessions();
+      router.replace(res.hasProfile ? '/validate' : '/onboarding');
+      return;
     } catch (err) {
       setErrorObj(err);
     } finally {
@@ -323,6 +328,8 @@ export default function AuthPage() {
   }
 
   const formattedError = errorObj ? formatApiError(errorObj) : null;
+  const isDuplicateEmailError =
+    errorObj instanceof ApiClientError && errorObj.code === 'EMAIL_ALREADY_EXISTS';
 
   return (
     <div className="space-y-6">
@@ -336,7 +343,7 @@ export default function AuthPage() {
 
       <PageHeader
         title="Account & Session"
-        description="Authenticated via server-side HttpOnly session cookies and SHA-256 single-use recovery tokens."
+        description="Sign in or create your account in seconds to validate products and earn verified proof."
         badge={
           <Badge tone="obsidian" dot>
             Auth / Session
@@ -484,7 +491,40 @@ export default function AuthPage() {
           </div>
 
           {formattedError ? (
-            <StateNotice kind="error" title="Authentication error" description={formattedError} />
+            <StateNotice
+              kind="error"
+              title={
+                isDuplicateEmailError
+                  ? 'Account already exists with this email'
+                  : 'Authentication error'
+              }
+              description={formattedError}
+              action={
+                isDuplicateEmailError ? (
+                  <div className="flex flex-wrap gap-2">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="primary"
+                      onClick={() => switchMode('login')}
+                    >
+                      Switch to Sign in
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => {
+                        setForgotEmail(email.trim().toLowerCase());
+                        switchMode('forgot');
+                      }}
+                    >
+                      Reset password
+                    </Button>
+                  </div>
+                ) : undefined
+              }
+            />
           ) : null}
 
           {mode === 'forgot' ? (
@@ -508,8 +548,12 @@ export default function AuthPage() {
                   id="forgot-email"
                   type="email"
                   required
+                  autoComplete="email"
                   value={forgotEmail}
-                  onChange={(e) => setForgotEmail(e.target.value)}
+                  onChange={(e) => {
+                    setForgotEmail(e.target.value);
+                    if (errorObj) setErrorObj(null);
+                  }}
                   placeholder="you@example.com"
                   className="mt-1 w-full rounded-full border border-[#E5E7EB] bg-[#F6F7F8] px-4 py-2 text-sm text-[#111318] focus:border-[#111318] focus:bg-white focus:outline-none"
                 />
@@ -564,15 +608,33 @@ export default function AuthPage() {
                 <label htmlFor="reset-new-password" className="block text-sm font-medium text-[#111318]">
                   New password
                 </label>
-                <input
-                  id="reset-new-password"
-                  type="password"
-                  required
-                  minLength={8}
-                  value={resetPassword}
-                  onChange={(e) => setResetPassword(e.target.value)}
-                  className="mt-1 w-full rounded-full border border-[#E5E7EB] bg-[#F6F7F8] px-4 py-2 text-sm text-[#111318] focus:border-[#111318] focus:bg-white focus:outline-none"
-                />
+                <div className="relative mt-1">
+                  <input
+                    id="reset-new-password"
+                    type={showResetPassword ? 'text' : 'password'}
+                    required
+                    minLength={8}
+                    autoComplete="new-password"
+                    value={resetPassword}
+                    onChange={(e) => {
+                      setResetPassword(e.target.value);
+                      if (errorObj) setErrorObj(null);
+                    }}
+                    className="w-full rounded-full border border-[#E5E7EB] bg-[#F6F7F8] py-2 pl-4 pr-11 text-sm text-[#111318] focus:border-[#111318] focus:bg-white focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    aria-label={showResetPassword ? 'Hide password' : 'Show password'}
+                    onClick={() => setShowResetPassword((prev) => !prev)}
+                    className="absolute right-2 top-1/2 inline-flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full text-[#525866] hover:bg-[#E5E7EB]/60 hover:text-[#111318]"
+                  >
+                    {showResetPassword ? (
+                      <EyeOff className="h-4 w-4" aria-hidden="true" />
+                    ) : (
+                      <Eye className="h-4 w-4" aria-hidden="true" />
+                    )}
+                  </button>
+                </div>
               </div>
 
               <div>
@@ -584,11 +646,15 @@ export default function AuthPage() {
                 </label>
                 <input
                   id="reset-confirm-password"
-                  type="password"
+                  type={showResetPassword ? 'text' : 'password'}
                   required
                   minLength={8}
+                  autoComplete="new-password"
                   value={confirmResetPassword}
-                  onChange={(e) => setConfirmResetPassword(e.target.value)}
+                  onChange={(e) => {
+                    setConfirmResetPassword(e.target.value);
+                    if (errorObj) setErrorObj(null);
+                  }}
                   className="mt-1 w-full rounded-full border border-[#E5E7EB] bg-[#F6F7F8] px-4 py-2 text-sm text-[#111318] focus:border-[#111318] focus:bg-white focus:outline-none"
                 />
               </div>
@@ -616,8 +682,12 @@ export default function AuthPage() {
                     type="text"
                     required
                     minLength={2}
+                    autoComplete="name"
                     value={displayName}
-                    onChange={(e) => setDisplayName(e.target.value)}
+                    onChange={(e) => {
+                      setDisplayName(e.target.value);
+                      if (errorObj) setErrorObj(null);
+                    }}
                     className="mt-1 w-full rounded-full border border-[#E5E7EB] bg-[#F6F7F8] px-4 py-2 text-sm text-[#111318] focus:border-[#111318] focus:bg-white focus:outline-none"
                   />
                 </div>
@@ -631,8 +701,12 @@ export default function AuthPage() {
                   id="email"
                   type="email"
                   required
+                  autoComplete="email"
                   value={email}
-                  onChange={(e) => setEmail(e.target.value)}
+                  onChange={(e) => {
+                    setEmail(e.target.value);
+                    if (errorObj) setErrorObj(null);
+                  }}
                   className="mt-1 w-full rounded-full border border-[#E5E7EB] bg-[#F6F7F8] px-4 py-2 text-sm text-[#111318] focus:border-[#111318] focus:bg-white focus:outline-none"
                 />
               </div>
@@ -646,7 +720,7 @@ export default function AuthPage() {
                     <button
                       type="button"
                       onClick={() => {
-                        setForgotEmail(email);
+                        setForgotEmail(email.trim().toLowerCase());
                         switchMode('forgot');
                       }}
                       className="text-xs font-medium text-[#111318] hover:underline"
@@ -655,15 +729,33 @@ export default function AuthPage() {
                     </button>
                   ) : null}
                 </div>
-                <input
-                  id="password"
-                  type="password"
-                  required
-                  minLength={mode === 'register' ? 8 : 1}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  className="mt-1 w-full rounded-full border border-[#E5E7EB] bg-[#F6F7F8] px-4 py-2 text-sm text-[#111318] focus:border-[#111318] focus:bg-white focus:outline-none"
-                />
+                <div className="relative mt-1">
+                  <input
+                    id="password"
+                    type={showPassword ? 'text' : 'password'}
+                    required
+                    minLength={mode === 'register' ? 8 : 1}
+                    autoComplete={mode === 'register' ? 'new-password' : 'current-password'}
+                    value={password}
+                    onChange={(e) => {
+                      setPassword(e.target.value);
+                      if (errorObj) setErrorObj(null);
+                    }}
+                    className="w-full rounded-full border border-[#E5E7EB] bg-[#F6F7F8] py-2 pl-4 pr-11 text-sm text-[#111318] focus:border-[#111318] focus:bg-white focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    onClick={() => setShowPassword((prev) => !prev)}
+                    className="absolute right-2 top-1/2 inline-flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full text-[#525866] hover:bg-[#E5E7EB]/60 hover:text-[#111318]"
+                  >
+                    {showPassword ? (
+                      <EyeOff className="h-4 w-4" aria-hidden="true" />
+                    ) : (
+                      <Eye className="h-4 w-4" aria-hidden="true" />
+                    )}
+                  </button>
+                </div>
               </div>
 
               <div className="flex flex-wrap items-center justify-between gap-3">
