@@ -48,8 +48,11 @@ export class AuthService {
     });
   }
 
-  async verifyPassword(password: string, storedHash: string): Promise<boolean> {
-    if (!storedHash.startsWith('$argon2')) {
+  async verifyPassword(
+    password: string,
+    storedHash: string | null | undefined,
+  ): Promise<boolean> {
+    if (!storedHash || !storedHash.startsWith('$argon2')) {
       return false;
     }
     try {
@@ -167,13 +170,22 @@ export class AuthService {
     const normalizedEmail = input.email.trim().toLowerCase();
     const user = await this.findActiveUserByEmail(normalizedEmail);
 
-    if (
-      !user ||
-      !user.isActive ||
-      user.deletedAt !== null ||
-      user.email.endsWith(DELETED_EMAIL_SUFFIX) ||
-      !(await this.verifyPassword(input.password, user.passwordHash))
-    ) {
+    if (!user || !user.isActive || user.deletedAt !== null || user.email.endsWith(DELETED_EMAIL_SUFFIX)) {
+      throw new UnauthorizedException({
+        code: 'INVALID_CREDENTIALS',
+        message: 'Invalid email or password.',
+      });
+    }
+
+    if (!user.passwordHash) {
+      throw new UnauthorizedException({
+        code: 'OAUTH_ONLY_ACCOUNT',
+        message:
+          'This account uses Google or GitHub sign-in. Continue with Google/GitHub or use Reset password to set a password.',
+      });
+    }
+
+    if (!(await this.verifyPassword(input.password, user.passwordHash))) {
       throw new UnauthorizedException({
         code: 'INVALID_CREDENTIALS',
         message: 'Invalid email or password.',
@@ -649,6 +661,7 @@ export class AuthService {
 
     await this.prisma.$transaction(async (tx) => {
       await tx.session.deleteMany({ where: { userId } });
+      await tx.oAuthAccount?.deleteMany?.({ where: { userId } });
       await tx.passwordResetToken.deleteMany({ where: { userId } });
       await tx.notification.deleteMany({ where: { userId } });
       await tx.connectionRequest.deleteMany({
@@ -699,7 +712,7 @@ export class AuthService {
     };
   }
 
-  private async issueSession(userId: string, userAgent?: string): Promise<string> {
+  async issueSession(userId: string, userAgent?: string): Promise<string> {
     const rawToken = randomBytes(32).toString('base64url');
     const tokenHash = this.hashToken(rawToken);
     const now = new Date();

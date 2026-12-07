@@ -367,6 +367,12 @@ export type AddOrganizationMemberInput = z.infer<typeof addOrganizationMemberSch
 
 const nodeEnvSchema = z.enum(['development', 'test', 'production']).default('development');
 
+const optionalNonEmptyEnvString = z
+  .string()
+  .trim()
+  .optional()
+  .transform((v) => (v && v.length > 0 ? v : undefined));
+
 export const apiEnvSchema = z
   .object({
     NODE_ENV: nodeEnvSchema,
@@ -378,6 +384,20 @@ export const apiEnvSchema = z
     REQUEST_TIMEOUT_MS: z.coerce.number().int().min(1000).max(300000).default(30000),
     RESEND_API_KEY: z.string().trim().min(1).optional(),
     EMAIL_FROM: z.string().trim().min(3).default('FoundersDocK <no-reply@foundersdock.app>'),
+    GOOGLE_CLIENT_ID: optionalNonEmptyEnvString,
+    GOOGLE_CLIENT_SECRET: optionalNonEmptyEnvString,
+    GITHUB_CLIENT_ID: optionalNonEmptyEnvString,
+    GITHUB_CLIENT_SECRET: optionalNonEmptyEnvString,
+    API_PUBLIC_URL: z
+      .string()
+      .trim()
+      .optional()
+      .transform((v) => (v && v.length > 0 ? v.replace(/\/+$/, '') : 'http://localhost:4000')),
+    WEB_PUBLIC_URL: z
+      .string()
+      .trim()
+      .optional()
+      .transform((v) => (v && v.length > 0 ? v.replace(/\/+$/, '') : 'http://localhost:3000')),
   })
   .superRefine((env, ctx) => {
     if (env.NODE_ENV === 'production') {
@@ -561,3 +581,23 @@ export const joinCohortSchema = z.object({
 });
 
 export type JoinCohortInput = z.infer<typeof joinCohortSchema>;
+
+export const githubUsernameSchema = z
+  .string()
+  .trim()
+  .regex(/^[a-zA-Z0-9-]{1,39}$/, 'GitHub username must be 1-39 alphanumeric or hyphen characters');
+
+export const importGithubRepoItemSchema = z.object({
+  title: z.string().trim().min(1).max(120),
+  summary: z.string().trim().max(1500).default(''),
+  repoUrl: safePublicUrlSchema,
+  demoUrl: z.string().trim().max(2048).optional().nullable(),
+  tags: z.array(z.string().trim().min(1).max(60)).max(12).default([]),
+});
+
+export const importGithubReposSchema = z.object({
+  repos: z.array(importGithubRepoItemSchema).min(1).max(10),
+});
+
+export type ImportGithubRepoItem = z.infer<typeof importGithubRepoItemSchema>;
+export type ImportGithubReposInput = z.infer<typeof importGithubReposSchema>;

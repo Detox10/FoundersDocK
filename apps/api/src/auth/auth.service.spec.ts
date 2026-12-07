@@ -690,4 +690,83 @@ describe('AuthService (Argon2id, Session Lifecycle, Password Flows & Account Del
     });
     expect(res2.hasProfile).toBe(false);
   });
+
+  it('FDK-OAUTH-001: rejects password login for OAuth-only user (OAUTH_ONLY_ACCOUNT) and completes register -> login round-trip', async () => {
+    const storedUsers: Array<{
+      id: string;
+      email: string;
+      passwordHash: string | null;
+      role: string;
+      isActive: boolean;
+      deletedAt: Date | null;
+      profile: { id: string; username: string | null; displayName: string } | null;
+    }> = [
+      {
+        id: 'u-oauth-only',
+        email: 'oauth@example.com',
+        passwordHash: null,
+        role: 'MEMBER',
+        isActive: true,
+        deletedAt: null,
+        profile: { id: 'prof-oauth', username: null, displayName: 'OAuth Builder' },
+      },
+    ];
+
+    const prisma = {
+      user: {
+        findFirst: vi.fn(async ({ where }: { where: { email: { equals: string } } }) => {
+          const target = where.email.equals.toLowerCase();
+          return storedUsers.find((u) => u.email.toLowerCase() === target && u.deletedAt === null) ?? null;
+        }),
+        update: vi.fn(),
+      },
+      $transaction: vi.fn(async (cb: (tx: unknown) => Promise<unknown>) =>
+        cb({
+          user: {
+            create: vi.fn(async ({ data }: { data: { email: string; passwordHash: string; role: string } }) => {
+              const created = {
+                id: 'u-roundtrip',
+                email: data.email,
+                passwordHash: data.passwordHash,
+                role: data.role,
+                isActive: true,
+                deletedAt: null,
+                profile: { id: 'prof-roundtrip', username: null, displayName: 'Roundtrip Builder' },
+              };
+              storedUsers.push(created);
+              return created;
+            }),
+          },
+        }),
+      ),
+      session: {
+        create: vi.fn().mockResolvedValue({ id: 'sess-rt' }),
+      },
+    } as unknown as PrismaService;
+
+    const service = new AuthService(prisma);
+
+    await expect(
+      service.login({ email: 'oauth@example.com', password: 'AnyPassword123!' }),
+    ).rejects.toMatchObject({
+      status: 401,
+      response: expect.objectContaining({
+        code: 'OAUTH_ONLY_ACCOUNT',
+      }),
+    });
+
+    await service.register({
+      email: 'RoundTrip@Example.com',
+      password: 'Str0ngPassw0rd!',
+      displayName: 'Roundtrip Builder',
+    });
+
+    const loginRes = await service.login({
+      email: '  roundtrip@example.com ',
+      password: 'Str0ngPassw0rd!',
+    });
+    expect(loginRes.user.email).toBe('roundtrip@example.com');
+    expect(loginRes.hasProfile).toBe(true);
+    expect(loginRes.token).toBeTruthy();
+  });
 });

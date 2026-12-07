@@ -15,7 +15,7 @@ import {
 } from '@innovanta/ui';
 import { ApiErrorBanner } from '../../../components/ApiErrorBanner';
 import { useToast } from '../../../components/ToastProvider';
-import { ApiClientError, apiFetch, formatApiError } from '../../../lib/api';
+import { API_BASE_URL, ApiClientError, apiFetch, formatApiError } from '../../../lib/api';
 
 interface AuthMeResponse {
   user: {
@@ -50,20 +50,67 @@ function sanitizeRefHandle(raw: string | null | undefined): string {
   return /^[a-z0-9_-]{3,40}$/i.test(cleaned) ? cleaned : '';
 }
 
+const OAUTH_ERROR_MESSAGES: Record<string, string> = {
+  provider_not_configured: 'Add GOOGLE_CLIENT_ID / GITHUB_CLIENT_ID in .env to enable 1-click OAuth.',
+  oauth_cancelled: 'Sign-in with your provider was cancelled. Retry below or use email sign-in.',
+  invalid_state: 'Your sign-in session expired before returning. Please try again.',
+  email_not_verified: 'Your provider account must have a verified email address to sign in.',
+  account_disabled: 'This account is inactive or unavailable.',
+  oauth_failed: 'OAuth sign-in could not be completed. Please try again or continue with email.',
+};
+
+function GoogleMark() {
+  return (
+    <svg className="h-4 w-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+      <path
+        fill="#4285F4"
+        d="M23.745 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-8.97Z"
+      />
+      <path
+        fill="#34A853"
+        d="M12 24c3.3 0 6.07-1.09 8.09-2.96l-3.88-3.05c-1.09.73-2.49 1.16-4.21 1.16-3.24 0-5.98-2.19-6.96-5.14H1.03v3.14C3.04 21.14 7.21 24 12 24Z"
+      />
+      <path
+        fill="#FBBC05"
+        d="M5.04 14.01A7.18 7.18 0 0 1 4.66 12c0-.7.13-1.37.38-2.01V6.85H1.03A11.98 11.98 0 0 0 0 12c0 1.94.46 3.77 1.03 5.15l4.01-3.14Z"
+      />
+      <path
+        fill="#EA4335"
+        d="M12 4.85c1.8 0 3.41.62 4.68 1.83l3.51-3.51C18.06 1.19 15.3 0 12 0 7.21 0 3.04 2.86 1.03 6.85l4.01 3.14C6.02 7.04 8.76 4.85 12 4.85Z"
+      />
+    </svg>
+  );
+}
+
+function GithubMark() {
+  return (
+    <svg className="h-4 w-4 shrink-0 fill-current" viewBox="0 0 24 24" aria-hidden="true">
+      <path
+        fillRule="evenodd"
+        clipRule="evenodd"
+        d="M12 1.5C6.2 1.5 1.5 6.2 1.5 12c0 4.64 3.01 8.57 7.18 9.96.52.1.71-.23.71-.5 0-.25-.01-.9-.01-1.77-2.92.63-3.54-1.41-3.54-1.41-.48-1.21-1.17-1.53-1.17-1.53-.95-.65.07-.64.07-.64 1.05.07 1.61 1.08 1.61 1.08.94 1.6 2.46 1.14 3.06.87.09-.68.37-1.14.67-1.4-2.33-.26-4.78-1.17-4.78-5.19 0-1.15.41-2.08 1.08-2.82-.11-.26-.47-1.33.1-2.78 0 0 .88-.28 2.89 1.08A10.06 10.06 0 0 1 12 6.58c.89 0 1.79.12 2.63.35 2.01-1.36 2.89-1.08 2.89-1.08.57 1.45.21 2.52.1 2.78.67.74 1.08 1.67 1.08 2.82 0 4.03-2.46 4.92-4.8 5.18.38.33.72.97.72 1.96 0 1.42-.01 2.56-.01 2.91 0 .28.19.61.72.5A10.5 10.5 0 0 0 22.5 12c0-5.8-4.7-10.5-10.5-10.5Z"
+      />
+    </svg>
+  );
+}
+
 function AuthResetParamsWatcher({
   onResetToken,
   onRefHandle,
   onRegisterMode,
+  onOAuthError,
 }: {
   onResetToken: (token: string) => void;
   onRefHandle: (ref: string) => void;
   onRegisterMode: () => void;
+  onOAuthError: (message: string) => void;
 }) {
   const searchParams = useSearchParams();
   useEffect(() => {
     const modeParam = searchParams.get('mode');
     const tokenParam = searchParams.get('token')?.trim();
     const refParam = sanitizeRefHandle(searchParams.get('ref'));
+    const oauthError = searchParams.get('oauthError')?.trim();
     if (refParam) {
       try {
         window.sessionStorage.setItem(REFERRAL_STORAGE_KEY, refParam);
@@ -72,12 +119,19 @@ function AuthResetParamsWatcher({
       }
       onRefHandle(refParam);
     }
+    if (oauthError) {
+      onOAuthError(
+        OAUTH_ERROR_MESSAGES[oauthError] ??
+          OAUTH_ERROR_MESSAGES.oauth_failed ??
+          'OAuth sign-in could not be completed. Please try again or continue with email.',
+      );
+    }
     if (modeParam === 'reset' && tokenParam) {
       onResetToken(tokenParam);
     } else if (modeParam === 'register') {
       onRegisterMode();
     }
-  }, [searchParams, onResetToken, onRefHandle, onRegisterMode]);
+  }, [searchParams, onResetToken, onRefHandle, onRegisterMode, onOAuthError]);
   return null;
 }
 
@@ -92,6 +146,11 @@ export default function AuthPage() {
   const [submitting, setSubmitting] = useState(false);
   const [errorObj, setErrorObj] = useState<unknown>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [providers, setProviders] = useState<{ google: boolean; github: boolean }>({
+    google: false,
+    github: false,
+  });
+  const [oauthNotice, setOauthNotice] = useState<string | null>(null);
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -126,6 +185,10 @@ export default function AuthPage() {
     setNotice(null);
   }, []);
 
+  const handleOAuthErrorParam = useCallback((message: string) => {
+    setErrorObj(new Error(message));
+  }, []);
+
   useEffect(() => {
     try {
       const saved = sanitizeRefHandle(window.sessionStorage.getItem(REFERRAL_STORAGE_KEY));
@@ -133,6 +196,18 @@ export default function AuthPage() {
     } catch {
       // Ignore storage errors
     }
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    apiFetch<{ google: boolean; github: boolean }>('/auth/providers')
+      .then((res) => {
+        if (active) setProviders(res);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
   }, []);
 
   async function loadSessions() {
@@ -331,6 +406,15 @@ export default function AuthPage() {
   const isDuplicateEmailError =
     errorObj instanceof ApiClientError && errorObj.code === 'EMAIL_ALREADY_EXISTS';
 
+  function handleOAuthClick(provider: 'google' | 'github') {
+    setOauthNotice(null);
+    if (!providers[provider]) {
+      setOauthNotice('Add GOOGLE_CLIENT_ID / GITHUB_CLIENT_ID in .env to enable 1-click OAuth.');
+      return;
+    }
+    window.location.assign(`${API_BASE_URL}/auth/oauth/${provider}`);
+  }
+
   return (
     <div className="space-y-6">
       <Suspense fallback={null}>
@@ -338,6 +422,7 @@ export default function AuthPage() {
           onResetToken={handleResetTokenParam}
           onRefHandle={handleRefParam}
           onRegisterMode={handleRegisterModeParam}
+          onOAuthError={handleOAuthErrorParam}
         />
       </Suspense>
 
@@ -489,6 +574,51 @@ export default function AuthPage() {
               Reset password
             </Button>
           </div>
+
+          {mode === 'login' || mode === 'register' ? (
+            <div className="space-y-3">
+              <div className="grid gap-2.5 sm:grid-cols-2">
+                <button
+                  type="button"
+                  onClick={() => handleOAuthClick('google')}
+                  title={
+                    providers.google
+                      ? 'Continue with Google'
+                      : 'Add GOOGLE_CLIENT_ID / GITHUB_CLIENT_ID in .env to enable 1-click OAuth'
+                  }
+                  className="inline-flex h-10 w-full items-center justify-center gap-2.5 rounded-full border border-[#E5E7EB] bg-white px-4 text-sm font-semibold text-[#111318] transition hover:border-[#111318]/40 hover:bg-[#F6F7F8]"
+                >
+                  <GoogleMark />
+                  <span>Continue with Google</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleOAuthClick('github')}
+                  title={
+                    providers.github
+                      ? 'Continue with GitHub'
+                      : 'Add GOOGLE_CLIENT_ID / GITHUB_CLIENT_ID in .env to enable 1-click OAuth'
+                  }
+                  className="inline-flex h-10 w-full items-center justify-center gap-2.5 rounded-full border border-[#111318] bg-[#111318] px-4 text-sm font-semibold text-white transition hover:bg-[#1F2430]"
+                >
+                  <GithubMark />
+                  <span>Continue with GitHub</span>
+                </button>
+              </div>
+              {oauthNotice ? (
+                <p className="rounded-xl border border-[#E5E7EB] bg-[#F6F7F8] px-3 py-2 text-xs text-[#525866]">
+                  {oauthNotice}
+                </p>
+              ) : null}
+              <div className="relative flex items-center py-1">
+                <div className="flex-grow border-t border-[#E5E7EB]" />
+                <span className="mx-3 shrink-0 text-[11px] font-semibold uppercase tracking-wider text-[#6B7280]">
+                  or continue with email
+                </span>
+                <div className="flex-grow border-t border-[#E5E7EB]" />
+              </div>
+            </div>
+          ) : null}
 
           {formattedError ? (
             <StateNotice

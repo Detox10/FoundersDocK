@@ -8,6 +8,7 @@ import {
   CheckCircle2,
   Clock,
   FlaskConical,
+  FolderGit2,
   FolderKanban,
   History,
   Lock,
@@ -35,6 +36,7 @@ import { EmptyStateCard } from '../../../components/EmptyStateCard';
 import { InfoTooltip } from '../../../components/InfoTooltip';
 import { useToast } from '../../../components/ToastProvider';
 import { UserPicker, type PickerUser } from '../../../components/UserPicker';
+import { GithubImportModal } from '../../../components/workspace/GithubImportModal';
 import { apiFetch } from '../../../lib/api';
 import { safeExternalUrl } from '../../../lib/url';
 
@@ -140,6 +142,7 @@ export default function WorkspacePage() {
   const [selected, setSelected] = useState<ProjectDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [createOpen, setCreateOpen] = useState(false);
+  const [githubImportOpen, setGithubImportOpen] = useState(false);
   const [mobileTaskTab, setMobileTaskTab] = useState<TaskStatus>('TODO');
 
   const [creatingProject, setCreatingProject] = useState(false);
@@ -572,17 +575,36 @@ export default function WorkspacePage() {
           )
         }
         actions={
-          <Button
-            size="sm"
-            variant="primary"
-            onClick={() => setCreateOpen((prev) => !prev)}
-            aria-expanded={showCreatePanel}
-            aria-controls="create-project-panel"
-          >
-            <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>{showCreatePanel ? 'Hide Project Form' : 'New Project'}</span>
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={() => setGithubImportOpen(true)}
+            >
+              <FolderGit2 className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Import from GitHub</span>
+            </Button>
+            <Button
+              size="sm"
+              variant="primary"
+              onClick={() => setCreateOpen((prev) => !prev)}
+              aria-expanded={showCreatePanel}
+              aria-controls="create-project-panel"
+            >
+              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>{showCreatePanel ? 'Hide Project Form' : 'New Project'}</span>
+            </Button>
+          </div>
         }
+      />
+
+      <GithubImportModal
+        open={githubImportOpen}
+        onClose={() => setGithubImportOpen(false)}
+        onImported={(firstProjectId) => {
+          setCreateOpen(false);
+          void loadProjects(firstProjectId);
+        }}
       />
 
       <ApiErrorBanner error={error} title="Workspace notice" />

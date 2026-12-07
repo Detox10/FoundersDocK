@@ -17,6 +17,7 @@ import {
   createProjectSchema,
   createTaskSchema,
   discoveryQuerySchema,
+  importGithubReposSchema,
   updateMilestoneSchema,
   updateTaskSchema,
   type AddProjectMemberInput,
@@ -24,6 +25,7 @@ import {
   type CreateProjectInput,
   type CreateTaskInput,
   type DiscoveryQuery,
+  type ImportGithubReposInput,
   type UpdateMilestoneInput,
   type UpdateTaskInput,
 } from '@innovanta/validators';
@@ -44,6 +46,24 @@ export class ProjectsController {
     @Query(new ZodValidationPipe(discoveryQuerySchema)) query: DiscoveryQuery,
   ) {
     return this.projectsService.listProjects(query, user?.id);
+  }
+
+  @Get('github/repos')
+  @UseGuards(SessionAuthGuard)
+  listGithubRepos(
+    @CurrentUser() user: AuthenticatedUser,
+    @Query('username') username?: string,
+  ) {
+    return this.projectsService.listGithubRepos(user.id, username);
+  }
+
+  @Post('github/import')
+  @UseGuards(SessionAuthGuard)
+  importGithubRepos(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body(new ZodValidationPipe(importGithubReposSchema)) body: ImportGithubReposInput,
+  ) {
+    return this.projectsService.importGithubRepos(user.id, body);
   }
 
   @Get(':id')

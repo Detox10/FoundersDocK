@@ -25,4 +25,63 @@ describe('ProjectsService', () => {
       service.createTask('p1', 'outsider', { title: 'Unauthorized task' }),
     ).rejects.toBeInstanceOf(ForbiddenException);
   });
+
+  it('FDK-OAUTH-001: imports GitHub repos safely, sanitizes invalid demoUrl, and skips duplicate repoUrl', async () => {
+    const createProject = vi.fn().mockResolvedValue({
+      id: 'proj-new-1',
+      name: 'founders-cli',
+      slug: 'founders-cli',
+      status: 'ACTIVE',
+      members: [{ userId: 'u1', role: 'OWNER' }],
+    });
+
+    const prisma = {
+      project: {
+        findMany: vi.fn().mockResolvedValue([
+          {
+            description: 'Existing\n\nRepository: https://github.com/owner/already-there',
+          },
+        ]),
+        findUnique: vi.fn().mockResolvedValue(null),
+        create: createProject,
+      },
+      $transaction: vi.fn(async (cb: (tx: unknown) => Promise<unknown>) =>
+        cb({
+          project: {
+            findUnique: vi.fn().mockResolvedValue(null),
+            create: createProject,
+          },
+        }),
+      ),
+    } as unknown as PrismaService;
+
+    const service = new ProjectsService(prisma);
+
+    const result = await service.importGithubRepos('u1', {
+      repos: [
+        {
+          title: 'already-there',
+          summary: 'Duplicate repo',
+          repoUrl: 'https://github.com/owner/already-there/',
+          demoUrl: 'https://already.example.com',
+          tags: ['TypeScript'],
+        },
+        {
+          title: 'founders-cli',
+          summary: 'Fast startup toolkit',
+          repoUrl: 'https://github.com/owner/founders-cli',
+          demoUrl: 'http://localhost:3000/unsafe-demo',
+          tags: ['TypeScript', 'CLI'],
+        },
+      ],
+    });
+
+    expect(result.importedCount).toBe(1);
+    expect(result.skippedCount).toBe(1);
+    expect(createProject).toHaveBeenCalledTimes(1);
+    const createdData = createProject.mock.calls[0]?.[0]?.data;
+    expect(createdData.status).toBe('ACTIVE');
+    expect(createdData.description).toContain('Repository: https://github.com/owner/founders-cli');
+    expect(createdData.description).not.toContain('localhost:3000');
+  });
 });

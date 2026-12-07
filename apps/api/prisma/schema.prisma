@@ -120,7 +120,7 @@ enum OrganizationMemberRole {
 model User {
   id           String    @id @default(uuid()) @db.Uuid
   email        String    @unique
-  passwordHash String
+  passwordHash String?
   role         UserRole  @default(MEMBER)
   isActive         Boolean   @default(true)
   deletedAt        DateTime? @db.Timestamptz(6)
@@ -163,8 +163,25 @@ model User {
   verifiedReputation   ReputationEvent[]        @relation("ReputationVerifier")
   creditLedgerEntries  CreditLedger[]
   ownedCohorts         Cohort[]
+  oauthAccounts        OAuthAccount[]
 
   @@index([referredByUserId])
+}
+
+model OAuthAccount {
+  id                String   @id @default(uuid()) @db.Uuid
+  userId            String   @db.Uuid
+  provider          String
+  providerAccountId String
+  providerUsername  String?
+  accessTokenEnc    String?
+  createdAt         DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt         DateTime @updatedAt @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+  @@index([userId])
 }
 
 model Session {
