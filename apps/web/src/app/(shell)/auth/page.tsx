@@ -51,7 +51,7 @@ function sanitizeRefHandle(raw: string | null | undefined): string {
 }
 
 const OAUTH_ERROR_MESSAGES: Record<string, string> = {
-  provider_not_configured: 'Add GOOGLE_CLIENT_ID / GITHUB_CLIENT_ID in .env to enable 1-click OAuth.',
+  provider_not_configured: 'One-click social sign-in is currently unavailable. Please continue with email.',
   oauth_cancelled: 'Sign-in with your provider was cancelled. Retry below or use email sign-in.',
   invalid_state: 'Your sign-in session expired before returning. Please try again.',
   email_not_verified: 'Your provider account must have a verified email address to sign in.',
@@ -150,6 +150,7 @@ export default function AuthPage() {
     google: false,
     github: false,
   });
+  const [isLocalhost, setIsLocalhost] = useState(false);
   const [oauthNotice, setOauthNotice] = useState<string | null>(null);
 
   const [email, setEmail] = useState('');
@@ -199,6 +200,9 @@ export default function AuthPage() {
   }, []);
 
   useEffect(() => {
+    setIsLocalhost(
+      window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1',
+    );
     let active = true;
     apiFetch<{ google: boolean; github: boolean }>('/auth/providers')
       .then((res) => {
@@ -409,11 +413,20 @@ export default function AuthPage() {
   function handleOAuthClick(provider: 'google' | 'github') {
     setOauthNotice(null);
     if (!providers[provider]) {
-      setOauthNotice('Add GOOGLE_CLIENT_ID / GITHUB_CLIENT_ID in .env to enable 1-click OAuth.');
+      if (isLocalhost) {
+        setOauthNotice(
+          'Local dev setup: add GOOGLE_CLIENT_ID / GITHUB_CLIENT_ID in .env to enable 1-click OAuth.',
+        );
+      }
       return;
     }
     window.location.assign(`${API_BASE_URL}/auth/oauth/${provider}`);
   }
+
+  const showGoogleButton = providers.google || isLocalhost;
+  const showGithubButton = providers.github || isLocalhost;
+  const showOAuthSection =
+    (mode === 'login' || mode === 'register') && (showGoogleButton || showGithubButton);
 
   return (
     <div className="space-y-6">
@@ -575,37 +588,47 @@ export default function AuthPage() {
             </Button>
           </div>
 
-          {mode === 'login' || mode === 'register' ? (
+          {showOAuthSection ? (
             <div className="space-y-3">
-              <div className="grid gap-2.5 sm:grid-cols-2">
-                <button
-                  type="button"
-                  onClick={() => handleOAuthClick('google')}
-                  title={
-                    providers.google
-                      ? 'Continue with Google'
-                      : 'Add GOOGLE_CLIENT_ID / GITHUB_CLIENT_ID in .env to enable 1-click OAuth'
-                  }
-                  className="inline-flex h-10 w-full items-center justify-center gap-2.5 rounded-full border border-[#E5E7EB] bg-white px-4 text-sm font-semibold text-[#111318] transition hover:border-[#111318]/40 hover:bg-[#F6F7F8]"
-                >
-                  <GoogleMark />
-                  <span>Continue with Google</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleOAuthClick('github')}
-                  title={
-                    providers.github
-                      ? 'Continue with GitHub'
-                      : 'Add GOOGLE_CLIENT_ID / GITHUB_CLIENT_ID in .env to enable 1-click OAuth'
-                  }
-                  className="inline-flex h-10 w-full items-center justify-center gap-2.5 rounded-full border border-[#111318] bg-[#111318] px-4 text-sm font-semibold text-white transition hover:bg-[#1F2430]"
-                >
-                  <GithubMark />
-                  <span>Continue with GitHub</span>
-                </button>
+              <div
+                className={`grid gap-2.5 ${showGoogleButton && showGithubButton ? 'sm:grid-cols-2' : 'grid-cols-1'}`}
+              >
+                {showGoogleButton ? (
+                  <button
+                    type="button"
+                    onClick={() => handleOAuthClick('google')}
+                    title={
+                      providers.google
+                        ? 'Continue with Google'
+                        : isLocalhost
+                          ? 'Local dev setup: configure Google OAuth in .env'
+                          : 'Continue with Google'
+                    }
+                    className="inline-flex h-10 w-full items-center justify-center gap-2.5 rounded-full border border-[#E5E7EB] bg-white px-4 text-sm font-semibold text-[#111318] transition hover:border-[#111318]/40 hover:bg-[#F6F7F8]"
+                  >
+                    <GoogleMark />
+                    <span>Continue with Google</span>
+                  </button>
+                ) : null}
+                {showGithubButton ? (
+                  <button
+                    type="button"
+                    onClick={() => handleOAuthClick('github')}
+                    title={
+                      providers.github
+                        ? 'Continue with GitHub'
+                        : isLocalhost
+                          ? 'Local dev setup: configure GitHub OAuth in .env'
+                          : 'Continue with GitHub'
+                    }
+                    className="inline-flex h-10 w-full items-center justify-center gap-2.5 rounded-full border border-[#111318] bg-[#111318] px-4 text-sm font-semibold text-white transition hover:bg-[#1F2430]"
+                  >
+                    <GithubMark />
+                    <span>Continue with GitHub</span>
+                  </button>
+                ) : null}
               </div>
-              {oauthNotice ? (
+              {isLocalhost && oauthNotice ? (
                 <p className="rounded-xl border border-[#E5E7EB] bg-[#F6F7F8] px-3 py-2 text-xs text-[#525866]">
                   {oauthNotice}
                 </p>

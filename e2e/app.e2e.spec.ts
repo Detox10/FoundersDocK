@@ -85,7 +85,7 @@ test.describe('INNOVANTA 2.0 Full-Stack BUILD -> VALIDATE -> PROVE End-to-End Ce
     await pageA
       .getByPlaceholder('Project description and goals...')
       .fill('Verifying project creation, UserPicker invite, milestone bar, and task board.');
-    await pageA.getByRole('button', { name: 'Create project' }).click();
+    await pageA.getByRole('button', { name: 'Create project', exact: true }).click();
     await expect(pageA.getByText('Team members (1)')).toBeVisible({ timeout: 15000 });
 
     await pageA.locator('#workspace-add-member').click();
@@ -121,7 +121,7 @@ test.describe('INNOVANTA 2.0 Full-Stack BUILD -> VALIDATE -> PROVE End-to-End Ce
     await pageA
       .getByPlaceholder('Project description and goals...')
       .fill('Founder-only project for independent Validation Lab testing.');
-    await pageA.getByRole('button', { name: 'Create project' }).click();
+    await pageA.getByRole('button', { name: 'Create project', exact: true }).click();
     await expect(pageA.getByRole('heading', { level: 2, name: soloProjectName })).toBeVisible({
       timeout: 15000,
     });
@@ -130,7 +130,7 @@ test.describe('INNOVANTA 2.0 Full-Stack BUILD -> VALIDATE -> PROVE End-to-End Ce
     const campaignTitle = `Sprint Validation ${suffix}`;
     await pageA.goto('/validate');
     await expect(pageA.getByRole('heading', { level: 1, name: 'Validation Lab' })).toBeVisible();
-    await pageA.getByRole('button', { name: /Launch Sprint/i }).click();
+    await pageA.getByRole('button', { name: '+ Launch Sprint' }).click();
 
     const soloOption = pageA.locator('#val-project option', { hasText: soloProjectName });
     await soloOption.waitFor({ state: 'attached', timeout: 15000 });
@@ -246,7 +246,7 @@ test.describe('INNOVANTA 2.0 Full-Stack BUILD -> VALIDATE -> PROVE End-to-End Ce
     // 5. Realtime Messaging (/messages): verify Socket.IO status reaches Live and deliver DM
     await pageA.goto('/messages');
     await expect(pageA.getByRole('heading', { name: 'Messages' })).toBeVisible();
-    await expect(pageA.getByText('Live', { exact: true })).toBeVisible({ timeout: 15000 });
+    await expect(pageA.getByText('Live', { exact: true }).first()).toBeVisible({ timeout: 15000 });
     await pageA.locator('#msg-participants').click();
     await pageA.locator('#msg-participants').fill(handleB);
     await pageA.getByRole('option', { name: /Bob E2E/i }).first().click();
@@ -258,7 +258,7 @@ test.describe('INNOVANTA 2.0 Full-Stack BUILD -> VALIDATE -> PROVE End-to-End Ce
     });
 
     await pageB.goto('/messages');
-    await expect(pageB.getByText('Live', { exact: true })).toBeVisible({ timeout: 15000 });
+    await expect(pageB.getByText('Live', { exact: true }).first()).toBeVisible({ timeout: 15000 });
     await pageB.getByRole('button', { name: 'Open' }).first().click();
     await expect(pageB.getByText(`Hello Bob Live ${suffix}`).first()).toBeVisible({ timeout: 15000 });
 

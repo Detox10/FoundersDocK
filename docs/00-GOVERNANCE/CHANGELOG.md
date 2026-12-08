@@ -1,8 +1,14 @@
 # FoundersDocK — Release Changelog (`innovanta-monorepo/`)
 
-## [Unreleased / v0.3.0-focused-ux] - `feat/v0.3-focused-ux-lasso`
+## [0.3.0] - 2026-12-08 (`main` / tag `v0.3.0`, merged from `feat/v0.3-focused-ux-lasso`)
 
-### `FDK-OAUTH-001` — Auth Diagnostic, Free Google/GitHub OAuth & 1-Click GitHub Project Sync
+### `FDK-REL-003` — Final `v0.3.0` Certification, Production `/auth` Polish & Clean Release
+- **Production `/auth` OAuth Visibility (`apps/web/src/app/(shell)/auth/page.tsx`):** Hid the OAuth section and divider on non-localhost hostnames when neither Google nor GitHub OAuth env vars are configured, rendered only enabled OAuth buttons when partially configured, replaced raw `.env` key names in `provider_not_configured` error copy with plain-English messaging, and restricted setup helper notes strictly to `localhost` / `127.0.0.1`.
+- **Multi-Origin Socket.IO CORS & Handshake (`apps/api/src/realtime/realtime.gateway.ts`):** Parsed comma-separated `WEB_ORIGIN` entries cleanly in `getAllowedWebOrigins()` / `isOriginAllowed()` (matching `main.ts` and `CsrfGuard`).
+- **E2E Selector Disambiguation (`e2e/app.e2e.spec.ts`):** Scoped `+ Launch Sprint`, `Create project` (`exact: true`), and `<Badge><span>Live</span></Badge>` (`.first()`) selectors against `<InfoTooltip />`, `<EmptyStateCard />`, and nested span badges on fresh 0-row DB runs without relaxing assertions.
+- **Full Certification Gates:** `pnpm audit --audit-level=critical` (`0` critical), `tsc --noEmit` (`6/6` packages), `@innovanta/ui` (`4/4`), `@innovanta/worker` (`4/4`), `@innovanta/api` (`28/28` files, `94/94` tests), production builds (`validators`, `api`, `worker`, `web` `21/21` routes), `live-db.spec.ts` (`2/2`), Playwright E2E (`app.e2e.spec.ts` + `ui-responsive.spec.ts`, `2/2`, `39.7s`), and local Docker DB reset (`users=0`, `migrations_kept=10`, Redis `DBSIZE=0`).
+
+### `FDK-OAUTH-001` — Auth Diagnostic, Free Google/GitHub OAuth & 1-Click GitHub Project Sync (`a8ab648`)
 - **Local Auth Diagnostic & OAuth-Only Guard (`apps/api/src/auth/auth.service.ts`):** Audited local Docker PG (`127.0.0.1:5433`, 24 users, `bawane28himanshu@gmail.com` active) and live `register` -> `login` flow (`201` -> `200`). Added `OAUTH_ONLY_ACCOUNT` (`401 UnauthorizedException`) guard when an active user has `passwordHash === null`, and cleared `oAuthAccount` links cleanly during `deleteAccount()`.
 - **Strictly Additive Migration (`apps/api/prisma/schema.prisma`, `20261207062011_add_oauth_accounts`):** Made `User.passwordHash` nullable (`String?`) and added `OAuthAccount` (`provider`, `providerAccountId`, `providerUsername`, `accessTokenEnc`, unique `[provider, providerAccountId]`, `[userId]` index) with zero `DROP` statements.
 - **Native Google PKCE & GitHub OAuth 2.0 (`apps/api/src/auth/{oauth.service.ts,oauth.controller.ts,auth.module.ts}`, `packages/validators/src/index.ts`):** Added optional OAuth env vars (`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `API_PUBLIC_URL`, `WEB_PUBLIC_URL`), `GET /api/v1/auth/providers`, `/api/v1/auth/oauth/{google,github}` + callbacks with HMAC-SHA256 `innovanta_oauth_state` cookies, AES-256-GCM at-rest GitHub token encryption derived from `SESSION_SECRET`, read-only `read:user user:email` scopes, verified-email-only linking, and safe `?oauthError=` redirects.
