@@ -111,9 +111,11 @@ const TASK_COLUMNS: { status: TaskStatus; label: string; tone: 'neutral' | 'lime
 
 function WorkspaceParamWatcher({
   onNew,
+  onImportGithub,
   onProjectId,
 }: {
   onNew: () => void;
+  onImportGithub: () => void;
   onProjectId: (projectId: string) => void;
 }) {
   const searchParams = useSearchParams();
@@ -121,11 +123,14 @@ function WorkspaceParamWatcher({
     if (searchParams.get('new') === '1') {
       onNew();
     }
+    if (searchParams.get('importGithub') === '1') {
+      onImportGithub();
+    }
     const targetProjectId = searchParams.get('projectId')?.trim();
     if (targetProjectId) {
       onProjectId(targetProjectId);
     }
-  }, [searchParams, onNew, onProjectId]);
+  }, [searchParams, onNew, onImportGithub, onProjectId]);
   return null;
 }
 
@@ -159,6 +164,10 @@ export default function WorkspacePage() {
 
   const openNewProjectForm = useCallback(() => {
     setCreateOpen(true);
+  }, []);
+
+  const openGithubImportModal = useCallback(() => {
+    setGithubImportOpen(true);
   }, []);
 
   const handleRequestedProjectId = useCallback((projectId: string) => {
@@ -537,7 +546,11 @@ export default function WorkspacePage() {
   return (
     <div className="space-y-4">
       <Suspense fallback={null}>
-        <WorkspaceParamWatcher onNew={openNewProjectForm} onProjectId={handleRequestedProjectId} />
+        <WorkspaceParamWatcher
+          onNew={openNewProjectForm}
+          onImportGithub={openGithubImportModal}
+          onProjectId={handleRequestedProjectId}
+        />
       </Suspense>
       <PageHeader
         title="Project Workspace"

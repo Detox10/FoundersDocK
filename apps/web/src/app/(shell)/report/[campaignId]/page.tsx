@@ -29,6 +29,9 @@ import {
 import { ApiErrorBanner } from '../../../../components/ApiErrorBanner';
 import { EmptyStateCard } from '../../../../components/EmptyStateCard';
 import { InfoTooltip } from '../../../../components/InfoTooltip';
+import { AnimatedCounter } from '../../../../components/motion/AnimatedCounter';
+import { LimeBurst } from '../../../../components/motion/LimeBurst';
+import { ProofPass3D } from '../../../../components/proof/ProofPass3D';
 import { SmartTriageCard } from '../../../../components/validation/SmartTriageCard';
 import { useToast } from '../../../../components/ToastProvider';
 import { ApiClientError, API_BASE_URL, apiFetch } from '../../../../lib/api';
@@ -58,6 +61,7 @@ export default function ValidationReportPage() {
   const [triage, setTriage] = useState<ValidationCampaignTriageResponse | null>(null);
   const [verifyResult, setVerifyResult] = useState<VerifyCampaignProofResponse | null>(null);
   const [verifyingProof, setVerifyingProof] = useState(false);
+  const [verifyBurstKey, setVerifyBurstKey] = useState(0);
   const [loading, setLoading] = useState(true);
   const [ringReady, setRingReady] = useState(false);
   const [error, setError] = useState<unknown>(null);
@@ -106,25 +110,30 @@ export default function ValidationReportPage() {
     };
   }, [campaignId]);
 
-  async function handleVerifyIntegrity() {
-    if (!report || verifyingProof) return;
+  async function handleVerifyIntegrity(): Promise<boolean> {
+    if (!report || verifyingProof) return false;
     setVerifyingProof(true);
     try {
       const result = await apiFetch<VerifyCampaignProofResponse>(
         `/validation/campaigns/${encodeURIComponent(report.campaign.id)}/verify?fingerprint=${encodeURIComponent(report.trustProof.fingerprint)}`,
       );
       setVerifyResult(result);
+      if (result.valid) {
+        setVerifyBurstKey((prev) => prev + 1);
+      }
       pushToast({
         title: result.valid ? 'Proof fingerprint verified' : 'Fingerprint mismatch detected',
         description: result.message,
         tone: result.valid ? 'lime' : 'obsidian',
       });
+      return result.valid;
     } catch (err) {
       pushToast({
         title: 'Verification unavailable',
         description: err instanceof Error ? err.message : 'Unable to verify report integrity.',
         tone: 'obsidian',
       });
+      return false;
     } finally {
       setVerifyingProof(false);
     }
@@ -230,6 +239,25 @@ export default function ValidationReportPage() {
         <ApiErrorBanner error={error} title="Report notice" />
       ) : report ? (
         <div className="space-y-4">
+          {/* Interactive 3D Flippable Holographic Proof Pass */}
+          <ProofPass3D
+            mode="campaign"
+            title={report.campaign.title}
+            subtitle={report.campaign.summary}
+            readinessScore={report.readinessScore}
+            readinessBand={report.readinessBand}
+            helpfulCount={report.stats.helpfulCount}
+            shippedFixes={report.stats.shippedFixes}
+            verifiedRetests={report.stats.verifiedRetests}
+            fingerprint={report.trustProof.fingerprint}
+            uniqueTesters={report.trustProof.uniqueTesters}
+            issuedAt={report.trustProof.issuedAt}
+            checks={report.trustProof.checks}
+            verifyingProof={verifyingProof}
+            verifyResult={verifyResult}
+            onVerifyIntegrity={handleVerifyIntegrity}
+          />
+
           {/* Top Scorecard & Readiness Gauge */}
           <div className="grid gap-4 lg:grid-cols-12">
             <Card
@@ -276,7 +304,7 @@ export default function ValidationReportPage() {
                     />
                   </svg>
                   <div className="absolute inset-0 flex flex-col items-center justify-center">
-                    <span className="text-3xl font-bold tabular-nums text-white">{score}</span>
+                    <AnimatedCounter value={score} className="text-3xl font-bold text-white" />
                     <span className="text-xs text-zinc-300">of 100</span>
                   </div>
                 </div>
@@ -398,7 +426,8 @@ export default function ValidationReportPage() {
                 </p>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2 print:hidden">
+              <div className="relative flex flex-wrap items-center gap-2 print:hidden">
+                <LimeBurst burstKey={verifyBurstKey} />
                 <Button
                   type="button"
                   size="sm"

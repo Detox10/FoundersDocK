@@ -16,6 +16,7 @@ import {
 } from '@innovanta/ui';
 import { ApiErrorBanner } from '../../../../components/ApiErrorBanner';
 import { ProofMilestoneBadges } from '../../../../components/ProofMilestoneBadges';
+import { ProofPass3D } from '../../../../components/proof/ProofPass3D';
 import { ProofVisuals } from '../../../../components/profile/ProofVisuals';
 import { ShareProofButton } from '../../../../components/profile/ShareProofButton';
 import { useToast } from '../../../../components/ToastProvider';
@@ -306,6 +307,19 @@ export default function PublicProfilePage() {
               </div>
             )}
           </Card>
+
+          {/* Interactive 3D Flippable Proof Pass */}
+          <ProofPass3D
+            mode="builder"
+            displayName={profile.displayName}
+            username={profile.username}
+            headline={profile.headline}
+            publicIdentifier={profile.username || profile.userId}
+            reputationPoints={impact?.totalReputationPoints ?? 0}
+            verifiedFeedbackCount={impact?.verifiedFeedbackCount ?? 0}
+            retestedCount={impact?.retestedImprovementsCount ?? 0}
+            fixesLinkedCount={impact?.shippedImprovementsLinkedCount ?? 0}
+          />
 
           {/* Reputation Progress Ring + 12-Week Real Activity Heatmap */}
           <ProofVisuals impact={impact} />

@@ -42,6 +42,7 @@ import {
   StateNotice,
 } from '@innovanta/ui';
 import { InfoTooltip } from '../../../components/InfoTooltip';
+import { AnimatedCounter } from '../../../components/motion/AnimatedCounter';
 import { ApiErrorBanner } from '../../../components/ApiErrorBanner';
 import { CreditsPill } from '../../../components/CreditsPill';
 import { EmptyStateCard } from '../../../components/EmptyStateCard';
@@ -776,7 +777,7 @@ export default function ValidatePage() {
               <Badge tone="lime" dot>
                 <span className="inline-flex items-center gap-1">
                   <Flame className="h-3 w-3" aria-hidden="true" />
-                  {momentum.activeWeeksStreak}-Week Streak
+                  <AnimatedCounter value={momentum.activeWeeksStreak} suffix="-Week Streak" />
                 </span>
               </Badge>
               <InfoTooltip

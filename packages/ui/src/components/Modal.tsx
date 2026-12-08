@@ -10,6 +10,7 @@ export interface ModalProps {
   title: string;
   children: ReactNode;
   maxWidthClass?: string;
+  panelClassName?: string;
 }
 
 /**
@@ -21,6 +22,7 @@ export function Modal({
   title,
   children,
   maxWidthClass = 'max-w-xl',
+  panelClassName = '',
 }: ModalProps) {
   useEffect(() => {
     if (!open) return;
@@ -46,7 +48,7 @@ export function Modal({
         aria-hidden="true"
       />
       <div
-        className={`relative z-10 w-full ${maxWidthClass} rounded-2xl border border-white/80 bg-white/85 p-5 ring-1 ring-slate-900/[0.08] shadow-2xl shadow-slate-900/15 backdrop-blur-2xl`}
+        className={`relative z-10 w-full ${maxWidthClass} rounded-2xl border border-white/80 bg-white/85 p-5 ring-1 ring-slate-900/[0.08] shadow-2xl shadow-slate-900/15 backdrop-blur-2xl ${panelClassName}`.trim()}
       >
         <div className="mb-3 flex items-center justify-between gap-3">
           <h2 className="text-sm font-semibold tracking-tight text-slate-900">{title}</h2>

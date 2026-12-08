@@ -222,7 +222,7 @@ export function OrbitalNavHub({ onOpenSearch }: OrbitalNavHubProps) {
             </span>
           </button>
           <span
-            className={`rounded-full border border-zinc-200/80 bg-white/95 px-2 py-0.5 text-[10px] font-semibold tracking-wide text-[#111318] shadow-sm backdrop-blur-sm transition-all duration-150 motion-reduce:transition-none ${
+            className={`fdk-glass-light rounded-full px-2 py-0.5 text-[10px] font-semibold tracking-wide text-[#111318] transition-all duration-150 motion-reduce:transition-none ${
               desktopOpen ? '-translate-y-1 opacity-0' : 'translate-y-0 opacity-100'
             }`}
           >
@@ -255,7 +255,7 @@ export function OrbitalNavHub({ onOpenSearch }: OrbitalNavHubProps) {
             const pillClasses = `fdk-btn-tactile inline-flex min-h-[38px] items-center gap-2 whitespace-nowrap rounded-full border px-3.5 py-1.5 text-xs font-semibold shadow-[0_10px_24px_rgba(17,19,24,0.20)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111318] ${
               isActive
                 ? 'border-[#111318] bg-[#C8F352] text-[#111318] ring-2 ring-[#C8F352]/40'
-                : 'border-[#1B1F27] bg-[#111318]/95 text-white backdrop-blur-md hover:border-[#C8F352] hover:bg-[#1B1F27] hover:text-[#C8F352]'
+                : 'fdk-glass-obsidian text-white hover:border-[#C8F352] hover:text-[#C8F352]'
             }`;
 
             const reverseDelay = (ORBITAL_ITEMS.length - 1 - idx) * 14;
@@ -309,7 +309,7 @@ export function OrbitalNavHub({ onOpenSearch }: OrbitalNavHubProps) {
                 {desktopOpen && showSubtitle ? (
                   <div
                     role="status"
-                    className="fdk-tooltip-pop pointer-events-none whitespace-nowrap rounded-xl border border-[#C8F352]/50 bg-[#111318]/95 px-3 py-1.5 text-left shadow-xl backdrop-blur-md"
+                    className="fdk-tooltip-pop fdk-glass-obsidian pointer-events-none whitespace-nowrap rounded-xl border border-[#C8F352]/50 px-3 py-1.5 text-left"
                   >
                     <p className="text-[11px] font-bold text-[#C8F352]">{item.label}</p>
                     <p className="text-[11px] font-medium text-zinc-200">{item.subtitle}</p>
@@ -335,7 +335,7 @@ export function OrbitalNavHub({ onOpenSearch }: OrbitalNavHubProps) {
           <nav
             id="orbital-mobile-nav"
             aria-label="Mobile navigation hub"
-            className="fdk-tooltip-pop fixed bottom-20 left-4 right-4 z-50 mx-auto max-w-sm space-y-2 rounded-3xl border border-[#C8F352]/40 bg-[#111318]/95 p-4 text-white shadow-[0_18px_48px_rgba(17,19,24,0.45)] backdrop-blur-md"
+            className="fdk-tooltip-pop fdk-glass-obsidian fixed bottom-20 left-4 right-4 z-50 mx-auto max-w-sm space-y-2 rounded-3xl border border-[#C8F352]/40 p-4 text-white"
           >
             <div className="flex items-center justify-between border-b border-white/10 pb-2.5">
               <span className="text-xs font-semibold uppercase tracking-wider text-[#C8F352]">

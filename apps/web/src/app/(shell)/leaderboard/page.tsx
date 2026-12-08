@@ -21,6 +21,7 @@ import {
 } from '@innovanta/ui';
 import { EmptyStateCard } from '../../../components/EmptyStateCard';
 import { InfoTooltip } from '../../../components/InfoTooltip';
+import { AnimatedCounter } from '../../../components/motion/AnimatedCounter';
 import { API_BASE_URL, apiFetch } from '../../../lib/api';
 
 const REP_TIERS = [10, 25, 50, 100] as const;
@@ -127,7 +128,7 @@ export default function LeaderboardPage() {
           <div className="flex items-center gap-1.5">
             {entries.length > 0 ? (
               <Badge tone="lime" dot>
-                {entries.length} Verified
+                <AnimatedCounter value={entries.length} suffix=" Verified" />
               </Badge>
             ) : (
               <Badge tone="obsidian" dot>
@@ -190,9 +191,16 @@ export default function LeaderboardPage() {
                   />
                 </span>
                 <span className="tabular-nums font-medium text-[#C8F352]">
-                  {viewerProgress.nextTarget
-                    ? `${viewer.totalReputationPoints} / ${viewerProgress.nextTarget} Rep`
-                    : `${viewer.totalReputationPoints} Rep · Mastered`}
+                  {viewerProgress.nextTarget ? (
+                    <>
+                      <AnimatedCounter value={viewer.totalReputationPoints} /> /{' '}
+                      {viewerProgress.nextTarget} Rep
+                    </>
+                  ) : (
+                    <>
+                      <AnimatedCounter value={viewer.totalReputationPoints} /> Rep · Mastered
+                    </>
+                  )}
                 </span>
               </div>
               <div className="h-2 w-full overflow-hidden rounded-full bg-white/10">
@@ -352,7 +360,7 @@ export default function LeaderboardPage() {
                           retests
                         </span>
                         <Badge tone={isTopOne ? 'obsidian' : 'lime'} className="tabular-nums">
-                          {entry.totalReputationPoints} Rep
+                          <AnimatedCounter value={entry.totalReputationPoints} suffix=" Rep" />
                         </Badge>
                       </div>
                     </div>

@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { Badge, Button, Card } from '@innovanta/ui';
 import type { JourneyStage } from '@innovanta/types';
+import { HeroValidationSandbox } from '../components/home/HeroValidationSandbox';
 import { CalmReveal, InteractiveSurface, JourneyStageRibbon } from '../components/motion/MotionSystem';
 
 const STAGES: {
@@ -90,8 +91,8 @@ function HeroPixelEmblem() {
 
 export default function HomePage() {
   return (
-    <div className="min-h-screen bg-[#F6F7F8] text-[#111318]">
-      <header className="sticky top-0 z-20 border-b border-zinc-200/70 bg-[#F5F6F8]/85 backdrop-blur-md">
+    <div className="fdk-ambient-canvas min-h-screen text-[#111318]">
+      <header className="fdk-glass-light sticky top-0 z-20 border-b border-zinc-200/70">
         <div className="mx-auto flex h-14 max-w-[1200px] items-center justify-between gap-4 px-4 sm:px-6 md:px-8">
           <Link
             href="/"
@@ -144,51 +145,57 @@ export default function HomePage() {
       </header>
 
       <main className="fdk-page-enter mx-auto max-w-[1200px] space-y-5 px-4 py-5 sm:px-6 md:px-8">
-        {/* Focused Single-Hero Section */}
+        {/* Focused Single-Hero Section paired with Interactive 3D Glass Preview */}
         <CalmReveal>
           <section aria-label="Hero overview">
-            <Card className="fdk-card-surface flex flex-col justify-between gap-5 rounded-[24px] p-6 sm:p-8">
-              <div className="flex flex-col gap-5 lg:flex-row lg:items-start lg:justify-between">
-                <div className="max-w-2xl space-y-3.5">
-                  <Badge tone="lime" dot>
-                    Launch → Get Tested → Build Proof
-                  </Badge>
-                  <h1 className="text-3xl font-semibold tracking-tight text-[#111318] sm:text-[42px] sm:leading-[1.08]">
-                    Build something that matters.
-                  </h1>
-                  <p className="text-base leading-relaxed text-[#525866] sm:text-lg">
-                    Get real people to test your idea, fix what&apos;s broken, and share verified
-                    proof — no coding jargon required.
-                  </p>
-                </div>
-                <div className="hidden lg:block">
-                  <HeroPixelEmblem />
-                </div>
-              </div>
+            <Card className="fdk-glass-light rounded-[24px] p-6 sm:p-7">
+              <div className="grid gap-6 lg:grid-cols-[1.15fr_0.85fr] lg:items-center">
+                <div className="flex flex-col justify-between gap-5">
+                  <div className="space-y-3.5">
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      <Badge tone="lime" dot>
+                        Launch → Get Tested → Build Proof
+                      </Badge>
+                      <span className="hidden sm:inline-flex">
+                        <HeroPixelEmblem />
+                      </span>
+                    </div>
+                    <h1 className="text-3xl font-semibold tracking-tight text-[#111318] sm:text-[42px] sm:leading-[1.08]">
+                      Build something that matters.
+                    </h1>
+                    <p className="max-w-xl text-base leading-relaxed text-[#525866] sm:text-lg">
+                      Get real people to test your idea, fix what&apos;s broken, and share verified
+                      proof — no coding jargon required.
+                    </p>
+                  </div>
 
-              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-zinc-200/80 pt-5">
-                <div className="flex flex-wrap items-center gap-3">
-                  <Link href="/validate" className="fdk-btn-tactile rounded-full">
-                    <Button size="lg" variant="primary">
-                      <span>Start Validating</span>
-                      <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                    </Button>
-                  </Link>
-                  <Link href="/discover" className="fdk-btn-tactile rounded-full">
-                    <Button size="lg" variant="secondary">
-                      Explore Builders
-                    </Button>
-                  </Link>
+                  <div className="space-y-3 border-t border-zinc-200/80 pt-4">
+                    <div className="flex flex-wrap items-center gap-3">
+                      <Link href="/validate" className="fdk-btn-tactile rounded-full">
+                        <Button size="lg" variant="primary" className="fdk-shimmer-border">
+                          <span>Start Validating</span>
+                          <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                        </Button>
+                      </Link>
+                      <Link href="/discover" className="fdk-btn-tactile rounded-full">
+                        <Button size="lg" variant="secondary">
+                          Explore Builders
+                        </Button>
+                      </Link>
+                    </div>
+
+                    <div className="inline-flex flex-wrap items-center gap-x-4 gap-y-1.5 rounded-2xl bg-[#111318] px-4 py-2 text-xs font-medium text-white shadow-sm sm:text-sm">
+                      <span className="inline-flex items-center gap-1.5 text-[#C8F352]">
+                        <ShieldCheck className="h-4 w-4 shrink-0" aria-hidden="true" />
+                        <span>Server-enforced trust:</span>
+                      </span>
+                      <span className="text-zinc-200">No self-testing</span>
+                      <span className="text-zinc-200">Verified fixes (+10 / +5 Rep)</span>
+                    </div>
+                  </div>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl bg-[#111318] px-4 py-2.5 text-sm font-medium text-white shadow-sm">
-                  <span className="inline-flex items-center gap-1.5 text-[#C8F352]">
-                    <ShieldCheck className="h-4 w-4 shrink-0" aria-hidden="true" />
-                    <span>Server-enforced trust:</span>
-                  </span>
-                  <span className="text-zinc-200">No self-testing</span>
-                  <span className="text-zinc-200">Verified fixes (+10 / +5 Rep)</span>
-                </div>
+                <HeroValidationSandbox />
               </div>
             </Card>
           </section>

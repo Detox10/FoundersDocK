@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { Coins, Info } from 'lucide-react';
 import type { CreditLedgerItemDto } from '@innovanta/api-contracts';
+import { AnimatedCounter } from './motion/AnimatedCounter';
 
 export interface CreditsPillProps {
   balance: number;
@@ -27,7 +28,7 @@ export function CreditsPill({ balance, ledger = [] }: CreditsPillProps) {
       >
         <Coins className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
         <span>
-          {balance} {balance === 1 ? 'Credit' : 'Credits'}
+          <AnimatedCounter value={balance} /> {balance === 1 ? 'Credit' : 'Credits'}
         </span>
         <Info className="h-3 w-3 shrink-0 opacity-70" aria-hidden="true" />
       </button>

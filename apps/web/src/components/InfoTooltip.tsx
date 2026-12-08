@@ -166,7 +166,7 @@ export function InfoTooltip({
           id={tooltipId}
           role="tooltip"
           style={nudgeX !== 0 ? { marginLeft: `${nudgeX}px` } : undefined}
-          className={`fdk-tooltip-pop absolute z-50 w-[min(260px,calc(100vw-1.5rem))] rounded-2xl border border-[#C8F352]/45 bg-[#111318]/95 p-3.5 text-left ring-1 ring-[#C8F352]/25 shadow-[0_14px_34px_rgba(17,19,24,0.34)] backdrop-blur-md ${positionClass}`}
+          className={`fdk-tooltip-pop fdk-glass-obsidian absolute z-50 w-[min(260px,calc(100vw-1.5rem))] rounded-2xl border border-[#C8F352]/45 p-3.5 text-left ring-1 ring-[#C8F352]/25 ${positionClass}`}
         >
           <p className="text-xs font-bold tracking-tight text-white">{topic}</p>
           <p className="mt-1 text-[13px] leading-snug text-zinc-200">{explanation}</p>

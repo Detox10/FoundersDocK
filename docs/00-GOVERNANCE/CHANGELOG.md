@@ -1,5 +1,14 @@
 # FoundersDocK — Release Changelog (`innovanta-monorepo/`)
 
+## [Unreleased / v0.3.2-ux] - `feat/v0.3-focused-ux-lasso`
+
+### `FDK-UX-006` — Pure-CSS 3D Glassmorphism, Interactive Hero Sandbox, Flippable Proof Pass & Frosted Command Palette
+- **CSS 3D & Glass Design Tokens (`apps/web/src/app/globals.css`):** Added hardware-accelerated `.fdk-ambient-canvas`, `.fdk-glass-light`, `.fdk-glass-obsidian`, `.fdk-3d-stage`, `.fdk-3d-preserve`, `.fdk-tilt-surface`, `.fdk-flip-inner`, `.fdk-flip-face`, `.fdk-flip-face-back`, `.fdk-shimmer-border`, `.fdk-loop-flow`, and `@keyframes fdk-spark-burst` with `@supports (backdrop-filter)` and `prefers-reduced-transparency` / `prefers-reduced-motion` fallbacks.
+- **Motion & 3D Primitives (`apps/web/src/components/motion/{TiltGlassCard.tsx,AnimatedCounter.tsx,LimeBurst.tsx}`):** Built rAF-driven pointer-tracked 3D glare card (`maxTilt=7`, zero `mousemove` React re-renders, auto-inert on touch/reduced motion), 650ms cubic ease-out `AnimatedCounter`, and self-cleaning 18-spark `LimeBurst`.
+- **Interactive 3D Hero Sandbox & Flippable Proof Pass (`apps/web/src/components/home/HeroValidationSandbox.tsx`, `apps/web/src/app/page.tsx`, `apps/web/src/components/proof/ProofPass3D.tsx`, `/report/[campaignId]`, `/u/[username]`):** Added interactive `1. Found (42)` -> `2. Fixed (68)` -> `3. Verified (91)` 3D glass preview on `/` and 180° Y-axis flippable `<ProofPass3D />` cards with cryptographic fingerprint verification, live SVG badge preview, and print-safe fallbacks.
+- **Frosted Command Palette, Shortcuts Modal & Glass Shell (`AppShell.tsx`, `Modal.tsx`, `OrbitalNavHub.tsx`, `InfoTooltip.tsx`, `CreditsPill.tsx`, `/validate`, `/leaderboard`, `/workspace`):** Upgraded `Ctrl+K` Command Palette (`+ Launch New Sprint`, `Import from GitHub` opening `/workspace?importGithub=1`, `Copy My Referral Link`, `Keyboard Shortcuts (?)` modal, and `G then V/D/W/C` chords), applied `.fdk-ambient-canvas` / `.fdk-glass-light` / `.fdk-glass-obsidian` to shell/hub/tooltips, and animated KPI counters across `/validate`, `/leaderboard`, and `/report/[campaignId]`.
+- **Verification:** `tsc --noEmit` (`ui`, `web`), `@innovanta/ui` (`4/4`), `@innovanta/web` `next build` (`21/21` routes), `e2e/ui-responsive.spec.ts` (`1/1`, `26.5s`), and live Playwright smoke check (`Found 42 -> Fixed 68 -> Verified 91`, `Ctrl+K` + Shortcuts modal, `1280x800` & `390x844` zero overflow across 6 routes, `0` non-401 console/page errors).
+
 ## [Unreleased / v0.3.1-auth] - `feat/v0.3-focused-ux-lasso`
 
 ### `FDK-AUTH-FIX-003` — Session Persistence (`14d` Idle / `30d` Cookie), `.env` Loader & Same-Origin OAuth Proxy
