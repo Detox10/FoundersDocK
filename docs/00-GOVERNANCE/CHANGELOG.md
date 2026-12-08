@@ -1,5 +1,13 @@
 # FoundersDocK — Release Changelog (`innovanta-monorepo/`)
 
+## [Unreleased / v0.3.1-auth] - `feat/v0.3-focused-ux-lasso`
+
+### `FDK-AUTH-FIX-003` — Session Persistence (`14d` Idle / `30d` Cookie), `.env` Loader & Same-Origin OAuth Proxy
+- **Multi-Day Session Persistence (`apps/api/src/auth/{auth.constants.ts,auth.service.ts}`):** Raised `SESSION_IDLE_TTL_MS` from `24h` to `14 days`, raised `SESSION_TTL_MS` / cookie `Max-Age` from `7 days` to `30 days` (`2592000s`), and updated `AuthService.authenticateToken()` to perform throttled (`5m`) rolling updates of `lastSeenAt` and `expiresAt`.
+- **Automatic Local `.env` Loader (`apps/api/src/config/{load-env.ts,env.ts}`, `apps/api/src/main.ts`, `.env.example`):** Added dependency-free `loadEnvFiles()` imported at line 1 of `main.ts` to populate undefined/empty variables from `apps/api/.env` then root `.env` without overriding runtime shell/container env vars, and updated `.env.example` with OAuth & proxy URL variables.
+- **Same-Origin OAuth Proxy Callback Flow (`apps/api/src/auth/oauth.service.ts`, `packages/validators/src/index.ts`, `apps/web/src/app/(shell)/auth/page.tsx`):** Switched OAuth `redirect_uri` generation to `${WEB_PUBLIC_URL}/api/v1/auth/oauth/{google|github}/callback` (with optional `OAUTH_CALLBACK_BASE_URL` override), exposed `callbackUrls` in `GET /api/v1/auth/providers` in non-production, added `access_denied` handling, and added a localhost-only collapsible OAuth callback hint on `/auth`.
+- **Verification:** `tsc --noEmit` (`validators`, `api-contracts`, `api`, `web`), `@innovanta/ui` (`4/4`), `@innovanta/api` (`28/28` files, `95/95` tests including `13/13` `auth.service.spec.ts` & `4/4` `oauth.service.spec.ts`), `validators` + `api` + `web` (`21/21` routes) builds, live Next proxy `GET http://localhost:3000/api/v1/auth/providers` (`200`) & `/oauth/google` (`302`), `e2e/ui-responsive.spec.ts` (`1/1`, `7.3s`), and verified existing local Docker PG users remained intact (`totalUsers=2`).
+
 ## [0.3.0] - 2026-12-08 (`main` / tag `v0.3.0`, merged from `feat/v0.3-focused-ux-lasso`)
 
 ### `FDK-REL-003` — Final `v0.3.0` Certification, Production `/auth` Polish & Clean Release

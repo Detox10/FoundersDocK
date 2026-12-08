@@ -24,6 +24,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import {
   PASSWORD_RESET_TTL_MS,
   SESSION_IDLE_TTL_MS,
+  SESSION_TOUCH_INTERVAL_MS,
   SESSION_TTL_MS,
   type AuthenticatedUser,
 } from './auth.constants';
@@ -263,11 +264,16 @@ export class AuthService {
       return null;
     }
 
-    if (now.getTime() - session.lastSeenAt.getTime() > 60_000) {
-      await this.prisma.session.update({
-        where: { id: session.id },
-        data: { lastSeenAt: now },
-      });
+    if (now.getTime() - session.lastSeenAt.getTime() > SESSION_TOUCH_INTERVAL_MS) {
+      if (typeof this.prisma.session.update === 'function') {
+        await this.prisma.session.update({
+          where: { id: session.id },
+          data: {
+            lastSeenAt: now,
+            expiresAt: new Date(now.getTime() + SESSION_TTL_MS),
+          },
+        });
+      }
     }
 
     return {

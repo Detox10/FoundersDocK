@@ -2,8 +2,9 @@ export const SESSION_COOKIE_NAME_DEV = 'innovanta_session';
 export const SESSION_COOKIE_NAME_PROD = '__Host-innovanta_session';
 export const CSRF_COOKIE_NAME = 'innovanta_csrf';
 
-export const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
-export const SESSION_IDLE_TTL_MS = 24 * 60 * 60 * 1000;
+export const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+export const SESSION_IDLE_TTL_MS = 14 * 24 * 60 * 60 * 1000;
+export const SESSION_TOUCH_INTERVAL_MS = 5 * 60 * 1000;
 export const PASSWORD_RESET_TTL_MS = 30 * 60 * 1000;
 
 export interface AuthenticatedUser {

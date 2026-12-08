@@ -5,11 +5,15 @@ import {
   ServiceUnavailableException,
   UnauthorizedException,
 } from '@nestjs/common';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { performance } from 'node:perf_hooks';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { deleteAccountSchema } from '@innovanta/validators';
 import type { CacheService } from '../cache/cache.service';
+import { loadEnvFiles } from '../config/load-env';
 import type { PrismaService } from '../prisma/prisma.service';
 import { AuthService } from './auth.service';
 import type { PasswordResetMailer } from './password-reset-mailer';
@@ -93,25 +97,87 @@ describe('AuthService (Argon2id, Session Lifecycle, Password Flows & Account Del
     ).rejects.toBeInstanceOf(ConflictException);
   });
 
-  it('rejects idle-expired sessions and revokes them', async () => {
+  it('keeps sessions valid after 2 days (48h) and 10 days idle, and revokes only after 14+ days idle', async () => {
     const updateMany = vi.fn().mockResolvedValue({ count: 1 });
-    const staleDate = new Date(Date.now() - 25 * 60 * 60 * 1000);
+    const update = vi.fn().mockResolvedValue({ id: 'sess-active' });
+    const twoDaysAgo = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000);
+    const tenDaysAgo = new Date(Date.now() - 10 * 24 * 60 * 60 * 1000);
+    const fifteenDaysAgo = new Date(Date.now() - 15 * 24 * 60 * 60 * 1000);
+
     const prisma = {
       session: {
-        findUnique: vi.fn().mockResolvedValue({
-          id: 'sess-idle',
-          revokedAt: null,
-          expiresAt: new Date(Date.now() + 60 * 60 * 1000),
-          lastSeenAt: staleDate,
-          user: { id: 'u1', email: 'u1@example.com', role: 'MEMBER', isActive: true, deletedAt: null },
-        }),
+        findUnique: vi
+          .fn()
+          .mockResolvedValueOnce({
+            id: 'sess-2d',
+            revokedAt: null,
+            expiresAt: new Date(Date.now() + 28 * 24 * 60 * 60 * 1000),
+            lastSeenAt: twoDaysAgo,
+            user: { id: 'u1', email: 'u1@example.com', role: 'MEMBER', isActive: true, deletedAt: null },
+          })
+          .mockResolvedValueOnce({
+            id: 'sess-10d',
+            revokedAt: null,
+            expiresAt: new Date(Date.now() + 20 * 24 * 60 * 60 * 1000),
+            lastSeenAt: tenDaysAgo,
+            user: { id: 'u1', email: 'u1@example.com', role: 'MEMBER', isActive: true, deletedAt: null },
+          })
+          .mockResolvedValueOnce({
+            id: 'sess-idle-15d',
+            revokedAt: null,
+            expiresAt: new Date(Date.now() + 15 * 24 * 60 * 60 * 1000),
+            lastSeenAt: fifteenDaysAgo,
+            user: { id: 'u1', email: 'u1@example.com', role: 'MEMBER', isActive: true, deletedAt: null },
+          }),
+        update,
         updateMany,
       },
     } as unknown as PrismaService;
 
     const service = new AuthService(prisma);
+
+    const user2d = await service.authenticateToken('opaque-token-1234567890');
+    expect(user2d?.id).toBe('u1');
+
+    const user10d = await service.authenticateToken('opaque-token-1234567890');
+    expect(user10d?.id).toBe('u1');
+    expect(update).toHaveBeenCalledTimes(2);
+    expect(updateMany).not.toHaveBeenCalled();
+
     await expect(service.authenticateToken('opaque-token-1234567890')).resolves.toBeNull();
     expect(updateMany).toHaveBeenCalledTimes(1);
+  });
+
+  it('FDK-AUTH-FIX-003: loadEnvFiles loads .env files in priority order without overriding existing process.env', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'fdk-env-test-'));
+    try {
+      const apiEnvPath = join(dir, 'api.env');
+      const rootEnvPath = join(dir, 'root.env');
+      writeFileSync(
+        apiEnvPath,
+        '# comment\nGOOGLE_CLIENT_ID="api-google-id"\nSHELL_VAR=from-api-file\n',
+        'utf8',
+      );
+      writeFileSync(
+        rootEnvPath,
+        "GOOGLE_CLIENT_ID='root-google-id'\nGITHUB_CLIENT_ID=root-github-id\nEMPTY_FALLBACK='loaded-from-root'\n",
+        'utf8',
+      );
+
+      const targetEnv: Record<string, string | undefined> = {
+        SHELL_VAR: 'from-shell',
+        EMPTY_FALLBACK: '',
+      };
+
+      const loaded = loadEnvFiles([apiEnvPath, rootEnvPath], targetEnv);
+      expect(loaded).toEqual([apiEnvPath, rootEnvPath]);
+      expect(targetEnv.SHELL_VAR).toBe('from-shell');
+      expect(targetEnv.GOOGLE_CLIENT_ID).toBe('api-google-id');
+      expect(targetEnv.GITHUB_CLIENT_ID).toBe('root-github-id');
+      expect(targetEnv.EMPTY_FALLBACK).toBe('loaded-from-root');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it('changePassword rejects wrong currentPassword (401), rejects same password (400), updates hash, and rotates sessions', async () => {
