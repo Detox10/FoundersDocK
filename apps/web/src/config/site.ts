@@ -5,7 +5,20 @@ export interface PrimaryNavConfig {
   label: string;
   mobileLabel: string;
   stage: JourneyStage;
-  iconKey: 'test' | 'discover' | 'projects' | 'leaderboard' | 'profile';
+  iconKey:
+    | 'test'
+    | 'discover'
+    | 'feed'
+    | 'projects'
+    | 'leaderboard'
+    | 'cohorts'
+    | 'profile'
+    | 'showcase'
+    | 'network'
+    | 'opportunities'
+    | 'organizations'
+    | 'messages'
+    | 'notifications';
 }
 
 export interface CommandActionConfig {
@@ -24,44 +37,45 @@ export const siteConfig = {
       'Focused builder ecosystem: launch structured tests, earn verified reputation, and turn real feedback into shipped proof.',
   },
   theme: {
-    canvas: '#F6F7F8',
-    surface: '#FFFFFF',
-    obsidian: '#111318',
-    accent: '#C8F352',
-    accentSoft: '#EBFAC2',
-    border: '#E5E7EB',
-    mutedText: '#525866',
+    canvas: 'var(--color-bg)',
+    surface: 'var(--color-surface)',
+    obsidian: 'var(--color-surface-raised)',
+    accent: 'var(--color-accent)',
+    accentSoft: 'var(--color-accent-soft)',
+    border: 'var(--color-border)',
+    mutedText: 'var(--color-text-muted)',
   },
   primaryNav: [
     { href: '/validate', label: 'Validate', mobileLabel: 'Validate', stage: 'BUILD', iconKey: 'test' },
-    {
-      href: '/discover',
-      label: 'Discover',
-      mobileLabel: 'Discover',
-      stage: 'CONNECT',
-      iconKey: 'discover',
-    },
-    {
-      href: '/workspace',
-      label: 'My Projects',
-      mobileLabel: 'Projects',
-      stage: 'BUILD',
-      iconKey: 'projects',
-    },
-    {
-      href: '/leaderboard',
-      label: 'Leaderboard',
-      mobileLabel: 'Ranks',
-      stage: 'GROW',
-      iconKey: 'leaderboard',
-    },
+    { href: '/discover', label: 'Discover', mobileLabel: 'Discover', stage: 'CONNECT', iconKey: 'discover' },
+    { href: '/feed', label: 'Feed', mobileLabel: 'Feed', stage: 'IDEA', iconKey: 'feed' },
+    { href: '/workspace', label: 'My Projects', mobileLabel: 'Workspace', stage: 'BUILD', iconKey: 'projects' },
+    { href: '/leaderboard', label: 'Leaderboard', mobileLabel: 'Ranks', stage: 'GROW', iconKey: 'leaderboard' },
+    { href: '/cohorts', label: 'Cohorts', mobileLabel: 'Cohorts', stage: 'LAUNCH', iconKey: 'cohorts' },
     { href: '/profile', label: 'Profile', mobileLabel: 'Profile', stage: 'GROW', iconKey: 'profile' },
+  ] satisfies ReadonlyArray<PrimaryNavConfig>,
+  secondaryNav: [
+    { href: '/showcase', label: 'Showcase', mobileLabel: 'Showcase', stage: 'LAUNCH', iconKey: 'showcase' },
+    { href: '/network', label: 'Network', mobileLabel: 'Network', stage: 'CONNECT', iconKey: 'network' },
+    { href: '/opportunities', label: 'Opportunities', mobileLabel: 'Opportunities', stage: 'GROW', iconKey: 'opportunities' },
+    { href: '/organizations', label: 'Organizations', mobileLabel: 'Organizations', stage: 'GROW', iconKey: 'organizations' },
   ] satisfies ReadonlyArray<PrimaryNavConfig>,
   mobileNav: [
     { href: '/validate', label: 'Validate', iconKey: 'test' },
     { href: '/discover', label: 'Discover', iconKey: 'discover' },
-    { href: '/workspace', label: 'Projects', iconKey: 'projects' },
+    { href: '/workspace', label: 'Workspace', iconKey: 'projects' },
     { href: '/profile', label: 'Profile', iconKey: 'profile' },
+  ] as const,
+  mobileMoreNav: [
+    { href: '/feed', label: 'Feed', iconKey: 'feed' },
+    { href: '/leaderboard', label: 'Leaderboard', iconKey: 'leaderboard' },
+    { href: '/cohorts', label: 'Cohorts', iconKey: 'cohorts' },
+    { href: '/showcase', label: 'Showcase', iconKey: 'showcase' },
+    { href: '/network', label: 'Network', iconKey: 'network' },
+    { href: '/opportunities', label: 'Opportunities', iconKey: 'opportunities' },
+    { href: '/organizations', label: 'Organizations', iconKey: 'organizations' },
+    { href: '/messages', label: 'Messages', iconKey: 'messages' },
+    { href: '/notifications', label: 'Notifications', iconKey: 'notifications' },
   ] as const,
   commandActions: [
     {
@@ -115,11 +129,11 @@ export const siteConfig = {
     },
   ] satisfies ReadonlyArray<CommandActionConfig>,
   lasso: {
-    strokeColor: '#111318',
-    strokeAccentColor: '#65A30D',
-    fillColor: 'rgba(200, 243, 82, 0.22)',
-    selectedRingColor: '#111318',
-    selectedBgColor: '#EBFAC2',
+    strokeColor: 'var(--color-text)',
+    strokeAccentColor: 'var(--color-accent)',
+    fillColor: 'var(--color-accent-soft)',
+    selectedRingColor: 'var(--color-accent)',
+    selectedBgColor: 'var(--color-accent-soft)',
     selectedScale: 1.08,
     driftDistancePx: 5,
     driftDurationSec: 4,

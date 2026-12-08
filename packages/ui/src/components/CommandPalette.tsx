@@ -32,6 +32,9 @@ export interface CommandPaletteProps {
   title?: string;
   placeholder?: string;
   emptyLabel?: string;
+  query?: string;
+  onQueryChange?: (query: string) => void;
+  statusText?: string | null;
 }
 
 function fuzzyScore(item: CommandPaletteItem, rawQuery: string): number {
@@ -64,9 +67,22 @@ export function CommandPalette({
   title = 'Command Palette',
   placeholder = 'Search pages, actions, and projects...',
   emptyLabel = 'No matching commands.',
+  query: controlledQuery,
+  onQueryChange,
+  statusText,
 }: CommandPaletteProps) {
   const prefersReduced = useReducedMotion();
-  const [query, setQuery] = useState('');
+  const [internalQuery, setInternalQuery] = useState('');
+  const query = controlledQuery ?? internalQuery;
+  const setQuery = useCallback(
+    (next: string) => {
+      if (controlledQuery === undefined) {
+        setInternalQuery(next);
+      }
+      onQueryChange?.(next);
+    },
+    [controlledQuery, onQueryChange],
+  );
   const [activeIndex, setActiveIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
@@ -107,7 +123,11 @@ export function CommandPalette({
 
   useEffect(() => {
     if (!open) return;
-    setQuery('');
+    if (controlledQuery === undefined) {
+      setInternalQuery('');
+    } else {
+      onQueryChange?.('');
+    }
     setActiveIndex(0);
     previousFocusRef.current =
       document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -120,7 +140,7 @@ export function CommandPalette({
       cancelAnimationFrame(rafId);
       previousFocusRef.current?.focus();
     };
-  }, [open]);
+  }, [open, controlledQuery, onQueryChange]);
 
   const executeItem = useCallback(
     (item: CommandPaletteItem | undefined) => {
@@ -217,6 +237,9 @@ export function CommandPalette({
             </div>
 
             <div id={listboxId} role="listbox" aria-label={title} className="max-h-80 overflow-y-auto p-2">
+              {statusText ? (
+                <p className="px-2.5 py-1.5 text-xs text-inkMuted">{statusText}</p>
+              ) : null}
               {grouped.length === 0 ? (
                 <p className="px-3 py-6 text-center text-xs text-inkMuted">{emptyLabel}</p>
               ) : (

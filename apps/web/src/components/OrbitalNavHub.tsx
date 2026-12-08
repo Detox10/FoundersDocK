@@ -8,6 +8,7 @@ import {
   FlaskConical,
   FolderKanban,
   Layers,
+  PanelLeft,
   Search,
   Sparkles,
   User,
@@ -17,6 +18,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 export interface OrbitalNavHubProps {
   onOpenSearch: () => void;
+  onSwitchToSidebar?: () => void;
+  showMobileFab?: boolean;
 }
 
 interface OrbitalItemConfig {
@@ -24,7 +27,7 @@ interface OrbitalItemConfig {
   label: string;
   subtitle: string;
   href?: string;
-  action?: 'search';
+  action?: 'search' | 'sidebar';
   angleDeg: number;
   icon: typeof FlaskConical;
 }
@@ -35,7 +38,7 @@ const ORBITAL_ITEMS: ReadonlyArray<OrbitalItemConfig> = [
     label: 'Validate',
     subtitle: 'Get real feedback on your product',
     href: '/validate',
-    angleDeg: -72,
+    angleDeg: -75,
     icon: FlaskConical,
   },
   {
@@ -43,7 +46,7 @@ const ORBITAL_ITEMS: ReadonlyArray<OrbitalItemConfig> = [
     label: 'Discover',
     subtitle: 'Find builders & projects to connect with',
     href: '/discover',
-    angleDeg: -48,
+    angleDeg: -54,
     icon: Compass,
   },
   {
@@ -51,7 +54,7 @@ const ORBITAL_ITEMS: ReadonlyArray<OrbitalItemConfig> = [
     label: 'My Projects',
     subtitle: 'Manage your product & track fixes',
     href: '/workspace',
-    angleDeg: -24,
+    angleDeg: -33,
     icon: FolderKanban,
   },
   {
@@ -59,7 +62,7 @@ const ORBITAL_ITEMS: ReadonlyArray<OrbitalItemConfig> = [
     label: 'Leaderboard',
     subtitle: 'Top trusted testers & builders',
     href: '/leaderboard',
-    angleDeg: 0,
+    angleDeg: -12,
     icon: Award,
   },
   {
@@ -67,7 +70,7 @@ const ORBITAL_ITEMS: ReadonlyArray<OrbitalItemConfig> = [
     label: 'Profile',
     subtitle: 'Your trust score, proof card & settings',
     href: '/profile',
-    angleDeg: 24,
+    angleDeg: 9,
     icon: User,
   },
   {
@@ -75,7 +78,7 @@ const ORBITAL_ITEMS: ReadonlyArray<OrbitalItemConfig> = [
     label: 'Cohorts',
     subtitle: 'Hackathons, college E-Cells & batches',
     href: '/cohorts',
-    angleDeg: 48,
+    angleDeg: 30,
     icon: Layers,
   },
   {
@@ -83,14 +86,29 @@ const ORBITAL_ITEMS: ReadonlyArray<OrbitalItemConfig> = [
     label: 'Search',
     subtitle: 'Quick search & jump (Ctrl+K)',
     action: 'search',
-    angleDeg: 72,
+    angleDeg: 51,
     icon: Search,
+  },
+  {
+    id: 'sidebar',
+    label: 'Sidebar View',
+    subtitle: 'Return to slim collapsible sidebar',
+    action: 'sidebar',
+    angleDeg: 72,
+    icon: PanelLeft,
   },
 ];
 
-const ARC_RADIUS_PX = 148;
+const ARC_RADIUS_PX = 152;
 
-export function OrbitalNavHub({ onOpenSearch }: OrbitalNavHubProps) {
+/**
+ * Opt-in Orbital quick-navigation mode styled strictly with CSS design tokens.
+ */
+export function OrbitalNavHub({
+  onOpenSearch,
+  onSwitchToSidebar,
+  showMobileFab = false,
+}: OrbitalNavHubProps) {
   const pathname = usePathname();
   const [desktopOpen, setDesktopOpen] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -162,7 +180,7 @@ export function OrbitalNavHub({ onOpenSearch }: OrbitalNavHubProps) {
 
   return (
     <>
-      {/* Desktop Signature Circular Orbital Hover Hub (md+) */}
+      {/* Desktop Signature Circular Orbital Hover Hub (md+, opt-in nav mode) */}
       <div
         ref={desktopContainerRef}
         className="fixed left-5 top-1/2 z-40 hidden -translate-y-1/2 md:block"
@@ -178,19 +196,17 @@ export function OrbitalNavHub({ onOpenSearch }: OrbitalNavHubProps) {
           }
         }}
       >
-        {/* Invisible Hover Bridge preventing accidental collapse moving from center to outer arc */}
         {desktopOpen ? (
           <div
             aria-hidden="true"
-            className="absolute -left-3 -top-[190px] h-[380px] w-[340px] rounded-r-full bg-transparent"
+            className="absolute -left-3 -top-[200px] h-[400px] w-[350px] rounded-tokenFull bg-transparent"
           />
         ) : null}
 
-        {/* Center Obsidian + Electric Lime Orbital Trigger */}
-        <div className="relative z-10 flex flex-col items-center gap-1">
+        <div className="relative z-10 flex flex-col items-center gap-1.5">
           <button
             type="button"
-            aria-label="Open navigation hub"
+            aria-label="Open orbital navigation hub"
             aria-expanded={desktopOpen}
             aria-controls="orbital-desktop-nav"
             onClick={() => {
@@ -201,39 +217,36 @@ export function OrbitalNavHub({ onOpenSearch }: OrbitalNavHubProps) {
               clearCloseTimer();
               setDesktopOpen(true);
             }}
-            style={{ transitionTimingFunction: 'var(--ease-spring)' }}
-            className={`group relative flex h-14 w-14 items-center justify-center rounded-full border-2 bg-[#111318] text-white transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111318] focus-visible:ring-offset-2 motion-reduce:transition-none ${
+            className={`group relative flex h-14 w-14 items-center justify-center rounded-tokenFull border bg-surface text-accentText shadow-tokenGlass transition-all duration-base ease-expo focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-bg motion-reduce:transition-none ${
               desktopOpen
-                ? 'scale-105 border-[#C8F352] shadow-[0_14px_34px_rgba(17,19,24,0.34)] ring-4 ring-[#C8F352]/35'
-                : 'fdk-hub-pulse border-[#C8F352] hover:scale-105'
+                ? 'scale-105 border-accent ring-4 ring-accent/25 shadow-tokenLift'
+                : 'fdk-hub-pulse border-accent/60 hover:scale-105 hover:border-accent'
             }`}
           >
             <span
-              style={{ transitionTimingFunction: 'var(--ease-spring)' }}
-              className={`inline-flex transition-transform duration-200 motion-reduce:transition-none ${
+              className={`inline-flex transition-transform duration-base ease-expo motion-reduce:transition-none ${
                 desktopOpen ? 'rotate-90' : 'rotate-0'
               }`}
             >
               {desktopOpen ? (
-                <X className="h-5 w-5 text-[#C8F352]" aria-hidden="true" />
+                <X className="h-5 w-5" aria-hidden="true" />
               ) : (
-                <ActiveIcon className="h-5 w-5 text-[#C8F352]" aria-hidden="true" />
+                <ActiveIcon className="h-5 w-5" aria-hidden="true" />
               )}
             </span>
           </button>
           <span
-            className={`fdk-glass-light rounded-full px-2 py-0.5 text-[10px] font-semibold tracking-wide text-[#111318] transition-all duration-150 motion-reduce:transition-none ${
+            className={`rounded-tokenFull border border-border bg-surfaceGlass px-2 py-0.5 text-[10px] font-semibold tracking-wide text-ink shadow-tokenCard backdrop-blur-md transition-all duration-fast ease-expo motion-reduce:transition-none ${
               desktopOpen ? '-translate-y-1 opacity-0' : 'translate-y-0 opacity-100'
             }`}
           >
-            Menu
+            Orbital
           </span>
         </div>
 
-        {/* Fanned Arc Navigation Items */}
         <nav
           id="orbital-desktop-nav"
-          aria-label="Primary navigation"
+          aria-label="Orbital quick navigation"
           aria-hidden={!desktopOpen}
           className={
             desktopOpen
@@ -242,6 +255,7 @@ export function OrbitalNavHub({ onOpenSearch }: OrbitalNavHubProps) {
           }
         >
           {ORBITAL_ITEMS.map((item, idx) => {
+            if (item.action === 'sidebar' && !onSwitchToSidebar) return null;
             const Icon = item.icon;
             const isActive = Boolean(
               item.href &&
@@ -252,10 +266,10 @@ export function OrbitalNavHub({ onOpenSearch }: OrbitalNavHubProps) {
             const ty = Math.round(Math.sin(rad) * ARC_RADIUS_PX) - 22;
             const showSubtitle = hoveredItemId === item.id;
 
-            const pillClasses = `fdk-btn-tactile inline-flex min-h-[38px] items-center gap-2 whitespace-nowrap rounded-full border px-3.5 py-1.5 text-xs font-semibold shadow-[0_10px_24px_rgba(17,19,24,0.20)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111318] ${
+            const pillClasses = `inline-flex min-h-[38px] items-center gap-2 whitespace-nowrap rounded-tokenFull border px-3.5 py-1.5 text-xs font-semibold shadow-tokenGlass transition-colors duration-fast ease-expo focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-bg ${
               isActive
-                ? 'border-[#111318] bg-[#C8F352] text-[#111318] ring-2 ring-[#C8F352]/40'
-                : 'fdk-glass-obsidian text-white hover:border-[#C8F352] hover:text-[#C8F352]'
+                ? 'border-transparent bg-accentSolid text-accentFg'
+                : 'border-border bg-surfaceGlass text-ink backdrop-blur-xl hover:border-accent/60 hover:bg-surfaceRaised'
             }`;
 
             const reverseDelay = (ORBITAL_ITEMS.length - 1 - idx) * 14;
@@ -268,10 +282,9 @@ export function OrbitalNavHub({ onOpenSearch }: OrbitalNavHubProps) {
                     ? `translate(${tx}px, ${ty}px) scale(1)`
                     : 'translate(10px, -22px) scale(0.74)',
                   opacity: desktopOpen ? 1 : 0,
-                  transitionDelay: desktopOpen ? `${idx * 26}ms` : `${reverseDelay}ms`,
-                  transitionTimingFunction: 'var(--ease-spring)',
+                  transitionDelay: desktopOpen ? `${idx * 24}ms` : `${reverseDelay}ms`,
                 }}
-                className="absolute left-0 top-1/2 z-20 flex items-center gap-2 transition-all duration-200 motion-reduce:transition-none"
+                className="ease-expo absolute left-0 top-1/2 z-20 flex items-center gap-2 transition-all duration-base motion-reduce:transition-none"
                 onMouseEnter={() => setHoveredItemId(item.id)}
                 onMouseLeave={() =>
                   setHoveredItemId((curr) => (curr === item.id ? null : curr))
@@ -285,6 +298,21 @@ export function OrbitalNavHub({ onOpenSearch }: OrbitalNavHubProps) {
                     onClick={() => {
                       setDesktopOpen(false);
                       onOpenSearch();
+                    }}
+                    onFocus={() => setHoveredItemId(item.id)}
+                    className={pillClasses}
+                  >
+                    <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    <span>{item.label}</span>
+                  </button>
+                ) : item.action === 'sidebar' ? (
+                  <button
+                    type="button"
+                    aria-label={item.label}
+                    tabIndex={desktopOpen ? 0 : -1}
+                    onClick={() => {
+                      setDesktopOpen(false);
+                      onSwitchToSidebar?.();
                     }}
                     onFocus={() => setHoveredItemId(item.id)}
                     className={pillClasses}
@@ -309,10 +337,10 @@ export function OrbitalNavHub({ onOpenSearch }: OrbitalNavHubProps) {
                 {desktopOpen && showSubtitle ? (
                   <div
                     role="status"
-                    className="fdk-tooltip-pop fdk-glass-obsidian pointer-events-none whitespace-nowrap rounded-xl border border-[#C8F352]/50 px-3 py-1.5 text-left"
+                    className="fdk-tooltip-pop pointer-events-none whitespace-nowrap rounded-tokenLg border border-border bg-surfaceGlass px-3 py-1.5 text-left shadow-tokenGlass backdrop-blur-xl"
                   >
-                    <p className="text-[11px] font-bold text-[#C8F352]">{item.label}</p>
-                    <p className="text-[11px] font-medium text-zinc-200">{item.subtitle}</p>
+                    <p className="text-[11px] font-semibold text-accentText">{item.label}</p>
+                    <p className="text-[11px] text-inkMuted">{item.subtitle}</p>
                   </div>
                 ) : null}
               </div>
@@ -321,118 +349,112 @@ export function OrbitalNavHub({ onOpenSearch }: OrbitalNavHubProps) {
         </nav>
       </div>
 
-      {/* Mobile Circular Tap-to-Expand Hub (< md) */}
-      <div className="md:hidden">
-        {mobileOpen ? (
-          <div
-            aria-hidden="true"
-            onClick={() => setMobileOpen(false)}
-            className="fixed inset-0 z-40 bg-[#111318]/45 backdrop-blur-xs transition-opacity duration-200"
-          />
-        ) : null}
+      {/* Optional Mobile Floating Hub (disabled by default when Bottom Tab Bar is active) */}
+      {showMobileFab ? (
+        <div className="md:hidden">
+          {mobileOpen ? (
+            <div
+              aria-hidden="true"
+              onClick={() => setMobileOpen(false)}
+              className="fixed inset-0 z-40 bg-[var(--color-surface-overlay)] backdrop-blur-sm transition-opacity duration-base ease-expo"
+            />
+          ) : null}
 
-        {mobileOpen ? (
-          <nav
-            id="orbital-mobile-nav"
-            aria-label="Mobile navigation hub"
-            className="fdk-tooltip-pop fdk-glass-obsidian fixed bottom-20 left-4 right-4 z-50 mx-auto max-w-sm space-y-2 rounded-3xl border border-[#C8F352]/40 p-4 text-white"
-          >
-            <div className="flex items-center justify-between border-b border-white/10 pb-2.5">
-              <span className="text-xs font-semibold uppercase tracking-wider text-[#C8F352]">
-                Where would you like to go?
-              </span>
-              <button
-                type="button"
-                aria-label="Close navigation hub"
-                onClick={() => setMobileOpen(false)}
-                className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-white/10 text-white hover:bg-white/20"
-              >
-                <X className="h-4 w-4" aria-hidden="true" />
-              </button>
-            </div>
-            <ul className="space-y-1.5">
-              {ORBITAL_ITEMS.map((item) => {
-                const Icon = item.icon;
-                const isActive = Boolean(
-                  item.href &&
-                    (pathname === item.href || pathname.startsWith(`${item.href}/`)),
-                );
-                const rowClass = `flex min-h-[44px] w-full items-center gap-3 rounded-2xl px-3 py-2 text-left transition-colors ${
-                  isActive
-                    ? 'bg-[#C8F352] text-[#111318]'
-                    : 'bg-white/5 text-white hover:bg-white/10'
-                }`;
+          {mobileOpen ? (
+            <nav
+              id="orbital-mobile-nav"
+              aria-label="Mobile orbital hub"
+              className="fixed bottom-20 left-4 right-4 z-50 mx-auto max-w-sm space-y-2 rounded-tokenLg border border-border bg-surfaceGlass p-4 text-ink shadow-tokenGlass backdrop-blur-xl"
+            >
+              <div className="flex items-center justify-between border-b border-border pb-2.5">
+                <span className="text-xs font-semibold uppercase tracking-wider text-accentText">
+                  Quick Navigation
+                </span>
+                <button
+                  type="button"
+                  aria-label="Close navigation hub"
+                  onClick={() => setMobileOpen(false)}
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-tokenFull bg-surfaceRaised text-ink hover:bg-accentSoft"
+                >
+                  <X className="h-4 w-4" aria-hidden="true" />
+                </button>
+              </div>
+              <ul className="space-y-1.5">
+                {ORBITAL_ITEMS.filter((i) => i.action !== 'sidebar').map((item) => {
+                  const Icon = item.icon;
+                  const isActive = Boolean(
+                    item.href &&
+                      (pathname === item.href || pathname.startsWith(`${item.href}/`)),
+                  );
+                  const rowClass = `flex min-h-[44px] w-full items-center gap-3 rounded-tokenMd px-3 py-2 text-left transition-colors duration-fast ease-expo ${
+                    isActive
+                      ? 'bg-accentSolid text-accentFg'
+                      : 'bg-surfaceRaised text-ink hover:bg-accentSoft'
+                  }`;
 
-                return (
-                  <li key={item.id}>
-                    {item.action === 'search' ? (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setMobileOpen(false);
-                          onOpenSearch();
-                        }}
-                        className={rowClass}
-                      >
-                        <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                        <div className="min-w-0">
-                          <p className="text-sm font-semibold leading-tight">{item.label}</p>
-                          <p
-                            className={`text-[11px] leading-snug ${
-                              isActive ? 'text-[#111318]/80' : 'text-zinc-300'
-                            }`}
-                          >
-                            {item.subtitle}
-                          </p>
-                        </div>
-                      </button>
-                    ) : (
-                      <Link
-                        href={item.href!}
-                        aria-current={isActive ? 'page' : undefined}
-                        onClick={() => setMobileOpen(false)}
-                        className={rowClass}
-                      >
-                        <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                        <div className="min-w-0">
-                          <p className="text-sm font-semibold leading-tight">{item.label}</p>
-                          <p
-                            className={`text-[11px] leading-snug ${
-                              isActive ? 'text-[#111318]/80' : 'text-zinc-300'
-                            }`}
-                          >
-                            {item.subtitle}
-                          </p>
-                        </div>
-                      </Link>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
-          </nav>
-        ) : null}
+                  return (
+                    <li key={item.id}>
+                      {item.action === 'search' ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setMobileOpen(false);
+                            onOpenSearch();
+                          }}
+                          className={rowClass}
+                        >
+                          <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                          <div className="min-w-0">
+                            <p className="text-sm font-semibold leading-tight">{item.label}</p>
+                            <p className={`text-[11px] leading-snug ${isActive ? 'text-accentFg/80' : 'text-inkMuted'}`}>
+                              {item.subtitle}
+                            </p>
+                          </div>
+                        </button>
+                      ) : (
+                        <Link
+                          href={item.href!}
+                          aria-current={isActive ? 'page' : undefined}
+                          onClick={() => setMobileOpen(false)}
+                          className={rowClass}
+                        >
+                          <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                          <div className="min-w-0">
+                            <p className="text-sm font-semibold leading-tight">{item.label}</p>
+                            <p className={`text-[11px] leading-snug ${isActive ? 'text-accentFg/80' : 'text-inkMuted'}`}>
+                              {item.subtitle}
+                            </p>
+                          </div>
+                        </Link>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            </nav>
+          ) : null}
 
-        <div className="fixed bottom-4 right-4 z-40 flex flex-col items-center gap-1">
-          <button
-            type="button"
-            aria-label="Open mobile navigation hub"
-            aria-expanded={mobileOpen}
-            aria-controls="orbital-mobile-nav"
-            onClick={() => setMobileOpen((prev) => !prev)}
-            className="flex h-14 w-14 items-center justify-center rounded-full border-2 border-[#C8F352] bg-[#111318] text-[#C8F352] shadow-[0_14px_34px_rgba(17,19,24,0.34)] transition-transform active:scale-95"
-          >
-            {mobileOpen ? (
-              <X className="h-5 w-5" aria-hidden="true" />
-            ) : (
-              <ActiveIcon className="h-5 w-5" aria-hidden="true" />
-            )}
-          </button>
-          <span className="rounded-full border border-[#111318]/15 bg-white/95 px-2 py-0.5 text-[10px] font-semibold text-[#111318] shadow-sm">
-            Menu
-          </span>
+          <div className="fixed bottom-4 right-4 z-40 flex flex-col items-center gap-1">
+            <button
+              type="button"
+              aria-label="Open mobile navigation hub"
+              aria-expanded={mobileOpen}
+              aria-controls="orbital-mobile-nav"
+              onClick={() => setMobileOpen((prev) => !prev)}
+              className="flex h-14 w-14 items-center justify-center rounded-tokenFull border border-accent bg-surface text-accentText shadow-tokenGlass transition-transform duration-fast ease-expo active:scale-95"
+            >
+              {mobileOpen ? (
+                <X className="h-5 w-5" aria-hidden="true" />
+              ) : (
+                <ActiveIcon className="h-5 w-5" aria-hidden="true" />
+              )}
+            </button>
+            <span className="rounded-tokenFull border border-border bg-surface px-2 py-0.5 text-[10px] font-semibold text-ink shadow-tokenCard">
+              Menu
+            </span>
+          </div>
         </div>
-      </div>
+      ) : null}
     </>
   );
 }

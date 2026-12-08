@@ -16,9 +16,14 @@ export function ThemeToggle({ className = '' }: { className?: string }) {
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
-    const current = document.documentElement.dataset.theme === 'light' ? 'light' : 'dark';
-    setTheme(current);
+    const sync = () => {
+      const current = document.documentElement.dataset.theme === 'light' ? 'light' : 'dark';
+      setTheme(current);
+    };
+    sync();
     setMounted(true);
+    window.addEventListener('fdk-theme-change', sync);
+    return () => window.removeEventListener('fdk-theme-change', sync);
   }, []);
 
   const toggleTheme = () => {
@@ -30,6 +35,7 @@ export function ThemeToggle({ className = '' }: { className?: string }) {
     } catch {
       // Ignore storage failures in restricted browsing contexts.
     }
+    window.dispatchEvent(new Event('fdk-theme-change'));
   };
 
   const nextLabel = theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme';
