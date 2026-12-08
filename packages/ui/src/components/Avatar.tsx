@@ -1,4 +1,4 @@
-export type AvatarSize = 'xs' | 'sm' | 'md' | 'lg';
+export type AvatarSize = 'xs' | 'sm' | 'md' | 'lg' | 'xl';
 
 export interface AvatarProps {
   name: string;
@@ -12,6 +12,7 @@ const SIZE_CLASSES: Record<AvatarSize, string> = {
   sm: 'h-8 w-8 text-xs',
   md: 'h-10 w-10 text-sm',
   lg: 'h-12 w-12 text-base',
+  xl: 'h-14 w-14 text-lg',
 };
 
 function getInitials(name: string): string {
@@ -24,7 +25,7 @@ function getInitials(name: string): string {
 }
 
 /**
- * Accessible Avatar with initials fallback and hairline border.
+ * Accessible Avatar with 1px token border ring and high-contrast fallback initials.
  */
 export function Avatar({ name, src, size = 'md', className = '' }: AvatarProps) {
   if (src) {
@@ -32,7 +33,7 @@ export function Avatar({ name, src, size = 'md', className = '' }: AvatarProps) 
       <img
         src={src}
         alt={name}
-        className={`inline-block shrink-0 rounded-full border border-slate-200/80 object-cover ${SIZE_CLASSES[size]} ${className}`.trim()}
+        className={`inline-block shrink-0 rounded-tokenFull border border-borderStrong object-cover ${SIZE_CLASSES[size]} ${className}`.trim()}
       />
     );
   }
@@ -40,7 +41,7 @@ export function Avatar({ name, src, size = 'md', className = '' }: AvatarProps) 
   return (
     <span
       aria-label={name}
-      className={`inline-flex shrink-0 items-center justify-center rounded-full border border-sky-200/80 bg-gradient-to-br from-sky-50 via-blue-50 to-violet-50 font-semibold text-sky-800 ${SIZE_CLASSES[size]} ${className}`.trim()}
+      className={`inline-flex shrink-0 items-center justify-center rounded-tokenFull border border-borderStrong bg-surfaceRaised font-semibold text-ink ring-1 ring-accent/20 ${SIZE_CLASSES[size]} ${className}`.trim()}
     >
       {getInitials(name)}
     </span>

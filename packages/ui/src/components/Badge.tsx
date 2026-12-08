@@ -1,12 +1,18 @@
 import type { ReactNode } from 'react';
 
 export type BadgeTone =
+  | 'default'
+  | 'accent'
+  | 'proof'
+  | 'warning'
+  | 'danger'
+  | 'muted'
+  // Legacy compatibility aliases
   | 'neutral'
   | 'blue'
   | 'lavender'
   | 'cyan'
   | 'success'
-  | 'warning'
   | 'error'
   | 'obsidian'
   | 'lime';
@@ -19,36 +25,46 @@ export interface BadgeProps {
 }
 
 const TONE_CLASSES: Record<BadgeTone, string> = {
-  neutral: 'bg-[#EEF0F4] text-[#111318] border-[#E2E5EB]',
-  blue: 'bg-[#DFF2FF] text-[#111318] border-[#BBE0FA]',
-  lavender: 'bg-[#EAE4FF] text-[#111318] border-[#D4C7FA]',
-  cyan: 'bg-cyan-50 text-[#111318] border-cyan-200/80',
-  success: 'bg-emerald-50 text-emerald-900 border-emerald-200/80',
-  warning: 'bg-[#FEF0D7] text-[#111318] border-[#F4D9A6]',
-  error: 'bg-red-50 text-red-900 border-red-200/80',
-  obsidian: 'bg-[#111318] text-white border-[#1B1F27]',
-  lime: 'bg-[#C8F352] text-[#111318] border-[#B6E13D]',
+  default: 'border-border bg-surfaceRaised text-ink',
+  muted: 'border-border bg-surface text-inkMuted',
+  accent: 'border-accent/30 bg-accentSoft text-accentText',
+  proof: 'border-proof/30 bg-proofSoft text-proofText',
+  warning: 'border-warning/30 bg-[var(--color-warning-soft)] text-warning',
+  danger: 'border-danger/30 bg-[var(--color-danger-soft)] text-dangerText',
+  neutral: 'border-border bg-surfaceRaised text-ink',
+  blue: 'border-accent/30 bg-accentSoft text-accentText',
+  lavender: 'border-accent/30 bg-accentSoft text-accentText',
+  cyan: 'border-accent/30 bg-accentSoft text-accentText',
+  success: 'border-proof/30 bg-proofSoft text-proofText',
+  error: 'border-danger/30 bg-[var(--color-danger-soft)] text-dangerText',
+  obsidian: 'border-borderStrong bg-surfaceRaised text-ink',
+  lime: 'border-accent/30 bg-accentSoft text-accentText',
 };
 
 const DOT_CLASSES: Record<BadgeTone, string> = {
-  neutral: 'bg-[#4B5563]',
-  blue: 'bg-sky-600',
-  lavender: 'bg-violet-600',
-  cyan: 'bg-cyan-600',
-  success: 'bg-emerald-600',
-  warning: 'bg-amber-600',
-  error: 'bg-red-600',
-  obsidian: 'bg-[#C8F352]',
-  lime: 'bg-[#111318]',
+  default: 'bg-inkMuted',
+  muted: 'bg-inkMuted',
+  accent: 'bg-accent',
+  proof: 'bg-proof',
+  warning: 'bg-warning',
+  danger: 'bg-danger',
+  neutral: 'bg-inkMuted',
+  blue: 'bg-accent',
+  lavender: 'bg-accent',
+  cyan: 'bg-accent',
+  success: 'bg-proof',
+  error: 'bg-danger',
+  obsidian: 'bg-accent',
+  lime: 'bg-accent',
 };
 
 /**
- * High-contrast Bento pill Badge with optional status indicator dot.
+ * Semantic Badge pill reserving `--color-proof` strictly for verified/proof states.
  */
-export function Badge({ tone = 'neutral', dot = false, children, className = '' }: BadgeProps) {
+export function Badge({ tone = 'default', dot = false, children, className = '' }: BadgeProps) {
   return (
     <span
-      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium tracking-[-0.01em] tabular-nums ${TONE_CLASSES[tone]} ${className}`.trim()}
+      className={`inline-flex items-center gap-1.5 rounded-tokenFull border px-2.5 py-0.5 text-xs font-medium tracking-[-0.01em] tabular-nums ${TONE_CLASSES[tone]} ${className}`.trim()}
     >
       {dot ? (
         <span className={`h-1.5 w-1.5 rounded-full ${DOT_CLASSES[tone]}`} aria-hidden="true" />

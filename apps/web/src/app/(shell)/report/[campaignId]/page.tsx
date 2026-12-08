@@ -1,5 +1,6 @@
 'use client';
 
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
@@ -31,8 +32,12 @@ import { EmptyStateCard } from '../../../../components/EmptyStateCard';
 import { InfoTooltip } from '../../../../components/InfoTooltip';
 import { AnimatedCounter } from '../../../../components/motion/AnimatedCounter';
 import { LimeBurst } from '../../../../components/motion/LimeBurst';
-import { ProofPass3D } from '../../../../components/proof/ProofPass3D';
 import { SmartTriageCard } from '../../../../components/validation/SmartTriageCard';
+
+const ProofPass3D = dynamic(
+  () => import('../../../../components/proof/ProofPass3D').then((m) => m.ProofPass3D),
+  { ssr: false },
+);
 import { useToast } from '../../../../components/ToastProvider';
 import { ApiClientError, API_BASE_URL, apiFetch } from '../../../../lib/api';
 import { safeExternalUrl } from '../../../../lib/url';

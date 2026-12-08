@@ -7,13 +7,13 @@ export interface SkeletonBlockProps extends HTMLAttributes<HTMLDivElement> {
 
 const ROUNDED_CLASSES = {
   sm: 'rounded',
-  md: 'rounded-lg',
-  lg: 'rounded-xl',
-  full: 'rounded-full',
+  md: 'rounded-tokenMd',
+  lg: 'rounded-tokenLg',
+  full: 'rounded-tokenFull',
 } as const;
 
 /**
- * Architectural skeleton block with restrained pulse/shimmer and reduced-motion safety.
+ * Token-aware skeleton block with restrained shimmer and reduced-motion safety.
  */
 export function SkeletonBlock({
   rounded = 'md',
@@ -23,7 +23,7 @@ export function SkeletonBlock({
   return (
     <div
       aria-hidden="true"
-      className={`animate-pulse bg-slate-200/75 motion-reduce:animate-none ${ROUNDED_CLASSES[rounded]} ${className}`.trim()}
+      className={`fdk-skeleton-shimmer bg-surfaceRaised motion-reduce:animate-none ${ROUNDED_CLASSES[rounded]} ${className}`.trim()}
       {...props}
     />
   );
@@ -76,7 +76,7 @@ export function ProfileHeaderSkeleton() {
       </div>
       <div className="flex flex-wrap gap-1.5">
         <SkeletonBlock rounded="full" className="h-5 w-14" />
-        <SkeletonBlock rounded="full" className="h-5 w-18" />
+        <SkeletonBlock rounded="full" className="h-5 w-16" />
         <SkeletonBlock rounded="full" className="h-5 w-12" />
       </div>
       <SkeletonBlock className="h-8 w-full" />
@@ -118,8 +118,8 @@ export function WorkspaceCardSkeleton() {
       <SkeletonBlock className="h-3.5 w-full" />
       <SkeletonBlock className="h-3.5 w-4/5" />
       <div className="flex items-center justify-between pt-1">
-        <SkeletonBlock className="h-3 w-20" />
-        <SkeletonBlock className="h-7 w-24" />
+        <SkeletonBlock className="h-3 w-24" />
+        <SkeletonBlock className="h-8 w-24" />
       </div>
     </Card>
   );

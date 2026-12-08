@@ -3,7 +3,13 @@
 import { motion, MotionConfig, useReducedMotion } from 'framer-motion';
 import type { ReactNode } from 'react';
 import type { JourneyStage } from '@innovanta/types';
-import { springs } from '@innovanta/ui';
+import {
+  MOTION_CURVE,
+  MOTION_DURATIONS,
+  MOTION_PRESS_SCALE,
+  MOTION_SPRING,
+  MOTION_STAGGER,
+} from '@innovanta/ui';
 
 /**
  * Root MotionConfig respecting OS prefers-reduced-motion across all animations.
@@ -28,7 +34,7 @@ export function CalmReveal({
     <motion.div
       initial={{ opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ ...springs.taut, delay }}
+      transition={{ ...MOTION_SPRING, delay }}
       className={className}
     >
       {children}
@@ -49,8 +55,8 @@ export function InteractiveSurface({
   return (
     <motion.div
       whileHover={{ y: -2 }}
-      whileTap={{ scale: 0.992 }}
-      transition={springs.snappy}
+      whileTap={{ scale: MOTION_PRESS_SCALE }}
+      transition={MOTION_SPRING}
       className={className}
     >
       {children}
@@ -59,8 +65,7 @@ export function InteractiveSurface({
 }
 
 /**
- * Tactile Bento card wrapper adding subtle -2px hover lift, soft shadow expansion,
- * and reduced-motion guard while exposing CSS group hover for arrow nudges.
+ * Tactile container adding subtle -2px hover lift, token shadow lift, and reduced-motion guard.
  */
 export function InteractiveBentoCard({
   children,
@@ -73,9 +78,9 @@ export function InteractiveBentoCard({
   return (
     <motion.div
       whileHover={prefersReduced ? undefined : { y: -2 }}
-      whileTap={prefersReduced ? undefined : { scale: 0.994 }}
-      transition={prefersReduced ? { duration: 0 } : springs.snappy}
-      className={`group rounded-[24px] transition-shadow hover:shadow-[0_12px_28px_rgba(17,19,24,0.08)] ${className}`.trim()}
+      whileTap={prefersReduced ? undefined : { scale: MOTION_PRESS_SCALE }}
+      transition={prefersReduced ? { duration: 0 } : MOTION_SPRING}
+      className={`group rounded-tokenLg transition-shadow duration-base ease-expo hover:shadow-tokenLift ${className}`.trim()}
     >
       {children}
     </motion.div>
@@ -98,7 +103,7 @@ export function StaggerGroup({
       animate="visible"
       variants={{
         hidden: {},
-        visible: { transition: { staggerChildren: 0.035 } },
+        visible: { transition: { staggerChildren: MOTION_STAGGER } },
       }}
       className={className}
     >
@@ -118,7 +123,7 @@ export function StaggerItem({
     <motion.div
       variants={{
         hidden: { opacity: 0, y: 8 },
-        visible: { opacity: 1, y: 0, transition: springs.taut },
+        visible: { opacity: 1, y: 0, transition: MOTION_SPRING },
       }}
       className={className}
     >
@@ -140,8 +145,8 @@ export function SharedActivePill({
   return (
     <motion.span
       layoutId={layoutId}
-      transition={springs.taut}
-      className={`absolute inset-0 rounded-xl bg-gradient-to-r from-sky-500/12 via-blue-500/10 to-violet-500/12 ring-1 ring-sky-500/25 ${className}`.trim()}
+      transition={MOTION_SPRING}
+      className={`bg-accentSoft ring-accent/30 absolute inset-0 rounded-tokenMd ring-1 ${className}`.trim()}
       aria-hidden="true"
     />
   );
@@ -165,8 +170,8 @@ export function JourneyStageRibbon({
     <div
       className={`relative flex items-center ${
         compact
-          ? 'gap-1 rounded-full bg-[#111318] p-1 text-white shadow-sm'
-          : 'w-full flex-wrap justify-center gap-2 rounded-[20px] border border-[#E6E8EC] bg-white px-4 py-3 shadow-[0_2px_10px_rgba(17,19,24,0.03)] sm:justify-between'
+          ? 'border-border bg-surfaceRaised text-ink shadow-tokenCard gap-1 rounded-tokenFull border p-1'
+          : 'border-border bg-surface shadow-tokenCard w-full flex-wrap justify-center gap-2 rounded-tokenLg border px-4 py-3 sm:justify-between'
       }`}
       aria-label="Innovation journey stage progression"
     >
@@ -177,18 +182,26 @@ export function JourneyStageRibbon({
           preserveAspectRatio="none"
           aria-hidden="true"
         >
-          <line x1="0" y1="2" x2="400" y2="2" stroke="#E5E7EB" strokeWidth="2" strokeLinecap="round" />
+          <line
+            x1="0"
+            y1="2"
+            x2="400"
+            y2="2"
+            stroke="var(--color-border-strong)"
+            strokeWidth="2"
+            strokeLinecap="round"
+          />
           <motion.line
             x1="0"
             y1="2"
             x2="400"
             y2="2"
-            stroke="#111318"
+            stroke="var(--color-accent)"
             strokeWidth="2.5"
             strokeLinecap="round"
             initial={{ pathLength: 0 }}
             animate={{ pathLength: 1 }}
-            transition={{ duration: 0.9, ease: [0.22, 1, 0.36, 1] }}
+            transition={{ duration: MOTION_DURATIONS.hero, ease: MOTION_CURVE }}
           />
         </svg>
       )}
@@ -203,34 +216,22 @@ export function JourneyStageRibbon({
               animate={{
                 scale: isActive ? 1.03 : 1,
               }}
-              transition={springs.snappy}
-              className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold tracking-wide transition-colors ${
-                compact
-                  ? isActive
-                    ? 'bg-[#C8F352] text-[#111318] shadow-sm'
-                    : isReached
-                      ? 'bg-[#1B1F27] text-white'
-                      : 'text-slate-300'
-                  : isActive
-                    ? 'border border-[#B6E13D] bg-[#C8F352] text-[#111318] shadow-sm'
-                    : isReached
-                      ? 'border border-[#111318] bg-[#111318] text-white'
-                      : 'border border-[#E5E7EB] bg-[#F5F6F8] text-[#4B5563]'
+              transition={MOTION_SPRING}
+              className={`inline-flex items-center gap-1.5 rounded-tokenFull border px-2.5 py-1 text-[11px] font-semibold tracking-wide transition-colors duration-fast ease-expo ${
+                isActive
+                  ? 'border-transparent bg-accentSolid text-accentFg shadow-tokenCard'
+                  : isReached
+                    ? 'border-accent/30 bg-accentSoft text-accentText'
+                    : 'border-border bg-surfaceRaised text-inkMuted'
               }`}
             >
               <span
                 className={`h-1.5 w-1.5 rounded-full ${
-                  compact
-                    ? isActive
-                      ? 'bg-[#111318]'
-                      : isReached
-                        ? 'bg-[#C8F352]'
-                        : 'bg-slate-500'
-                    : isActive
-                      ? 'bg-[#111318]'
-                      : isReached
-                        ? 'bg-[#C8F352]'
-                        : 'bg-slate-400'
+                  isActive
+                    ? 'bg-accentFg'
+                    : isReached
+                      ? 'bg-accent'
+                      : 'bg-inkMuted'
                 }`}
               />
               {stage}

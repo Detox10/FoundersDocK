@@ -1,5 +1,6 @@
 'use client';
 
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
@@ -16,8 +17,12 @@ import {
 } from '@innovanta/ui';
 import { ApiErrorBanner } from '../../../../components/ApiErrorBanner';
 import { ProofMilestoneBadges } from '../../../../components/ProofMilestoneBadges';
-import { ProofPass3D } from '../../../../components/proof/ProofPass3D';
 import { ProofVisuals } from '../../../../components/profile/ProofVisuals';
+
+const ProofPass3D = dynamic(
+  () => import('../../../../components/proof/ProofPass3D').then((m) => m.ProofPass3D),
+  { ssr: false },
+);
 import { ShareProofButton } from '../../../../components/profile/ShareProofButton';
 import { useToast } from '../../../../components/ToastProvider';
 import { apiFetch, ApiClientError } from '../../../../lib/api';
