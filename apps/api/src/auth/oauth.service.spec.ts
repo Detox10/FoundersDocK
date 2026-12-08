@@ -47,18 +47,33 @@ describe('OAuthService (AES-256-GCM Token Crypto, PKCE State & Verified-Email Li
     );
   });
 
-  it('reports configured OAuth provider availability cleanly from environment variables', () => {
+  it('reports configured OAuth provider availability and generates same-origin WEB_PUBLIC_URL callback URIs', () => {
+    vi.stubEnv('NODE_ENV', 'development');
+    vi.stubEnv('WEB_PUBLIC_URL', 'https://foundersdock.vercel.app');
     vi.stubEnv('GOOGLE_CLIENT_ID', '');
     vi.stubEnv('GOOGLE_CLIENT_SECRET', '');
     vi.stubEnv('GITHUB_CLIENT_ID', 'gh-id');
     vi.stubEnv('GITHUB_CLIENT_SECRET', 'gh-secret');
 
     const service = new OAuthService({} as PrismaService, {} as AuthService);
-    expect(service.getProvidersStatus()).toEqual({ google: false, github: true });
+    expect(service.getProvidersStatus()).toEqual({
+      google: false,
+      github: true,
+      callbackUrls: {
+        google: 'https://foundersdock.vercel.app/api/v1/auth/oauth/google/callback',
+        github: 'https://foundersdock.vercel.app/api/v1/auth/oauth/github/callback',
+      },
+    });
     expect(() => service.beginGoogleAuthorization()).toThrowError(OAuthFlowError);
-    expect(service.beginGithubAuthorization().redirectUrl).toContain(
-      'https://github.com/login/oauth/authorize',
+
+    const ghAuth = service.beginGithubAuthorization();
+    expect(ghAuth.redirectUrl).toContain('https://github.com/login/oauth/authorize');
+    expect(ghAuth.redirectUrl).toContain(
+      encodeURIComponent('https://foundersdock.vercel.app/api/v1/auth/oauth/github/callback'),
     );
+
+    vi.stubEnv('NODE_ENV', 'production');
+    expect(service.getProvidersStatus()).toEqual({ google: false, github: true });
   });
 
   it('links verified email to an existing active user and rejects unverified OAuth emails', async () => {

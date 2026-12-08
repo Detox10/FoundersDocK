@@ -398,6 +398,11 @@ export const apiEnvSchema = z
       .trim()
       .optional()
       .transform((v) => (v && v.length > 0 ? v.replace(/\/+$/, '') : 'http://localhost:3000')),
+    OAUTH_CALLBACK_BASE_URL: z
+      .string()
+      .trim()
+      .optional()
+      .transform((v) => (v && v.length > 0 ? v.replace(/\/+$/, '') : undefined)),
   })
   .superRefine((env, ctx) => {
     if (env.NODE_ENV === 'production') {

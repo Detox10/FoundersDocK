@@ -53,6 +53,7 @@ function sanitizeRefHandle(raw: string | null | undefined): string {
 const OAUTH_ERROR_MESSAGES: Record<string, string> = {
   provider_not_configured: 'One-click social sign-in is currently unavailable. Please continue with email.',
   oauth_cancelled: 'Sign-in with your provider was cancelled. Retry below or use email sign-in.',
+  access_denied: 'Permission was denied during social sign-in. Retry below or continue with email.',
   invalid_state: 'Your sign-in session expired before returning. Please try again.',
   email_not_verified: 'Your provider account must have a verified email address to sign in.',
   account_disabled: 'This account is inactive or unavailable.',
@@ -146,7 +147,11 @@ export default function AuthPage() {
   const [submitting, setSubmitting] = useState(false);
   const [errorObj, setErrorObj] = useState<unknown>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [providers, setProviders] = useState<{ google: boolean; github: boolean }>({
+  const [providers, setProviders] = useState<{
+    google: boolean;
+    github: boolean;
+    callbackUrls?: { google: string; github: string };
+  }>({
     google: false,
     github: false,
   });
@@ -204,7 +209,11 @@ export default function AuthPage() {
       window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1',
     );
     let active = true;
-    apiFetch<{ google: boolean; github: boolean }>('/auth/providers')
+    apiFetch<{
+      google: boolean;
+      github: boolean;
+      callbackUrls?: { google: string; github: string };
+    }>('/auth/providers')
       .then((res) => {
         if (active) setProviders(res);
       })
@@ -632,6 +641,17 @@ export default function AuthPage() {
                 <p className="rounded-xl border border-[#E5E7EB] bg-[#F6F7F8] px-3 py-2 text-xs text-[#525866]">
                   {oauthNotice}
                 </p>
+              ) : null}
+              {isLocalhost && (!providers.google || !providers.github) && providers.callbackUrls ? (
+                <details className="rounded-xl border border-[#E5E7EB] bg-[#F8FAFC] px-3 py-2 text-xs text-[#525866]">
+                  <summary className="cursor-pointer font-medium text-[#111318]">
+                    Local OAuth callback URLs (dev setup)
+                  </summary>
+                  <div className="mt-2 space-y-1 font-mono text-[11px] text-[#374151]">
+                    <p className="break-all">Google: {providers.callbackUrls.google}</p>
+                    <p className="break-all">GitHub: {providers.callbackUrls.github}</p>
+                  </div>
+                </details>
               ) : null}
               <div className="relative flex items-center py-1">
                 <div className="flex-grow border-t border-[#E5E7EB]" />

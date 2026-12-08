@@ -46,6 +46,7 @@ export class OAuthFlowError extends Error {
     public readonly reasonCode:
       | 'provider_not_configured'
       | 'oauth_cancelled'
+      | 'access_denied'
       | 'invalid_state'
       | 'email_not_verified'
       | 'account_disabled'
@@ -87,24 +88,45 @@ export class OAuthService {
       .digest();
   }
 
-  getPublicUrls(): { apiUrl: string; webUrl: string } {
+  getPublicUrls(): { apiUrl: string; webUrl: string; callbackBaseUrl: string } {
     const apiRaw = process.env.API_PUBLIC_URL?.trim();
     const webRaw = process.env.WEB_PUBLIC_URL?.trim();
     const fallbackOrigin = process.env.WEB_ORIGIN?.split(',')[0]?.trim();
+    const webUrl = (webRaw || fallbackOrigin || 'http://localhost:3000').replace(/\/+$/, '');
+    const callbackOverride = process.env.OAUTH_CALLBACK_BASE_URL?.trim();
     return {
       apiUrl: (apiRaw || 'http://localhost:4000').replace(/\/+$/, ''),
-      webUrl: (webRaw || fallbackOrigin || 'http://localhost:3000').replace(/\/+$/, ''),
+      webUrl,
+      callbackBaseUrl: (callbackOverride || webUrl).replace(/\/+$/, ''),
     };
   }
 
-  getProvidersStatus(): { google: boolean; github: boolean } {
+  getCallbackUrl(provider: OAuthProvider): string {
+    const { callbackBaseUrl } = this.getPublicUrls();
+    return `${callbackBaseUrl}/api/v1/auth/oauth/${provider}/callback`;
+  }
+
+  getProvidersStatus(): {
+    google: boolean;
+    github: boolean;
+    callbackUrls?: { google: string; github: string };
+  } {
+    const google = Boolean(
+      process.env.GOOGLE_CLIENT_ID?.trim() && process.env.GOOGLE_CLIENT_SECRET?.trim(),
+    );
+    const github = Boolean(
+      process.env.GITHUB_CLIENT_ID?.trim() && process.env.GITHUB_CLIENT_SECRET?.trim(),
+    );
+    if (process.env.NODE_ENV === 'production') {
+      return { google, github };
+    }
     return {
-      google: Boolean(
-        process.env.GOOGLE_CLIENT_ID?.trim() && process.env.GOOGLE_CLIENT_SECRET?.trim(),
-      ),
-      github: Boolean(
-        process.env.GITHUB_CLIENT_ID?.trim() && process.env.GITHUB_CLIENT_SECRET?.trim(),
-      ),
+      google,
+      github,
+      callbackUrls: {
+        google: this.getCallbackUrl('google'),
+        github: this.getCallbackUrl('github'),
+      },
     };
   }
 
@@ -227,11 +249,10 @@ export class OAuthService {
       throw new OAuthFlowError('provider_not_configured');
     }
 
-    const { apiUrl } = this.getPublicUrls();
     const { state, codeChallenge, cookieValue } = this.createSignedState('google', true);
     const params = new URLSearchParams({
       client_id: clientId,
-      redirect_uri: `${apiUrl}/api/v1/auth/oauth/google/callback`,
+      redirect_uri: this.getCallbackUrl('google'),
       response_type: 'code',
       scope: 'openid email profile',
       state,
@@ -253,11 +274,10 @@ export class OAuthService {
       throw new OAuthFlowError('provider_not_configured');
     }
 
-    const { apiUrl } = this.getPublicUrls();
     const { state, cookieValue } = this.createSignedState('github', false);
     const params = new URLSearchParams({
       client_id: clientId,
-      redirect_uri: `${apiUrl}/api/v1/auth/oauth/github/callback`,
+      redirect_uri: this.getCallbackUrl('github'),
       scope: 'read:user user:email',
       state,
     });
@@ -276,7 +296,7 @@ export class OAuthService {
     userAgent?: string;
   }): Promise<{ token: string; redirectTo: string }> {
     if (params.error) {
-      throw new OAuthFlowError('oauth_cancelled');
+      throw new OAuthFlowError(params.error === 'access_denied' ? 'access_denied' : 'oauth_cancelled');
     }
     const verifiedState = this.verifySignedState('google', params.cookieValue, params.state);
     if (!params.code || !verifiedState.codeVerifier) {
@@ -289,7 +309,6 @@ export class OAuthService {
       throw new OAuthFlowError('provider_not_configured');
     }
 
-    const { apiUrl } = this.getPublicUrls();
     const tokenRes = await fetch('https://oauth2.googleapis.com/token', {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
@@ -297,7 +316,7 @@ export class OAuthService {
         code: params.code,
         client_id: clientId,
         client_secret: clientSecret,
-        redirect_uri: `${apiUrl}/api/v1/auth/oauth/google/callback`,
+        redirect_uri: this.getCallbackUrl('google'),
         grant_type: 'authorization_code',
         code_verifier: verifiedState.codeVerifier,
       }).toString(),
@@ -355,7 +374,7 @@ export class OAuthService {
     userAgent?: string;
   }): Promise<{ token: string; redirectTo: string }> {
     if (params.error) {
-      throw new OAuthFlowError('oauth_cancelled');
+      throw new OAuthFlowError(params.error === 'access_denied' ? 'access_denied' : 'oauth_cancelled');
     }
     this.verifySignedState('github', params.cookieValue, params.state);
     if (!params.code) {
@@ -368,7 +387,6 @@ export class OAuthService {
       throw new OAuthFlowError('provider_not_configured');
     }
 
-    const { apiUrl } = this.getPublicUrls();
     const tokenRes = await fetch('https://github.com/login/oauth/access_token', {
       method: 'POST',
       headers: {
@@ -379,7 +397,7 @@ export class OAuthService {
         client_id: clientId,
         client_secret: clientSecret,
         code: params.code,
-        redirect_uri: `${apiUrl}/api/v1/auth/oauth/github/callback`,
+        redirect_uri: this.getCallbackUrl('github'),
       }),
     });
     if (!tokenRes.ok) {
