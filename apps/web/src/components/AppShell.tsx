@@ -17,6 +17,7 @@ import { Badge, Modal, StateNotice, TableRowSkeleton } from '@innovanta/ui';
 import { siteConfig } from '../config/site';
 import { apiFetch, formatApiError } from '../lib/api';
 import { OrbitalNavHub } from './OrbitalNavHub';
+import { ThemeToggle } from './ThemeToggle';
 import { ToastProvider, useToast } from './ToastProvider';
 
 interface CommandEntry {
@@ -464,6 +465,8 @@ function ShellInner({ children }: { children: ReactNode }) {
                 <User className="h-3.5 w-3.5" aria-hidden="true" />
                 <span className="hidden sm:inline">Account</span>
               </Link>
+
+              <ThemeToggle />
             </div>
           </div>
         </header>

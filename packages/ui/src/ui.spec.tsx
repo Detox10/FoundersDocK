@@ -20,14 +20,16 @@ import {
 } from './index';
 
 describe('@innovanta/ui Design System & Skeleton Primitives (UI-001)', () => {
-  it('exports Modern Bento surface tokens and calibrated spring presets', () => {
-    expect(colors.canvas).toBe('#F5F6F8');
-    expect(colors.surface).toBe('#FFFFFF');
-    expect(colors.textPrimary).toBe('#111318');
-    expect(colors.obsidian).toBe('#111318');
-    expect(colors.lime).toBe('#C8F352');
+  it('exports CSS-variable design tokens and calibrated spring presets', () => {
+    expect(colors.bg).toBe('var(--color-bg)');
+    expect(colors.canvas).toBe('var(--color-bg)');
+    expect(colors.surface).toBe('var(--color-surface)');
+    expect(colors.text).toBe('var(--color-text)');
+    expect(colors.accent).toBe('var(--color-accent)');
+    expect(colors.proof).toBe('var(--color-proof)');
     expect(springs.taut.type).toBe('spring');
-    expect(springs.taut.stiffness).toBeGreaterThan(300);
+    expect(springs.taut.stiffness).toBe(260);
+    expect(springs.taut.damping).toBe(28);
   });
 
   it('renders Avatar initials fallback cleanly without synthetic images', () => {

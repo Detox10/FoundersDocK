@@ -1,4 +1,4 @@
-export { colors, journeyStageLabels, springs } from './tokens';
+export { colors, journeyStageLabels, motion, radii, shadows, spacing, springs } from './tokens';
 export { Button, type ButtonProps, type ButtonSize, type ButtonVariant } from './components/Button';
 export { Card, type CardProps, type CardTone } from './components/Card';
 export { Badge, type BadgeProps, type BadgeTone } from './components/Badge';

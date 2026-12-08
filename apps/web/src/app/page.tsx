@@ -15,6 +15,7 @@ import { Badge, Button, Card } from '@innovanta/ui';
 import type { JourneyStage } from '@innovanta/types';
 import { HeroValidationSandbox } from '../components/home/HeroValidationSandbox';
 import { CalmReveal, InteractiveSurface, JourneyStageRibbon } from '../components/motion/MotionSystem';
+import { ThemeToggle } from '../components/ThemeToggle';
 
 const STAGES: {
   stage: JourneyStage;
@@ -92,11 +93,11 @@ function HeroPixelEmblem() {
 export default function HomePage() {
   return (
     <div className="fdk-ambient-canvas min-h-screen text-[#111318]">
-      <header className="fdk-glass-light sticky top-0 z-20 border-b border-zinc-200/70">
-        <div className="mx-auto flex h-14 max-w-[1200px] items-center justify-between gap-4 px-4 sm:px-6 md:px-8">
+      <header className="fdk-glass-light sticky top-0 z-20 border-b border-border">
+        <div className="mx-auto flex h-14 max-w-[1200px] items-center justify-between gap-2 px-3 sm:gap-4 sm:px-6 md:px-8">
           <Link
             href="/"
-            className="inline-flex min-h-[38px] items-center gap-2.5 rounded-full px-1 font-semibold tracking-tight text-[#111318]"
+            className="inline-flex min-h-[38px] shrink-0 items-center gap-2 rounded-full px-1 font-semibold tracking-tight text-ink sm:gap-2.5"
           >
             <span className="inline-flex h-7 w-7 items-center justify-center rounded-xl bg-[#111318] text-[#C8F352]">
               <svg viewBox="0 0 16 16" width="14" height="14" shapeRendering="crispEdges" aria-hidden="true">
@@ -128,16 +129,18 @@ export default function HomePage() {
             ))}
           </nav>
 
-          <div className="flex items-center gap-2">
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+            <ThemeToggle />
             <Link
               href="/auth"
-              className="inline-flex min-h-[38px] items-center rounded-full px-3 text-sm font-medium text-[#111318] transition-colors hover:bg-white"
+              className="inline-flex min-h-[38px] items-center whitespace-nowrap rounded-full px-2.5 text-xs font-medium text-ink transition-colors hover:bg-surface sm:px-3 sm:text-sm"
             >
               Sign in
             </Link>
-            <Link href="/validate">
-              <Button size="sm" variant="primary">
-                Start Validating
+            <Link href="/validate" className="shrink-0">
+              <Button size="sm" variant="primary" className="whitespace-nowrap px-3 sm:px-4">
+                <span className="sm:hidden">Validate</span>
+                <span className="hidden sm:inline">Start Validating</span>
               </Button>
             </Link>
           </div>

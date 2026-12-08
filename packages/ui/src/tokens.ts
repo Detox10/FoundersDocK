@@ -1,38 +1,87 @@
 /**
- * FoundersDocK Design Tokens — Modern Bento SaaS Aesthetic:
- * crisp off-white canvas (#F5F6F8), pure-white rounded-[24px] cards (#FFFFFF),
- * deep obsidian primary pills/panels (#111318), electric lime hero accent (#C8F352),
- * and restrained pastel KPI surfaces paired with high-contrast #111318 ink.
+ * FoundersDocK Design Tokens — Single-Source CSS Variable References.
+ * All concrete color, radius, spacing, shadow, duration, and easing values live
+ * in `apps/web/src/styles/tokens.css`.
  */
 
 export const colors = {
-  canvas: '#F5F6F8',
-  surface: '#FFFFFF',
-  surfaceMuted: '#EEF0F4',
-  textPrimary: '#111318',
-  textSecondary: '#4B5563',
-  border: '#E5E7EB',
-  obsidian: '#111318',
-  obsidianSoft: '#1B1F27',
-  lime: '#C8F352',
-  limeSoft: '#E3FA9C',
-  pastelLavender: '#EAE4FF',
-  pastelSky: '#DFF2FF',
-  pastelBlush: '#FDE7EF',
-  pastelSand: '#FEF0D7',
-  brandBlue: '#0284C7',
-  brandBlueVibrant: '#2563EB',
-  brandLavender: '#7C3AED',
-  brandCyan: '#06B6D4',
-  success: '#0F766E',
-  warning: '#B45309',
-  error: '#B91C1C',
+  bg: 'var(--color-bg)',
+  surface: 'var(--color-surface)',
+  surfaceRaised: 'var(--color-surface-raised)',
+  surfaceGlass: 'var(--color-surface-glass)',
+  border: 'var(--color-border)',
+  borderStrong: 'var(--color-border-strong)',
+  text: 'var(--color-text)',
+  textMuted: 'var(--color-text-muted)',
+  accent: 'var(--color-accent)',
+  accentHover: 'var(--color-accent-hover)',
+  accentSolid: 'var(--color-accent-solid)',
+  accentText: 'var(--color-accent-text)',
+  accentFg: 'var(--color-accent-fg)',
+  accentSoft: 'var(--color-accent-soft)',
+  accentGlow: 'var(--color-accent-glow)',
+  proof: 'var(--color-proof)',
+  proofText: 'var(--color-proof-text)',
+  proofSoft: 'var(--color-proof-soft)',
+  warning: 'var(--color-warning)',
+  warningSoft: 'var(--color-warning-soft)',
+  danger: 'var(--color-danger)',
+  dangerText: 'var(--color-danger-text)',
+  dangerSoft: 'var(--color-danger-soft)',
+
+  // Legacy semantic aliases mapped strictly to CSS variables (zero hex duplication)
+  canvas: 'var(--color-bg)',
+  surfaceMuted: 'var(--color-surface-raised)',
+  textPrimary: 'var(--color-text)',
+  textSecondary: 'var(--color-text-muted)',
+  obsidian: 'var(--color-surface-raised)',
+  obsidianSoft: 'var(--color-surface)',
+  lime: 'var(--color-accent)',
+  limeSoft: 'var(--color-accent-soft)',
+  success: 'var(--color-proof)',
+  error: 'var(--color-danger)',
+} as const;
+
+export const radii = {
+  md: 'var(--radius-md)',
+  lg: 'var(--radius-lg)',
+  full: 'var(--radius-full)',
+} as const;
+
+export const spacing = {
+  1: 'var(--space-1)',
+  2: 'var(--space-2)',
+  3: 'var(--space-3)',
+  4: 'var(--space-4)',
+  5: 'var(--space-5)',
+  6: 'var(--space-6)',
+  8: 'var(--space-8)',
+  12: 'var(--space-12)',
+} as const;
+
+export const shadows = {
+  hairline: 'var(--shadow-hairline)',
+  card: 'var(--shadow-card)',
+  lift: 'var(--shadow-lift)',
+  glass: 'var(--shadow-glass)',
+} as const;
+
+export const motion = {
+  easing: 'var(--ease-out-expo)',
+  durations: {
+    fast: 'var(--duration-fast)',
+    base: 'var(--duration-base)',
+    slow: 'var(--duration-slow)',
+    hero: 'var(--duration-hero)',
+  },
+  stagger: 'var(--motion-stagger)',
+  pressScale: 0.98,
 } as const;
 
 export const springs = {
-  taut: { type: 'spring' as const, stiffness: 420, damping: 34, mass: 0.8 },
-  snappy: { type: 'spring' as const, stiffness: 520, damping: 38, mass: 0.7 },
-  gentle: { type: 'spring' as const, stiffness: 280, damping: 30, mass: 1 },
+  taut: { type: 'spring' as const, stiffness: 260, damping: 28, mass: 0.9 },
+  snappy: { type: 'spring' as const, stiffness: 260, damping: 28, mass: 0.75 },
+  gentle: { type: 'spring' as const, stiffness: 260, damping: 28, mass: 1 },
 } as const;
 
 export const journeyStageLabels = {
