@@ -1,7 +1,16 @@
-# FoundersDocK — Release Notes (`v0.2.0` & `v0.1.0-beta.1` Rollback)
+# FoundersDocK — Release Notes (`v0.3.0`, `v0.2.0` & `v0.1.0-beta.1` Rollback)
 
-- **Current Production Release (`main`):** `v0.2.0` — **FoundersDocK** (`2026-12-05`)
-- **Rollback Snapshot Branch:** `release/v0.1.0-beta.1` (`f0a4394`, preserved on `origin`)
+- **Current Production Release (`main`):** `v0.3.0` — **FoundersDocK** (`2026-12-08`, tag `v0.3.0`)
+- **Backup & Rollback Refs (Preserved Intact):** `backup/ui-v0.2.0-bento` (`22b9004`), `ui-backup-v0.2.0` (`74cf9a3`), and `release/v0.1.0-beta.1` (`f0a4394`)
+
+---
+
+## What's New in `v0.3.0` (**FoundersDocK**)
+- **Circular `<OrbitalNavHub />`, Plain-English `<InfoTooltip />` & GPU Spring Motion (`FDK-UX-004`, `FDK-UX-005`):** Replaced the traditional left sidebar with an interactive Obsidian `#111318` + Electric Lime `#C8F352` Orbital Hub, added plain-English hover/tap-to-pin tooltips for non-technical founders, tightened Bento grid alignment, and added CSS spring micro-interactions respecting `prefers-reduced-motion`.
+- **Shareable Validation Reports, Readiness Score & Trust Seals (`FDK-GROWTH-001`, `FDK-TRUST-001`):** Public `/report/[campaignId]` scorecards (`0–100` Readiness Score), XML-safe GitHub README SVG badges, `safePublicUrlSchema` SSRF/XSS filtering, Active Sessions control (`/profile` -> Security), HMAC-SHA256 Proof Seals (`FDK-XXXX-XXXX-XXXX`), and deterministic Smart Triage clustering.
+- **Give-to-Get Credits, Verified Referrals, Emails & Cohorts (`FDK-RETENTION-001`, `FDK-ENGINE-001`, `FDK-COHORT-001`):** Atomic `CreditLedger` (`creditBalance @default(2)`), `?ref=` single-payout referral rewards, weekly streak momentum + action cues, Resend email notifications & weekly digest worker, and `/cohorts` + `/cohorts/[slug]` public Judge Leaderboard.
+- **Fast Auth, Duplicate Protection, Google/GitHub OAuth 2.0 & 1-Click GitHub Project Sync (`FDK-AUTH-002`, `FDK-OAUTH-001`, `FDK-REL-003`):** Case-insensitive duplicate `409` protection + recovery actions, OWASP Argon2id fast login (`m=19456,t=2,p=1`), PKCE Google + read-only `read:user user:email` GitHub OAuth with AES-256-GCM token encryption at rest, `<GithubImportModal />` project sync in `/workspace`, multi-origin Socket.IO `WEB_ORIGIN` handling, and clean prod hiding of unconfigured OAuth buttons.
+- **4 Strictly Additive Prisma Migrations (`10` total):** `20261206165446_add_credits_and_email_prefs`, `20261206212344_add_credits_and_referrals`, `20261206213258_add_cohorts`, and `20261207062011_add_oauth_accounts` (zero `DROP TABLE` or `DROP COLUMN`; idempotently applied on Render via `apps/api/Dockerfile`).
 
 ---
 

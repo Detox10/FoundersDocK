@@ -253,17 +253,23 @@ export default function MessagesPage() {
         title="Messages"
         description="Coordinate sprints, product feedback, and direct builder threads in real time."
         badge={
-          <Badge tone={realtimeStatus === 'connected' ? 'lime' : 'neutral'}>
-            <span
-              aria-hidden="true"
-              className={`h-2 w-2 rounded-full ${
-                realtimeStatus === 'connected'
-                  ? 'animate-pulse bg-emerald-600 motion-reduce:animate-none'
-                  : 'bg-[#6B7280]'
-              }`}
-            />
-            <span>{realtimeStatus === 'connected' ? 'Live' : 'Auto-sync / Offline'}</span>
-          </Badge>
+          realtimeStatus === 'connected' ? (
+            <Badge tone="lime">
+              <span
+                aria-hidden="true"
+                className="h-2 w-2 rounded-full animate-pulse bg-emerald-600 motion-reduce:animate-none"
+              />
+              <span>Live</span>
+            </Badge>
+          ) : (
+            <Badge tone={error ? 'warning' : 'neutral'}>
+              <span
+                aria-hidden="true"
+                className={`h-2 w-2 rounded-full ${error ? 'bg-amber-600' : 'bg-[#6B7280]'}`}
+              />
+              <span>{error ? 'Connection paused' : 'Syncing'}</span>
+            </Badge>
+          )
         }
       />
 
@@ -283,8 +289,8 @@ export default function MessagesPage() {
             />
           )}
 
-          <div className="grid gap-5 lg:grid-cols-[360px_minmax(0,1fr)]">
-            <div className="space-y-4">
+          <div className="grid grid-cols-1 gap-5 lg:grid-cols-[360px_minmax(0,1fr)]">
+            <div className="min-w-0 space-y-4">
               <Card className="space-y-3.5">
                 <div className="flex items-center gap-2">
                   <Users className="h-4 w-4 text-[#111318]" aria-hidden="true" />
@@ -405,7 +411,7 @@ export default function MessagesPage() {
               </Card>
             </div>
 
-            <Card className="flex min-h-[460px] flex-col justify-between gap-4">
+            <Card className="flex min-h-[460px] min-w-0 flex-col justify-between gap-4">
               <div className="space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E6E8EC] pb-3.5">
                   <div className="flex min-w-0 items-center gap-2.5">
@@ -425,9 +431,15 @@ export default function MessagesPage() {
                       </p>
                     </div>
                   </div>
-                  <Badge tone={realtimeStatus === 'connected' ? 'lime' : 'neutral'} dot>
-                    {realtimeStatus === 'connected' ? 'Realtime Synced' : 'Polling Fallback'}
-                  </Badge>
+                  {realtimeStatus === 'connected' ? (
+                    <Badge tone="lime" dot>
+                      Live
+                    </Badge>
+                  ) : error ? (
+                    <Badge tone="warning" dot>
+                      Connection paused
+                    </Badge>
+                  ) : null}
                 </div>
 
                 {!selectedId ? (

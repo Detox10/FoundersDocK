@@ -231,3 +231,266 @@ export interface ValidationLeaderboardResponse {
   items: ValidationLeaderboardEntry[];
   limit: number;
 }
+
+export type ReadinessBand = 'Early' | 'Improving' | 'Launch Ready';
+
+export interface CampaignReportStats {
+  totalMissions: number;
+  coveredMissions: number;
+  totalSubmissions: number;
+  helpfulCount: number;
+  blockerCount: number;
+  shippedFixes: number;
+  verifiedRetests: number;
+}
+
+export interface CampaignReportSeverityBreakdown {
+  LOW: number;
+  MEDIUM: number;
+  HIGH: number;
+  CRITICAL: number;
+}
+
+export interface CampaignReportFindingDto {
+  id: string;
+  severity: FeedbackSeverity;
+  findings: string;
+  createdAt: string;
+  missionTitle: string | null;
+  tester: ValidationPublicUser;
+}
+
+export interface CampaignReportTimelineItemDto {
+  id: string;
+  title: string;
+  description: string;
+  releaseUrl: string | null;
+  shippedAt: string;
+  retestedAt: string | null;
+  retestNote: string | null;
+  retestedBy: ValidationPublicUser | null;
+  submission: {
+    id: string;
+    findings: string;
+    severity: FeedbackSeverity;
+    tester: ValidationPublicUser;
+  } | null;
+}
+
+export interface ValidationTrustProofDto {
+  fingerprint: string;
+  uniqueTesters: number;
+  checks: string[];
+  issuedAt: string;
+}
+
+export interface ValidationCampaignReportResponse {
+  campaign: {
+    id: string;
+    title: string;
+    summary: string;
+    targetUrl: string | null;
+    status: CampaignStatus;
+    publishedAt: string | null;
+    closedAt: string | null;
+    createdAt: string;
+  };
+  project: {
+    id: string;
+    name: string;
+    slug: string;
+    stage: string;
+    isPrivate: boolean;
+  };
+  readinessScore: number;
+  readinessBand: ReadinessBand;
+  stats: CampaignReportStats;
+  severityBreakdown: CampaignReportSeverityBreakdown;
+  topFindings: CampaignReportFindingDto[];
+  timeline: CampaignReportTimelineItemDto[];
+  trustProof: ValidationTrustProofDto;
+}
+
+export interface VerifyCampaignProofResponse {
+  valid: boolean;
+  fingerprint: string;
+  readinessScore: number;
+  verifiedRetests: number;
+  uniqueTesters: number;
+  message: string;
+}
+
+export type SmartTriageSeverity = 'BLOCKER' | 'MAJOR' | 'MINOR' | 'PRAISE';
+
+export interface SmartTriagePriorityItemDto {
+  title: string;
+  severity: SmartTriageSeverity;
+  rawSeverity: FeedbackSeverity;
+  reportsCount: number;
+  missionTitle: string | null;
+  status: SubmissionStatus;
+  recommendedStep: string;
+}
+
+export interface ValidationCampaignTriageResponse {
+  engine: 'deterministic-local';
+  totalSubmissions: number;
+  uniqueIssuesCount: number;
+  duplicatesMerged: number;
+  bottleneckMission: {
+    id: string;
+    title: string;
+    openFindingsCount: number;
+  } | null;
+  projectedReadinessGain: number;
+  prioritizedFixes: SmartTriagePriorityItemDto[];
+}
+
+export interface AuthSessionItemDto {
+  id: string;
+  deviceLabel: string;
+  userAgent: string | null;
+  lastSeenAt: string;
+  expiresAt: string;
+  createdAt: string;
+  isCurrent: boolean;
+}
+
+export interface RevokeOtherSessionsResponse {
+  ok: boolean;
+  revokedCount: number;
+}
+
+export interface CreditLedgerItemDto {
+  id: string;
+  userId: string;
+  delta: number;
+  reason: string;
+  referenceType: string | null;
+  referenceId: string | null;
+  createdAt: string;
+}
+
+export interface ValidationCreditsResponse {
+  balance: number;
+  referralCount: number;
+  ledger: CreditLedgerItemDto[];
+}
+
+export interface ValidationMomentumNextActionDto {
+  title: string;
+  description: string;
+  ctaLabel: string;
+  href: string;
+  rewardBadge: string;
+}
+
+export interface ValidationMomentumResponse {
+  pendingReviewsCount: number;
+  pendingRetestsCount: number;
+  activeWeeksStreak: number;
+  creditBalance: number;
+  nextBestAction: ValidationMomentumNextActionDto;
+}
+
+export interface EmailPreferencesResponse {
+  emailDigestOptIn: boolean;
+}
+
+export interface WeeklyDigestSummaryResponse {
+  userId: string;
+  emailDigestOptIn: boolean;
+  periodDays: number;
+  newReputationPoints: number;
+  newCreditsEarned: number;
+  creditBalance: number;
+  openCampaignsNeedingTesters: Array<{
+    id: string;
+    title: string;
+    projectName: string;
+    missionsCount: number;
+  }>;
+  pendingRetests: Array<{
+    improvementId: string;
+    campaignId: string;
+    title: string;
+    projectName: string;
+  }>;
+}
+
+export interface WeeklyDigestPreviewResponse {
+  sent: boolean;
+  subject: string;
+  previewText: string;
+  summary: WeeklyDigestSummaryResponse;
+}
+
+export interface CohortSummaryDto {
+  id: string;
+  slug: string;
+  name: string;
+  organization: string;
+  description: string | null;
+  inviteCode: string | null;
+  ownerId: string;
+  isOwner: boolean;
+  teamsCount: number;
+  createdAt: string;
+}
+
+export interface CohortListResponse {
+  items: CohortSummaryDto[];
+}
+
+export interface CohortLeaderboardTeamDto {
+  projectId: string;
+  projectTitle: string;
+  projectSlug: string;
+  stage: string;
+  ownerUsername: string | null;
+  ownerDisplayName: string;
+  latestCampaignId: string | null;
+  readinessScore: number;
+  totalFindings: number;
+  helpfulFindings: number;
+  shippedFixes: number;
+  verifiedRetests: number;
+  reportHref: string | null;
+}
+
+export interface CohortDetailStatsDto {
+  teamsCount: number;
+  activeSprints: number;
+  totalFindings: number;
+  helpfulFindings: number;
+  shippedFixes: number;
+  verifiedRetests: number;
+  avgReadinessScore: number;
+}
+
+export interface CohortDetailResponse {
+  cohort: {
+    id: string;
+    slug: string;
+    name: string;
+    organization: string;
+    description: string | null;
+    inviteCode: string | null;
+    ownerId: string;
+    isOwner: boolean;
+    createdAt: string;
+  };
+  stats: CohortDetailStatsDto;
+  teams: CohortLeaderboardTeamDto[];
+}
+
+export interface JoinCohortResponse {
+  joined: boolean;
+  alreadyJoined: boolean;
+  cohort: {
+    id: string;
+    slug: string;
+    name: string;
+    organization: string;
+  };
+}

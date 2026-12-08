@@ -2,6 +2,7 @@ import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { AuthModule } from './auth/auth.module';
+import { CohortsModule } from './cohorts/cohorts.module';
 import { CsrfGuard } from './auth/csrf.guard';
 import { CacheModule } from './cache/cache.module';
 import { RedisThrottlerStorage } from './cache/redis-throttler.storage';
@@ -52,6 +53,7 @@ import { ValidationModule } from './validation/validation.module';
     SearchModule,
     RealtimeModule,
     ValidationModule,
+    CohortsModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: ThrottlerGuard },

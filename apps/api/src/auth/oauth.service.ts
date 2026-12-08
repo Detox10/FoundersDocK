@@ -1,0 +1,593 @@
+import {
+  Inject,
+  Injectable,
+  InternalServerErrorException,
+  UnauthorizedException,
+} from '@nestjs/common';
+import {
+  createCipheriv,
+  createDecipheriv,
+  createHash,
+  createHmac,
+  randomBytes,
+  timingSafeEqual,
+} from 'node:crypto';
+import { safePublicUrlSchema } from '@innovanta/validators';
+import { PrismaService } from '../prisma/prisma.service';
+import { AuthService } from './auth.service';
+
+export type OAuthProvider = 'google' | 'github';
+
+interface OAuthStatePayload {
+  provider: OAuthProvider;
+  state: string;
+  codeVerifier?: string;
+  exp: number;
+}
+
+interface VerifiedOAuthProfile {
+  provider: OAuthProvider;
+  providerAccountId: string;
+  providerUsername?: string;
+  email: string;
+  displayName: string;
+  avatarUrl?: string;
+  bio?: string;
+  portfolioUrl?: string;
+  accessTokenEnc?: string;
+}
+
+export const OAUTH_STATE_COOKIE_NAME = 'innovanta_oauth_state';
+const OAUTH_STATE_TTL_MS = 10 * 60 * 1000;
+const DELETED_EMAIL_SUFFIX = '@deleted.foundersdock.invalid';
+
+export class OAuthFlowError extends Error {
+  constructor(
+    public readonly reasonCode:
+      | 'provider_not_configured'
+      | 'oauth_cancelled'
+      | 'invalid_state'
+      | 'email_not_verified'
+      | 'account_disabled'
+      | 'oauth_failed',
+    message?: string,
+  ) {
+    super(message ?? reasonCode);
+    this.name = 'OAuthFlowError';
+  }
+}
+
+@Injectable()
+export class OAuthService {
+  constructor(
+    @Inject(PrismaService) private readonly prisma: PrismaService,
+    @Inject(AuthService) private readonly authService: AuthService,
+  ) {}
+
+  private getSecretBase(): string {
+    const configured = process.env.SESSION_SECRET?.trim();
+    if (configured) {
+      return configured;
+    }
+    if (process.env.NODE_ENV === 'production') {
+      throw new InternalServerErrorException('SESSION_SECRET is not configured.');
+    }
+    return 'dev-local-fallback-proof-secret';
+  }
+
+  private getAesKey(): Buffer {
+    return createHash('sha256')
+      .update(`foundersdock:oauth-token:v1:${this.getSecretBase()}`)
+      .digest();
+  }
+
+  private getStateHmacKey(): Buffer {
+    return createHash('sha256')
+      .update(`foundersdock:oauth-state:v1:${this.getSecretBase()}`)
+      .digest();
+  }
+
+  getPublicUrls(): { apiUrl: string; webUrl: string } {
+    const apiRaw = process.env.API_PUBLIC_URL?.trim();
+    const webRaw = process.env.WEB_PUBLIC_URL?.trim();
+    const fallbackOrigin = process.env.WEB_ORIGIN?.split(',')[0]?.trim();
+    return {
+      apiUrl: (apiRaw || 'http://localhost:4000').replace(/\/+$/, ''),
+      webUrl: (webRaw || fallbackOrigin || 'http://localhost:3000').replace(/\/+$/, ''),
+    };
+  }
+
+  getProvidersStatus(): { google: boolean; github: boolean } {
+    return {
+      google: Boolean(
+        process.env.GOOGLE_CLIENT_ID?.trim() && process.env.GOOGLE_CLIENT_SECRET?.trim(),
+      ),
+      github: Boolean(
+        process.env.GITHUB_CLIENT_ID?.trim() && process.env.GITHUB_CLIENT_SECRET?.trim(),
+      ),
+    };
+  }
+
+  encryptToken(plaintext: string): string {
+    const iv = randomBytes(12);
+    const cipher = createCipheriv('aes-256-gcm', this.getAesKey(), iv);
+    const encrypted = Buffer.concat([cipher.update(plaintext, 'utf8'), cipher.final()]);
+    const tag = cipher.getAuthTag();
+    return `v1:${iv.toString('base64url')}:${tag.toString('base64url')}:${encrypted.toString('base64url')}`;
+  }
+
+  decryptToken(ciphertext: string): string {
+    const parts = ciphertext.split(':');
+    if (parts.length !== 4 || parts[0] !== 'v1') {
+      throw new Error('Malformed encrypted OAuth token.');
+    }
+    const [, ivB64, tagB64, dataB64] = parts as [string, string, string, string];
+    const iv = Buffer.from(ivB64, 'base64url');
+    const tag = Buffer.from(tagB64, 'base64url');
+    const data = Buffer.from(dataB64, 'base64url');
+    const decipher = createDecipheriv('aes-256-gcm', this.getAesKey(), iv);
+    decipher.setAuthTag(tag);
+    return Buffer.concat([decipher.update(data), decipher.final()]).toString('utf8');
+  }
+
+  serializeStateCookie(value: string, maxAgeSeconds: number): string {
+    const isProd = process.env.NODE_ENV === 'production';
+    const attrs = [
+      `${OAUTH_STATE_COOKIE_NAME}=${encodeURIComponent(value)}`,
+      'Path=/',
+      'HttpOnly',
+      'SameSite=Lax',
+      `Max-Age=${maxAgeSeconds}`,
+    ];
+    if (isProd) {
+      attrs.push('Secure');
+    }
+    return attrs.join('; ');
+  }
+
+  createSignedState(provider: OAuthProvider, includePkce: boolean): {
+    state: string;
+    codeChallenge?: string;
+    cookieValue: string;
+  } {
+    const state = randomBytes(24).toString('base64url');
+    const codeVerifier = includePkce ? randomBytes(32).toString('base64url') : undefined;
+    const codeChallenge = codeVerifier
+      ? createHash('sha256').update(codeVerifier).digest('base64url')
+      : undefined;
+
+    const payload: OAuthStatePayload = {
+      provider,
+      state,
+      ...(codeVerifier ? { codeVerifier } : {}),
+      exp: Date.now() + OAUTH_STATE_TTL_MS,
+    };
+    const payloadB64 = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
+    const sigB64 = createHmac('sha256', this.getStateHmacKey()).update(payloadB64).digest('base64url');
+
+    return {
+      state,
+      codeChallenge,
+      cookieValue: `${payloadB64}.${sigB64}`,
+    };
+  }
+
+  verifySignedState(
+    expectedProvider: OAuthProvider,
+    cookieValue: string | undefined,
+    queryState: string | undefined,
+  ): OAuthStatePayload {
+    if (!cookieValue || !queryState) {
+      throw new OAuthFlowError('invalid_state', 'Missing OAuth state.');
+    }
+    const dotIdx = cookieValue.indexOf('.');
+    if (dotIdx <= 0) {
+      throw new OAuthFlowError('invalid_state', 'Malformed OAuth state.');
+    }
+    const payloadB64 = cookieValue.slice(0, dotIdx);
+    const sigB64 = cookieValue.slice(dotIdx + 1);
+    const expectedSigB64 = createHmac('sha256', this.getStateHmacKey())
+      .update(payloadB64)
+      .digest('base64url');
+
+    const a = Buffer.from(sigB64);
+    const b = Buffer.from(expectedSigB64);
+    if (a.length !== b.length || !timingSafeEqual(a, b)) {
+      throw new OAuthFlowError('invalid_state', 'Invalid OAuth signature.');
+    }
+
+    let payload: OAuthStatePayload;
+    try {
+      payload = JSON.parse(Buffer.from(payloadB64, 'base64url').toString('utf8')) as OAuthStatePayload;
+    } catch {
+      throw new OAuthFlowError('invalid_state', 'Invalid OAuth payload.');
+    }
+
+    if (
+      payload.provider !== expectedProvider ||
+      typeof payload.exp !== 'number' ||
+      payload.exp <= Date.now()
+    ) {
+      throw new OAuthFlowError('invalid_state', 'Expired OAuth state.');
+    }
+
+    const sa = Buffer.from(payload.state);
+    const sb = Buffer.from(queryState);
+    if (sa.length !== sb.length || !timingSafeEqual(sa, sb)) {
+      throw new OAuthFlowError('invalid_state', 'OAuth state mismatch.');
+    }
+
+    return payload;
+  }
+
+  beginGoogleAuthorization(): { redirectUrl: string; stateCookie: string } {
+    const clientId = process.env.GOOGLE_CLIENT_ID?.trim();
+    const clientSecret = process.env.GOOGLE_CLIENT_SECRET?.trim();
+    if (!clientId || !clientSecret) {
+      throw new OAuthFlowError('provider_not_configured');
+    }
+
+    const { apiUrl } = this.getPublicUrls();
+    const { state, codeChallenge, cookieValue } = this.createSignedState('google', true);
+    const params = new URLSearchParams({
+      client_id: clientId,
+      redirect_uri: `${apiUrl}/api/v1/auth/oauth/google/callback`,
+      response_type: 'code',
+      scope: 'openid email profile',
+      state,
+      code_challenge: codeChallenge ?? '',
+      code_challenge_method: 'S256',
+      prompt: 'select_account',
+    });
+
+    return {
+      redirectUrl: `https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`,
+      stateCookie: this.serializeStateCookie(cookieValue, Math.floor(OAUTH_STATE_TTL_MS / 1000)),
+    };
+  }
+
+  beginGithubAuthorization(): { redirectUrl: string; stateCookie: string } {
+    const clientId = process.env.GITHUB_CLIENT_ID?.trim();
+    const clientSecret = process.env.GITHUB_CLIENT_SECRET?.trim();
+    if (!clientId || !clientSecret) {
+      throw new OAuthFlowError('provider_not_configured');
+    }
+
+    const { apiUrl } = this.getPublicUrls();
+    const { state, cookieValue } = this.createSignedState('github', false);
+    const params = new URLSearchParams({
+      client_id: clientId,
+      redirect_uri: `${apiUrl}/api/v1/auth/oauth/github/callback`,
+      scope: 'read:user user:email',
+      state,
+    });
+
+    return {
+      redirectUrl: `https://github.com/login/oauth/authorize?${params.toString()}`,
+      stateCookie: this.serializeStateCookie(cookieValue, Math.floor(OAUTH_STATE_TTL_MS / 1000)),
+    };
+  }
+
+  async completeGoogleCallback(params: {
+    code?: string;
+    state?: string;
+    error?: string;
+    cookieValue?: string;
+    userAgent?: string;
+  }): Promise<{ token: string; redirectTo: string }> {
+    if (params.error) {
+      throw new OAuthFlowError('oauth_cancelled');
+    }
+    const verifiedState = this.verifySignedState('google', params.cookieValue, params.state);
+    if (!params.code || !verifiedState.codeVerifier) {
+      throw new OAuthFlowError('invalid_state');
+    }
+
+    const clientId = process.env.GOOGLE_CLIENT_ID?.trim();
+    const clientSecret = process.env.GOOGLE_CLIENT_SECRET?.trim();
+    if (!clientId || !clientSecret) {
+      throw new OAuthFlowError('provider_not_configured');
+    }
+
+    const { apiUrl } = this.getPublicUrls();
+    const tokenRes = await fetch('https://oauth2.googleapis.com/token', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        code: params.code,
+        client_id: clientId,
+        client_secret: clientSecret,
+        redirect_uri: `${apiUrl}/api/v1/auth/oauth/google/callback`,
+        grant_type: 'authorization_code',
+        code_verifier: verifiedState.codeVerifier,
+      }).toString(),
+    });
+    if (!tokenRes.ok) {
+      throw new OAuthFlowError('oauth_failed');
+    }
+    const tokenData = (await tokenRes.json()) as { access_token?: string };
+    if (!tokenData.access_token) {
+      throw new OAuthFlowError('oauth_failed');
+    }
+
+    const userRes = await fetch('https://openidconnect.googleapis.com/v1/userinfo', {
+      headers: { Authorization: `Bearer ${tokenData.access_token}` },
+    });
+    if (!userRes.ok) {
+      throw new OAuthFlowError('oauth_failed');
+    }
+    const googleUser = (await userRes.json()) as {
+      sub?: string;
+      email?: string;
+      email_verified?: boolean;
+      name?: string;
+      picture?: string;
+    };
+
+    if (!googleUser.sub || !googleUser.email || googleUser.email_verified !== true) {
+      throw new OAuthFlowError('email_not_verified');
+    }
+
+    const avatarParsed = googleUser.picture
+      ? safePublicUrlSchema.safeParse(googleUser.picture)
+      : null;
+
+    return this.signInWithVerifiedProfile(
+      {
+        provider: 'google',
+        providerAccountId: String(googleUser.sub),
+        email: googleUser.email,
+        displayName:
+          googleUser.name?.trim().slice(0, 80) ||
+          googleUser.email.split('@')[0]?.slice(0, 80) ||
+          'Builder',
+        ...(avatarParsed?.success ? { avatarUrl: avatarParsed.data } : {}),
+      },
+      params.userAgent,
+    );
+  }
+
+  async completeGithubCallback(params: {
+    code?: string;
+    state?: string;
+    error?: string;
+    cookieValue?: string;
+    userAgent?: string;
+  }): Promise<{ token: string; redirectTo: string }> {
+    if (params.error) {
+      throw new OAuthFlowError('oauth_cancelled');
+    }
+    this.verifySignedState('github', params.cookieValue, params.state);
+    if (!params.code) {
+      throw new OAuthFlowError('invalid_state');
+    }
+
+    const clientId = process.env.GITHUB_CLIENT_ID?.trim();
+    const clientSecret = process.env.GITHUB_CLIENT_SECRET?.trim();
+    if (!clientId || !clientSecret) {
+      throw new OAuthFlowError('provider_not_configured');
+    }
+
+    const { apiUrl } = this.getPublicUrls();
+    const tokenRes = await fetch('https://github.com/login/oauth/access_token', {
+      method: 'POST',
+      headers: {
+        Accept: 'application/json',
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        client_id: clientId,
+        client_secret: clientSecret,
+        code: params.code,
+        redirect_uri: `${apiUrl}/api/v1/auth/oauth/github/callback`,
+      }),
+    });
+    if (!tokenRes.ok) {
+      throw new OAuthFlowError('oauth_failed');
+    }
+    const tokenData = (await tokenRes.json()) as { access_token?: string };
+    if (!tokenData.access_token) {
+      throw new OAuthFlowError('oauth_failed');
+    }
+
+    const ghHeaders = {
+      Authorization: `Bearer ${tokenData.access_token}`,
+      Accept: 'application/vnd.github+json',
+      'User-Agent': 'FoundersDocK',
+    };
+
+    const [ghUserRes, ghEmailsRes] = await Promise.all([
+      fetch('https://api.github.com/user', { headers: ghHeaders }),
+      fetch('https://api.github.com/user/emails', { headers: ghHeaders }),
+    ]);
+
+    if (!ghUserRes.ok || !ghEmailsRes.ok) {
+      throw new OAuthFlowError('oauth_failed');
+    }
+
+    const ghUser = (await ghUserRes.json()) as {
+      id?: number | string;
+      login?: string;
+      name?: string | null;
+      avatar_url?: string | null;
+      html_url?: string | null;
+      bio?: string | null;
+    };
+    const ghEmails = (await ghEmailsRes.json()) as Array<{
+      email?: string;
+      primary?: boolean;
+      verified?: boolean;
+    }>;
+
+    const primaryVerified =
+      ghEmails.find((e) => e.primary === true && e.verified === true) ??
+      ghEmails.find((e) => e.verified === true);
+
+    if (!ghUser.id || !primaryVerified?.email) {
+      throw new OAuthFlowError('email_not_verified');
+    }
+
+    const avatarParsed = ghUser.avatar_url ? safePublicUrlSchema.safeParse(ghUser.avatar_url) : null;
+    const portfolioParsed = ghUser.html_url ? safePublicUrlSchema.safeParse(ghUser.html_url) : null;
+
+    return this.signInWithVerifiedProfile(
+      {
+        provider: 'github',
+        providerAccountId: String(ghUser.id),
+        providerUsername: ghUser.login?.trim().slice(0, 60),
+        email: primaryVerified.email,
+        displayName:
+          ghUser.name?.trim().slice(0, 80) || ghUser.login?.trim().slice(0, 80) || 'Builder',
+        ...(avatarParsed?.success ? { avatarUrl: avatarParsed.data } : {}),
+        ...(ghUser.bio?.trim() ? { bio: ghUser.bio.trim().slice(0, 500) } : {}),
+        ...(portfolioParsed?.success ? { portfolioUrl: portfolioParsed.data } : {}),
+        accessTokenEnc: this.encryptToken(tokenData.access_token),
+      },
+      params.userAgent,
+    );
+  }
+
+  async signInWithVerifiedProfile(
+    profile: VerifiedOAuthProfile,
+    userAgent?: string,
+  ): Promise<{ token: string; redirectTo: string }> {
+    const normalizedEmail = profile.email.trim().toLowerCase();
+    const { webUrl } = this.getPublicUrls();
+
+    const existingOAuth = await this.prisma.oAuthAccount.findUnique({
+      where: {
+        provider_providerAccountId: {
+          provider: profile.provider,
+          providerAccountId: profile.providerAccountId,
+        },
+      },
+      include: {
+        user: {
+          select: {
+            id: true,
+            email: true,
+            isActive: true,
+            deletedAt: true,
+            profile: { select: { id: true, username: true } },
+          },
+        },
+      },
+    });
+
+    if (existingOAuth) {
+      const linkedUser = existingOAuth.user;
+      if (
+        !linkedUser.isActive ||
+        linkedUser.deletedAt !== null ||
+        linkedUser.email.endsWith(DELETED_EMAIL_SUFFIX)
+      ) {
+        throw new OAuthFlowError('account_disabled');
+      }
+
+      if (profile.accessTokenEnc || profile.providerUsername) {
+        await this.prisma.oAuthAccount.update({
+          where: { id: existingOAuth.id },
+          data: {
+            ...(profile.providerUsername ? { providerUsername: profile.providerUsername } : {}),
+            ...(profile.accessTokenEnc ? { accessTokenEnc: profile.accessTokenEnc } : {}),
+          },
+        });
+      }
+
+      const token = await this.authService.issueSession(linkedUser.id, userAgent);
+      const nextPath = linkedUser.profile ? '/validate' : '/onboarding';
+      return { token, redirectTo: `${webUrl}${nextPath}` };
+    }
+
+    const existingByEmail = await this.prisma.user.findFirst({
+      where: {
+        email: { equals: normalizedEmail, mode: 'insensitive' },
+        deletedAt: null,
+      },
+      select: {
+        id: true,
+        email: true,
+        isActive: true,
+        deletedAt: true,
+        profile: { select: { id: true, username: true } },
+      },
+    });
+
+    if (existingByEmail) {
+      if (!existingByEmail.isActive || existingByEmail.email.endsWith(DELETED_EMAIL_SUFFIX)) {
+        throw new OAuthFlowError('account_disabled');
+      }
+
+      await this.prisma.oAuthAccount.create({
+        data: {
+          userId: existingByEmail.id,
+          provider: profile.provider,
+          providerAccountId: profile.providerAccountId,
+          providerUsername: profile.providerUsername,
+          accessTokenEnc: profile.accessTokenEnc,
+        },
+      });
+
+      const token = await this.authService.issueSession(existingByEmail.id, userAgent);
+      const nextPath = existingByEmail.profile ? '/validate' : '/onboarding';
+      return { token, redirectTo: `${webUrl}${nextPath}` };
+    }
+
+    const createdUser = await this.prisma.$transaction(async (tx) => {
+      return tx.user.create({
+        data: {
+          email: normalizedEmail,
+          passwordHash: null,
+          role: 'MEMBER',
+          profile: {
+            create: {
+              displayName: profile.displayName,
+              ...(profile.avatarUrl ? { avatarUrl: profile.avatarUrl } : {}),
+              ...(profile.bio ? { bio: profile.bio } : {}),
+              ...(profile.portfolioUrl ? { portfolioUrl: profile.portfolioUrl } : {}),
+            },
+          },
+          oauthAccounts: {
+            create: {
+              provider: profile.provider,
+              providerAccountId: profile.providerAccountId,
+              providerUsername: profile.providerUsername,
+              accessTokenEnc: profile.accessTokenEnc,
+            },
+          },
+        },
+        select: { id: true },
+      });
+    });
+
+    const token = await this.authService.issueSession(createdUser.id, userAgent);
+    return { token, redirectTo: `${webUrl}/onboarding` };
+  }
+
+  async getConnectedGithubCredentials(
+    userId: string,
+  ): Promise<{ username: string | null; accessToken: string | null }> {
+    const account = await this.prisma.oAuthAccount.findFirst({
+      where: { userId, provider: 'github' },
+      select: { providerUsername: true, accessTokenEnc: true },
+    });
+    if (!account) {
+      return { username: null, accessToken: null };
+    }
+    let accessToken: string | null = null;
+    if (account.accessTokenEnc) {
+      try {
+        accessToken = this.decryptToken(account.accessTokenEnc);
+      } catch {
+        throw new UnauthorizedException({
+          code: 'GITHUB_TOKEN_INVALID',
+          message: 'Saved GitHub connection expired. Please reconnect GitHub or enter a username.',
+        });
+      }
+    }
+    return {
+      username: account.providerUsername ?? null,
+      accessToken,
+    };
+  }
+}

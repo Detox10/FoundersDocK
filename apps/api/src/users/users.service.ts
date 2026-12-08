@@ -24,7 +24,14 @@ export class UsersService {
       where: { userId },
       include: {
         user: {
-          select: { id: true, email: true, role: true, createdAt: true },
+          select: {
+            id: true,
+            email: true,
+            role: true,
+            creditBalance: true,
+            emailDigestOptIn: true,
+            createdAt: true,
+          },
         },
       },
     });
@@ -60,13 +67,21 @@ export class UsersService {
           avatarUrl: true,
           portfolioUrl: true,
           visibility: true,
-          user: { select: { id: true, role: true } },
+          user: { select: { id: true, role: true, isActive: true, deletedAt: true } },
         },
       });
-      if (!profile) {
+      if (
+        !profile ||
+        (profile.user &&
+          ('isActive' in profile.user ? profile.user.isActive === false : false)) ||
+        Boolean(profile.user && 'deletedAt' in profile.user && profile.user.deletedAt)
+      ) {
         throw new NotFoundException({ code: 'PROFILE_NOT_FOUND', message: 'Profile not found.' });
       }
-      return profile;
+      const safeUser = profile.user
+        ? { id: profile.user.id, role: profile.user.role }
+        : profile.user;
+      return { ...profile, user: safeUser };
     };
 
     const profile = this.cache
@@ -192,13 +207,14 @@ export class UsersService {
       ? {
           OR: [
             { visibility: 'PUBLIC' as const },
-            { userId: viewerId },
             ...(connectedUserIds.length > 0
               ? [{ visibility: 'CONNECTIONS' as const, userId: { in: connectedUserIds } }]
               : []),
           ],
         }
       : { visibility: 'PUBLIC' as const };
+
+    const excludeViewerFilter = viewerId ? { userId: { not: viewerId } } : {};
 
     const searchFilter = query.q
       ? {
@@ -212,8 +228,18 @@ export class UsersService {
         }
       : {};
 
+    const activeUserFilter = {
+      user: {
+        is: {
+          isActive: true,
+          deletedAt: null,
+          NOT: { email: { endsWith: '@deleted.foundersdock.invalid' } },
+        },
+      },
+    };
+
     const where = {
-      AND: [visibilityFilter, searchFilter],
+      AND: [activeUserFilter, excludeViewerFilter, visibilityFilter, searchFilter],
     };
 
     const fetchList = async () => {

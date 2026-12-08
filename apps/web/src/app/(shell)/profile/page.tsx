@@ -1,18 +1,28 @@
 'use client';
 
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
+  AlertTriangle,
   Check,
+  Coins,
   Copy,
   Edit3,
   ExternalLink,
+  Flame,
   FolderKanban,
   History,
+  KeyRound,
+  Laptop,
   Lightbulb,
+  LogOut,
+  Mail,
   MapPin,
   Rocket,
+  Share2,
   ShieldCheck,
+  Trash2,
 } from 'lucide-react';
 import {
   AuthPromptCard,
@@ -20,15 +30,27 @@ import {
   Badge,
   Button,
   Card,
+  Modal,
   PageHeader,
   ProfileHeaderSkeleton,
   StateNotice,
 } from '@innovanta/ui';
-import type { ProofOfImpactResponse } from '@innovanta/api-contracts';
+import type {
+  AuthSessionItemDto,
+  ProofOfImpactResponse,
+  RevokeOtherSessionsResponse,
+  ValidationCreditsResponse,
+  ValidationMomentumResponse,
+  WeeklyDigestPreviewResponse,
+} from '@innovanta/api-contracts';
 import type { JourneyStage } from '@innovanta/types';
 import { ApiErrorBanner } from '../../../components/ApiErrorBanner';
+import { CreditsPill } from '../../../components/CreditsPill';
+import { InfoTooltip } from '../../../components/InfoTooltip';
 import { InteractiveTabs } from '../../../components/InteractiveTabs';
 import { ProofMilestoneBadges } from '../../../components/ProofMilestoneBadges';
+import { ProofVisuals } from '../../../components/profile/ProofVisuals';
+import { ShareProofButton } from '../../../components/profile/ShareProofButton';
 import { useToast } from '../../../components/ToastProvider';
 import { apiFetch, formatApiError, isAuthRequiredError, type CursorPage } from '../../../lib/api';
 import { safeExternalUrl } from '../../../lib/url';
@@ -47,6 +69,13 @@ interface MyProfile {
   websiteUrl: string | null;
   portfolioUrl: string | null;
   visibility: 'PUBLIC' | 'CONNECTIONS' | 'PRIVATE';
+  user?: {
+    id: string;
+    email: string;
+    role: string;
+    creditBalance?: number;
+    emailDigestOptIn?: boolean;
+  };
 }
 
 interface IdeaSummary {
@@ -77,9 +106,10 @@ interface ShowcaseSummary {
   author: { id: string };
 }
 
-type ProfileTab = 'overview' | 'edit';
+type ProfileTab = 'overview' | 'edit' | 'security';
 
 export default function ProfilePage() {
+  const router = useRouter();
   const { pushToast } = useToast();
   const [activeTab, setActiveTab] = useState<ProfileTab>('overview');
   const [loading, setLoading] = useState(true);
@@ -89,6 +119,18 @@ export default function ProfilePage() {
   const [saveError, setSaveError] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<unknown>(null);
   const [authenticated, setAuthenticated] = useState(false);
+
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmNewPassword, setConfirmNewPassword] = useState('');
+  const [changingPassword, setChangingPassword] = useState(false);
+  const [securityError, setSecurityError] = useState<unknown>(null);
+
+  const [deleteModalOpen, setDeleteModalOpen] = useState(false);
+  const [deletePassword, setDeletePassword] = useState('');
+  const [deleteConfirmation, setDeleteConfirmation] = useState('');
+  const [deletingAccount, setDeletingAccount] = useState(false);
+  const [deleteError, setDeleteError] = useState<unknown>(null);
 
   const [userId, setUserId] = useState('');
   const [username, setUsername] = useState('');
@@ -107,6 +149,15 @@ export default function ProfilePage() {
   const [myProjects, setMyProjects] = useState<ProjectSummary[]>([]);
   const [myShowcases, setMyShowcases] = useState<ShowcaseSummary[]>([]);
   const [impact, setImpact] = useState<ProofOfImpactResponse | null>(null);
+  const [creditsData, setCreditsData] = useState<ValidationCreditsResponse | null>(null);
+  const [momentum, setMomentum] = useState<ValidationMomentumResponse | null>(null);
+  const [emailDigestOptIn, setEmailDigestOptIn] = useState<boolean>(true);
+  const [updatingDigestPref, setUpdatingDigestPref] = useState(false);
+  const [digestPreview, setDigestPreview] = useState<WeeklyDigestPreviewResponse | null>(null);
+  const [loadingDigestPreview, setLoadingDigestPreview] = useState(false);
+  const [sessions, setSessions] = useState<AuthSessionItemDto[]>([]);
+  const [revokingSessionId, setRevokingSessionId] = useState<string | null>(null);
+  const [revokingOtherSessions, setRevokingOtherSessions] = useState(false);
 
   const usernameInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -128,15 +179,22 @@ export default function ProfilePage() {
         setWebsiteUrl(profile.websiteUrl ?? '');
         setPortfolioUrl(profile.portfolioUrl ?? '');
         setVisibility(profile.visibility);
+        if (typeof profile.user?.emailDigestOptIn === 'boolean') {
+          setEmailDigestOptIn(profile.user.emailDigestOptIn);
+        }
 
-        const [ideasRes, projectsRes, showcasesRes, impactRes] = await Promise.allSettled([
-          apiFetch<CursorPage<IdeaSummary>>('/ideas'),
-          apiFetch<{ items: ProjectSummary[] }>('/projects'),
-          apiFetch<{ items: ShowcaseSummary[] }>('/showcases'),
-          apiFetch<ProofOfImpactResponse>(
-            `/validation/impact/${encodeURIComponent(profile.username ?? profile.userId)}`,
-          ),
-        ]);
+        const [ideasRes, projectsRes, showcasesRes, impactRes, creditsRes, sessionsRes, momentumRes] =
+          await Promise.allSettled([
+            apiFetch<CursorPage<IdeaSummary>>('/ideas'),
+            apiFetch<{ items: ProjectSummary[] }>('/projects'),
+            apiFetch<{ items: ShowcaseSummary[] }>('/showcases'),
+            apiFetch<ProofOfImpactResponse>(
+              `/validation/impact/${encodeURIComponent(profile.username ?? profile.userId)}`,
+            ),
+            apiFetch<ValidationCreditsResponse>('/validation/credits'),
+            apiFetch<AuthSessionItemDto[]>('/auth/sessions'),
+            apiFetch<ValidationMomentumResponse>('/validation/momentum'),
+          ]);
 
         if (ideasRes.status === 'fulfilled') {
           setMyIdeas(ideasRes.value.items.filter((i) => i.author.id === profile.userId));
@@ -153,6 +211,17 @@ export default function ProfilePage() {
         }
         if (impactRes.status === 'fulfilled') {
           setImpact(impactRes.value);
+        }
+        if (creditsRes.status === 'fulfilled') {
+          setCreditsData(creditsRes.value);
+        } else if (typeof profile.user?.creditBalance === 'number') {
+          setCreditsData({ balance: profile.user.creditBalance, referralCount: 0, ledger: [] });
+        }
+        if (sessionsRes.status === 'fulfilled' && Array.isArray(sessionsRes.value)) {
+          setSessions(sessionsRes.value);
+        }
+        if (momentumRes.status === 'fulfilled') {
+          setMomentum(momentumRes.value);
         }
       } catch (err) {
         setAuthenticated(false);
@@ -279,10 +348,184 @@ export default function ProfilePage() {
     );
   }, [myIdeas, myProjects, myShowcases]);
 
+  const extraActivityTimestamps = useMemo(
+    () => [
+      ...myIdeas.map((i) => i.createdAt),
+      ...myProjects.map((p) => p.updatedAt),
+      ...myShowcases.map((s) => s.createdAt),
+    ],
+    [myIdeas, myProjects, myShowcases],
+  );
+
   const safeWebsite = safeExternalUrl(websiteUrl);
   const safePortfolio = safeExternalUrl(portfolioUrl);
   const publicIdentifier = username.trim() || userId;
   const reputationPoints = impact?.totalReputationPoints ?? 0;
+
+  async function handleSecurityPasswordChange(e: FormEvent) {
+    e.preventDefault();
+    setSecurityError(null);
+    if (newPassword !== confirmNewPassword) {
+      setSecurityError(new Error('New passwords do not match.'));
+      return;
+    }
+    setChangingPassword(true);
+    try {
+      await apiFetch('/auth/change-password', {
+        method: 'POST',
+        body: JSON.stringify({ currentPassword, newPassword }),
+      });
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmNewPassword('');
+      void refreshSessions();
+      pushToast({
+        title: 'Password updated',
+        description: 'Other active sessions have been signed out.',
+        tone: 'lime',
+      });
+    } catch (err) {
+      setSecurityError(err);
+    } finally {
+      setChangingPassword(false);
+    }
+  }
+
+  async function refreshSessions() {
+    try {
+      const list = await apiFetch<AuthSessionItemDto[]>('/auth/sessions');
+      if (Array.isArray(list)) {
+        setSessions(list);
+      }
+    } catch {
+      // Ignore silent refresh failures
+    }
+  }
+
+  async function handleRevokeSession(sessionId: string) {
+    setRevokingSessionId(sessionId);
+    setSecurityError(null);
+    try {
+      await apiFetch<{ ok: boolean }>(`/auth/sessions/${encodeURIComponent(sessionId)}`, {
+        method: 'DELETE',
+      });
+      setSessions((prev) => prev.filter((item) => item.id !== sessionId));
+      pushToast({
+        title: 'Session signed out',
+        description: 'That device will need to sign in again.',
+        tone: 'obsidian',
+      });
+    } catch (err) {
+      setSecurityError(err);
+    } finally {
+      setRevokingSessionId(null);
+    }
+  }
+
+  async function handleRevokeOtherSessions() {
+    setRevokingOtherSessions(true);
+    setSecurityError(null);
+    try {
+      const res = await apiFetch<RevokeOtherSessionsResponse>('/auth/sessions/others', {
+        method: 'DELETE',
+      });
+      setSessions((prev) => prev.filter((item) => item.isCurrent));
+      pushToast({
+        title: 'Other devices signed out',
+        description:
+          res.revokedCount > 0
+            ? `Signed out ${res.revokedCount} other active ${res.revokedCount === 1 ? 'session' : 'sessions'}.`
+            : 'No other active sessions remained.',
+        tone: 'lime',
+      });
+    } catch (err) {
+      setSecurityError(err);
+    } finally {
+      setRevokingOtherSessions(false);
+    }
+  }
+
+  async function handleDeleteAccount(e: FormEvent) {
+    e.preventDefault();
+    setDeleteError(null);
+    setDeletingAccount(true);
+    try {
+      await apiFetch('/auth/account', {
+        method: 'DELETE',
+        body: JSON.stringify({
+          currentPassword: deletePassword,
+          confirmation: deleteConfirmation.trim(),
+        }),
+      });
+      setDeleteModalOpen(false);
+      setAuthenticated(false);
+      pushToast({
+        title: 'Account permanently deleted',
+        description: 'Your personal credentials and profile have been erased.',
+        tone: 'obsidian',
+      });
+      router.push('/auth');
+    } catch (err) {
+      setDeleteError(err);
+    } finally {
+      setDeletingAccount(false);
+    }
+  }
+
+  async function handleToggleDigestOptIn() {
+    if (updatingDigestPref) return;
+    const nextValue = !emailDigestOptIn;
+    setUpdatingDigestPref(true);
+    setEmailDigestOptIn(nextValue);
+    try {
+      const res = await apiFetch<{ emailDigestOptIn: boolean }>('/notifications/preferences', {
+        method: 'PATCH',
+        body: JSON.stringify({ emailDigestOptIn: nextValue }),
+      });
+      setEmailDigestOptIn(res.emailDigestOptIn);
+      pushToast({
+        title: res.emailDigestOptIn
+          ? 'Weekly digest & email alerts enabled'
+          : 'Weekly digest & email alerts paused',
+        tone: 'lime',
+      });
+    } catch (err) {
+      setEmailDigestOptIn(!nextValue);
+      pushToast({
+        title: 'Could not update email preferences',
+        description: formatApiError(err),
+        tone: 'error',
+      });
+    } finally {
+      setUpdatingDigestPref(false);
+    }
+  }
+
+  async function handlePreviewDigest() {
+    if (loadingDigestPreview) return;
+    setLoadingDigestPreview(true);
+    try {
+      const res = await apiFetch<WeeklyDigestPreviewResponse>('/notifications/digest/preview', {
+        method: 'POST',
+      });
+      setDigestPreview(res);
+      pushToast({
+        title: 'Weekly digest summary ready',
+        description: res.sent
+          ? 'Preview email sent via configured mailer.'
+          : 'Generated live 7-day Proof & Credits digest below.',
+        tone: 'obsidian',
+      });
+    } catch (err) {
+      pushToast({
+        title: 'Could not generate digest preview',
+        description: formatApiError(err),
+        tone: 'error',
+      });
+    } finally {
+      setLoadingDigestPreview(false);
+    }
+  }
 
   return (
     <div className="space-y-6">
@@ -290,9 +533,14 @@ export default function ProfilePage() {
         title="Builder Profile"
         description="Your verified portfolio, shipped work, Proof-of-Impact history, and shareable builder identity."
         badge={
-          <Badge tone="obsidian" dot>
-            {visibility}
-          </Badge>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <Badge tone="obsidian" dot>
+              {visibility}
+            </Badge>
+            {authenticated && creditsData ? (
+              <CreditsPill balance={creditsData.balance} ledger={creditsData.ledger} />
+            ) : null}
+          </div>
         }
         actions={
           authenticated ? (
@@ -305,6 +553,7 @@ export default function ProfilePage() {
                 tabs={[
                   { id: 'overview', label: 'Overview' },
                   { id: 'edit', label: 'Edit Profile' },
+                  { id: 'security', label: 'Security' },
                 ]}
               />
               <Button size="sm" variant="secondary" onClick={handleCopyProfileLink}>
@@ -321,6 +570,13 @@ export default function ProfilePage() {
                       : 'Set @username to enable your public link'}
                 </span>
               </Button>
+              <ShareProofButton
+                displayName={displayName}
+                username={username}
+                headline={headline}
+                publicIdentifier={publicIdentifier}
+                impact={impact}
+              />
             </div>
           ) : null
         }
@@ -345,9 +601,9 @@ export default function ProfilePage() {
       ) : !authenticated && loadError ? (
         <ApiErrorBanner error={loadError} />
       ) : activeTab === 'overview' ? (
-        <div className="space-y-6">
+        <div className="space-y-4">
           {/* Top Identity Hero Bento Card */}
-          <Card className="p-6">
+          <Card className="fdk-card-surface p-5 sm:p-6">
             <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
               <div className="flex min-w-0 items-center gap-4">
                 <Avatar name={displayName || 'Builder'} size="lg" />
@@ -385,7 +641,7 @@ export default function ProfilePage() {
                       <a
                         href={safeWebsite}
                         target="_blank"
-                        rel="noopener noreferrer"
+                        rel="noopener noreferrer nofollow"
                         className="inline-flex items-center gap-1 font-medium text-[#111318] hover:underline"
                       >
                         Website
@@ -396,7 +652,7 @@ export default function ProfilePage() {
                       <a
                         href={safePortfolio}
                         target="_blank"
-                        rel="noopener noreferrer"
+                        rel="noopener noreferrer nofollow"
                         className="inline-flex items-center gap-1 font-medium text-[#111318] hover:underline"
                       >
                         Portfolio
@@ -429,42 +685,131 @@ export default function ProfilePage() {
             ) : null}
           </Card>
 
-          {/* Horizontal KPI Stat Bar with color-coded bottom accent bars */}
+          {/* Horizontal KPI Stat Bar with single-accent obsidian & lime indicators */}
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
             <Card className="relative overflow-hidden pb-6">
-              <p className="text-xs font-medium text-[#4B5563]">Ideas Shared</p>
+              <p className="text-xs font-medium text-[#525866]">Ideas Shared</p>
               <p className="mt-1.5 text-2xl font-bold tabular-nums text-[#111318]">{myIdeas.length}</p>
-              <span className="absolute right-0 bottom-0 left-0 h-1.5 bg-[#EAE4FF]" aria-hidden="true" />
+              <span className="absolute right-0 bottom-0 left-0 h-1 bg-[#E5E7EB]" aria-hidden="true" />
             </Card>
             <Card className="relative overflow-hidden pb-6">
-              <p className="text-xs font-medium text-[#4B5563]">Active Projects</p>
+              <p className="text-xs font-medium text-[#525866]">Active Projects</p>
               <p className="mt-1.5 text-2xl font-bold tabular-nums text-[#111318]">
                 {myProjects.length}
               </p>
-              <span className="absolute right-0 bottom-0 left-0 h-1.5 bg-[#DFF2FF]" aria-hidden="true" />
+              <span className="absolute right-0 bottom-0 left-0 h-1 bg-[#E5E7EB]" aria-hidden="true" />
             </Card>
             <Card className="relative overflow-hidden pb-6">
-              <p className="text-xs font-medium text-[#4B5563]">Showcases</p>
+              <p className="text-xs font-medium text-[#525866]">Showcases</p>
               <p className="mt-1.5 text-2xl font-bold tabular-nums text-[#111318]">
                 {myShowcases.length}
               </p>
-              <span className="absolute right-0 bottom-0 left-0 h-1.5 bg-[#FDE7EF]" aria-hidden="true" />
+              <span className="absolute right-0 bottom-0 left-0 h-1 bg-[#E5E7EB]" aria-hidden="true" />
             </Card>
             <Card className="relative overflow-hidden pb-6">
-              <p className="text-xs font-medium text-[#4B5563]">Helpful Feedback</p>
+              <p className="text-xs font-medium text-[#525866]">Helpful Feedback</p>
               <p className="mt-1.5 text-2xl font-bold tabular-nums text-[#111318]">
                 {impact?.verifiedFeedbackCount ?? 0}
               </p>
-              <span className="absolute right-0 bottom-0 left-0 h-1.5 bg-[#FEF0D7]" aria-hidden="true" />
+              <span className="absolute right-0 bottom-0 left-0 h-1 bg-[#111318]" aria-hidden="true" />
             </Card>
             <Card className="relative col-span-2 overflow-hidden pb-6 sm:col-span-1">
-              <p className="text-xs font-medium text-[#4B5563]">Confirmed Retests</p>
+              <p className="text-xs font-medium text-[#525866]">Confirmed Retests</p>
               <p className="mt-1.5 text-2xl font-bold tabular-nums text-[#111318]">
                 {impact?.retestedImprovementsCount ?? 0}
               </p>
               <span className="absolute right-0 bottom-0 left-0 h-1.5 bg-[#C8F352]" aria-hidden="true" />
             </Card>
           </div>
+
+          {/* Credits Balance, Weekly Streak & Verified Referral Invite Loop */}
+          <div className="grid gap-3.5 lg:grid-cols-12">
+            <Card className="fdk-card-surface flex h-full flex-wrap items-center justify-between gap-4 lg:col-span-5">
+              <div className="space-y-1">
+                <p className="inline-flex items-center gap-1.5 text-xs font-medium text-[#525866]">
+                  <Coins className="h-3.5 w-3.5 text-[#111318]" aria-hidden="true" />
+                  <span>Sprint Credits Balance</span>
+                </p>
+                <p className="text-2xl font-bold tabular-nums text-[#111318]">
+                  {creditsData?.balance ?? 0}{' '}
+                  <span className="text-sm font-medium text-[#525866]">
+                    {(creditsData?.balance ?? 0) === 1 ? 'Credit' : 'Credits'}
+                  </span>
+                </p>
+              </div>
+              <div className="space-y-1 text-right">
+                <p className="inline-flex items-center justify-end gap-1.5 text-xs font-medium text-[#525866]">
+                  <Flame className="h-3.5 w-3.5 text-[#111318]" aria-hidden="true" />
+                  <span>Weekly Streak</span>
+                </p>
+                <p className="text-2xl font-bold tabular-nums text-[#111318]">
+                  {momentum?.activeWeeksStreak ?? 0}{' '}
+                  <span className="text-sm font-medium text-[#525866]">
+                    {(momentum?.activeWeeksStreak ?? 0) === 1 ? 'Week' : 'Weeks'}
+                  </span>
+                </p>
+              </div>
+            </Card>
+
+            <Card tone="lime" className="flex flex-wrap items-center justify-between gap-3 lg:col-span-7">
+              <div className="min-w-0 space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Share2 className="h-4 w-4 text-[#111318]" aria-hidden="true" />
+                  <h3 className="text-sm font-semibold text-[#111318]">
+                    Referral Invite Loop (+1 Credit per verified tester)
+                  </h3>
+                  <InfoTooltip
+                    topic="Referral Invite Link"
+                    explanation="Share your personal invite link with friends or peers. You automatically get +1 free Sprint Credit the first time they submit helpful feedback."
+                  />
+                  <Badge tone="obsidian" dot>
+                    {creditsData?.referralCount ?? 0} Verified
+                  </Badge>
+                </div>
+                <p className="text-xs text-[#111318]/85">
+                  {username.trim()
+                    ? 'Reward unlocks automatically the first time your invited peer earns a Helpful finding.'
+                    : 'Claim a @username in Edit Profile to generate your personal invite link.'}
+                </p>
+              </div>
+              {username.trim() ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="primary"
+                  onClick={() => {
+                    const clean = username.trim().toLowerCase();
+                    const inviteUrl = `${window.location.origin}/auth?mode=register&ref=${encodeURIComponent(clean)}`;
+                    void navigator.clipboard.writeText(inviteUrl).then(() => {
+                      pushToast({
+                        title: 'Referral invite link copied',
+                        description: inviteUrl,
+                        tone: 'lime',
+                      });
+                    });
+                  }}
+                >
+                  <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Copy Referral Invite Link</span>
+                </Button>
+              ) : (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="primary"
+                  onClick={() => {
+                    setActiveTab('edit');
+                    requestAnimationFrame(() => usernameInputRef.current?.focus());
+                  }}
+                >
+                  <span>Claim @username</span>
+                </Button>
+              )}
+            </Card>
+          </div>
+
+          {/* Reputation Progress Ring + 12-Week Real Activity Heatmap */}
+          <ProofVisuals impact={impact} extraTimestamps={extraActivityTimestamps} />
 
           {/* Earned Proof-of-Work Milestone Badges */}
           <ProofMilestoneBadges impact={impact} />
@@ -571,7 +916,7 @@ export default function ProfilePage() {
                 ) : (
                   <div className="flex flex-wrap gap-1.5">
                     {parsedInterests.map((interest) => (
-                      <Badge key={interest} tone="lavender">
+                      <Badge key={interest} tone="neutral">
                         {interest}
                       </Badge>
                     ))}
@@ -583,7 +928,7 @@ export default function ProfilePage() {
 
           {/* Past & Current Work Bento Cards */}
           <div className="grid gap-4 lg:grid-cols-2">
-            <Card tone="sky" className="space-y-3">
+            <Card className="space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <FolderKanban className="h-4 w-4 text-[#111318]" aria-hidden="true" />
@@ -602,7 +947,7 @@ export default function ProfilePage() {
                   {myProjects.map((project) => (
                     <li
                       key={project.id}
-                      className="rounded-2xl border border-[#E6E8EC] bg-white p-3.5"
+                      className="rounded-2xl border border-[#E6E8EC] bg-[#F6F7F8] p-3.5"
                     >
                       <div className="flex items-center justify-between gap-2">
                         <span className="truncate text-sm font-semibold text-[#111318]">
@@ -619,7 +964,7 @@ export default function ProfilePage() {
               )}
             </Card>
 
-            <Card tone="blush" className="space-y-3">
+            <Card className="space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <Rocket className="h-4 w-4 text-[#111318]" aria-hidden="true" />
@@ -638,7 +983,7 @@ export default function ProfilePage() {
                   {myShowcases.map((sc) => (
                     <li
                       key={sc.id}
-                      className="rounded-2xl border border-[#E6E8EC] bg-white p-3.5"
+                      className="rounded-2xl border border-[#E6E8EC] bg-[#F6F7F8] p-3.5"
                     >
                       <p className="truncate text-sm font-semibold text-[#111318]">{sc.title}</p>
                       <p className="mt-1 line-clamp-2 text-xs text-[#4B5563]">{sc.impactNote}</p>
@@ -649,7 +994,7 @@ export default function ProfilePage() {
             </Card>
           </div>
 
-          <Card tone="lavender" className="space-y-3">
+          <Card className="space-y-3">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <Lightbulb className="h-4 w-4 text-[#111318]" aria-hidden="true" />
@@ -718,6 +1063,374 @@ export default function ProfilePage() {
               </ul>
             )}
           </Card>
+        </div>
+      ) : activeTab === 'security' ? (
+        <div className="space-y-5">
+          <Card className="max-w-xl space-y-4">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <span className="inline-flex h-8 w-8 items-center justify-center rounded-2xl bg-[#111318] text-[#C8F352]">
+                  <KeyRound className="h-4 w-4" aria-hidden="true" />
+                </span>
+                <div>
+                  <h2 className="text-base font-semibold text-[#111318]">Change Password</h2>
+                  <p className="text-xs text-[#525866]">
+                    Update your password anytime. Updating rotates your current session cleanly and
+                    revokes all older sessions.
+                  </p>
+                </div>
+              </div>
+              <Button size="sm" variant="ghost" onClick={() => setActiveTab('overview')}>
+                Back to Overview
+              </Button>
+            </div>
+
+            {securityError ? (
+              <StateNotice
+                kind="error"
+                title="Password update failed"
+                description={formatApiError(securityError)}
+              />
+            ) : null}
+
+            <form onSubmit={handleSecurityPasswordChange} className="space-y-3">
+              <div>
+                <label
+                  htmlFor="sec-current-pw"
+                  className="block text-sm font-medium text-[#111318]"
+                >
+                  Current password
+                </label>
+                <input
+                  id="sec-current-pw"
+                  type="password"
+                  required
+                  value={currentPassword}
+                  onChange={(e) => setCurrentPassword(e.target.value)}
+                  className="mt-1 w-full rounded-full border border-[#E2E5EB] bg-[#F5F6F8]/60 px-4 py-2 text-sm text-[#111318] focus:border-[#111318] focus:bg-white focus:outline-none"
+                />
+              </div>
+
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div>
+                  <label htmlFor="sec-new-pw" className="block text-sm font-medium text-[#111318]">
+                    New password
+                  </label>
+                  <input
+                    id="sec-new-pw"
+                    type="password"
+                    required
+                    minLength={8}
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                    placeholder="Minimum 8 characters"
+                    className="mt-1 w-full rounded-full border border-[#E2E5EB] bg-[#F5F6F8]/60 px-4 py-2 text-sm text-[#111318] focus:border-[#111318] focus:bg-white focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label
+                    htmlFor="sec-confirm-pw"
+                    className="block text-sm font-medium text-[#111318]"
+                  >
+                    Confirm new password
+                  </label>
+                  <input
+                    id="sec-confirm-pw"
+                    type="password"
+                    required
+                    minLength={8}
+                    value={confirmNewPassword}
+                    onChange={(e) => setConfirmNewPassword(e.target.value)}
+                    className="mt-1 w-full rounded-full border border-[#E2E5EB] bg-[#F5F6F8]/60 px-4 py-2 text-sm text-[#111318] focus:border-[#111318] focus:bg-white focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <Button type="submit" size="sm" disabled={changingPassword}>
+                {changingPassword ? 'Updating...' : 'Update Password'}
+              </Button>
+            </form>
+          </Card>
+
+          <Card className="max-w-xl space-y-4">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="flex items-start gap-2.5">
+                <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-2xl bg-[#111318] text-[#C8F352]">
+                  <Mail className="h-4 w-4" aria-hidden="true" />
+                </span>
+                <div>
+                  <h2 className="text-base font-semibold text-[#111318]">
+                    Email Notifications &amp; Weekly Digest
+                  </h2>
+                  <p className="text-sm text-[#525866]">
+                    Receive email updates when testers submit findings, mark fixes helpful, or
+                    when your weekly Proof-of-Impact digest is ready.
+                  </p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                role="switch"
+                aria-checked={emailDigestOptIn}
+                aria-label="Email Notifications and Weekly Digest"
+                disabled={updatingDigestPref}
+                onClick={() => void handleToggleDigestOptIn()}
+                className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full border transition-colors ${
+                  emailDigestOptIn
+                    ? 'border-[#111318] bg-[#C8F352]'
+                    : 'border-[#D1D5DB] bg-[#E5E7EB]'
+                }`}
+              >
+                <span
+                  className={`inline-block h-5 w-5 rounded-full bg-[#111318] transition-transform ${
+                    emailDigestOptIn ? 'translate-x-6' : 'translate-x-1'
+                  }`}
+                />
+              </button>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#E5E7EB] pt-3">
+              <span className="text-xs font-medium text-[#525866]">
+                Status: {emailDigestOptIn ? 'Enabled' : 'Paused'}
+              </span>
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                disabled={loadingDigestPreview}
+                onClick={() => void handlePreviewDigest()}
+              >
+                {loadingDigestPreview ? 'Generating...' : 'Preview Weekly Digest'}
+              </Button>
+            </div>
+
+            {digestPreview ? (
+              <div className="space-y-2.5 rounded-2xl border border-[#E5E7EB] bg-[#F6F7F8] p-4">
+                <p className="text-sm font-semibold text-[#111318]">{digestPreview.subject}</p>
+                <div className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
+                  <div className="rounded-xl border border-[#E5E7EB] bg-white p-2.5">
+                    <p className="text-[#525866]">7d Rep</p>
+                    <p className="font-bold tabular-nums text-[#111318]">
+                      +{digestPreview.summary.newReputationPoints}
+                    </p>
+                  </div>
+                  <div className="rounded-xl border border-[#E5E7EB] bg-white p-2.5">
+                    <p className="text-[#525866]">7d Credits</p>
+                    <p className="font-bold tabular-nums text-[#111318]">
+                      +{digestPreview.summary.newCreditsEarned}
+                    </p>
+                  </div>
+                  <div className="rounded-xl border border-[#E5E7EB] bg-white p-2.5">
+                    <p className="text-[#525866]">Open Sprints</p>
+                    <p className="font-bold tabular-nums text-[#111318]">
+                      {digestPreview.summary.openCampaignsNeedingTesters.length}
+                    </p>
+                  </div>
+                  <div className="rounded-xl border border-[#E5E7EB] bg-white p-2.5">
+                    <p className="text-[#525866]">Retests</p>
+                    <p className="font-bold tabular-nums text-[#111318]">
+                      {digestPreview.summary.pendingRetests.length}
+                    </p>
+                  </div>
+                </div>
+              </div>
+            ) : null}
+          </Card>
+
+          <Card className="max-w-xl space-y-4">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="flex items-start gap-2.5">
+                <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-2xl bg-[#111318] text-[#C8F352]">
+                  <Laptop className="h-4 w-4" aria-hidden="true" />
+                </span>
+                <div>
+                  <div className="flex items-center gap-1.5">
+                    <h2 className="text-base font-semibold text-[#111318]">Active Sessions</h2>
+                    <InfoTooltip
+                      topic="Active Sessions"
+                      explanation="See every device signed into your account and log out unknown devices in 1 click."
+                    />
+                  </div>
+                  <p className="text-sm text-[#525866]">
+                    Review signed-in browsers and revoke stale or unrecognized devices anytime.
+                  </p>
+                </div>
+              </div>
+
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                disabled={
+                  revokingOtherSessions || sessions.filter((item) => !item.isCurrent).length === 0
+                }
+                onClick={() => void handleRevokeOtherSessions()}
+              >
+                <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>
+                  {revokingOtherSessions
+                    ? 'Signing out...'
+                    : `Sign out all other devices (${sessions.filter((item) => !item.isCurrent).length})`}
+                </span>
+              </Button>
+            </div>
+
+            {sessions.length === 0 ? (
+              <p className="text-xs text-[#525866]">No active session metadata available.</p>
+            ) : (
+              <ul className="space-y-2.5">
+                {sessions.map((sessionItem) => (
+                  <li
+                    key={sessionItem.id}
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E5E7EB] bg-[#F6F7F8] px-3.5 py-2.5"
+                  >
+                    <div className="min-w-0 flex-1 space-y-0.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-sm font-semibold text-[#111318]">
+                          {sessionItem.deviceLabel}
+                        </span>
+                        {sessionItem.isCurrent ? (
+                          <Badge tone="lime" dot>
+                            Current Session
+                          </Badge>
+                        ) : (
+                          <Badge tone="neutral">Other Device</Badge>
+                        )}
+                      </div>
+                      <p className="truncate text-xs text-[#525866]">
+                        {sessionItem.userAgent ?? 'Browser session'}
+                      </p>
+                      <p className="text-[11px] tabular-nums text-[#4B5563]">
+                        Last active {new Date(sessionItem.lastSeenAt).toLocaleString()} · Expires{' '}
+                        {new Date(sessionItem.expiresAt).toLocaleDateString()}
+                      </p>
+                    </div>
+
+                    {!sessionItem.isCurrent ? (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        disabled={revokingSessionId === sessionItem.id}
+                        onClick={() => void handleRevokeSession(sessionItem.id)}
+                      >
+                        {revokingSessionId === sessionItem.id ? 'Revoking...' : 'Revoke'}
+                      </Button>
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Card>
+
+          <Card className="max-w-xl space-y-4 border-red-200 bg-white">
+            <div className="flex items-start gap-3">
+              <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-2xl bg-red-50 text-red-600">
+                <AlertTriangle className="h-4 w-4" aria-hidden="true" />
+              </span>
+              <div className="space-y-1">
+                <h2 className="text-base font-semibold text-[#111318]">
+                  Danger Zone — Delete Account
+                </h2>
+                <p className="text-xs leading-relaxed text-[#525866]">
+                  Permanently removes your email, login credentials, active sessions, notifications,
+                  pending connection requests, and profile fields (`username`, headline, bio, links,
+                  and skills), setting profile visibility to `PRIVATE`. Shared project/validation
+                  integrity records remain anonymized under `Deleted User`.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex justify-end">
+              <Button
+                type="button"
+                size="sm"
+                variant="danger"
+                onClick={() => {
+                  setDeleteError(null);
+                  setDeletePassword('');
+                  setDeleteConfirmation('');
+                  setDeleteModalOpen(true);
+                }}
+              >
+                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Delete Account</span>
+              </Button>
+            </div>
+          </Card>
+
+          <Modal
+            open={deleteModalOpen}
+            onClose={() => setDeleteModalOpen(false)}
+            title="Permanently Delete Account"
+          >
+            <form onSubmit={handleDeleteAccount} className="space-y-4">
+              <p className="text-xs leading-relaxed text-[#525866]">
+                This action cannot be undone. Your credentials and personal profile will be scrubbed
+                immediately across FoundersDocK.
+              </p>
+
+              {deleteError ? (
+                <StateNotice
+                  kind="error"
+                  title="Deletion failed"
+                  description={formatApiError(deleteError)}
+                />
+              ) : null}
+
+              <div>
+                <label
+                  htmlFor="del-current-pw"
+                  className="block text-xs font-semibold text-[#111318]"
+                >
+                  Current password
+                </label>
+                <input
+                  id="del-current-pw"
+                  type="password"
+                  required
+                  value={deletePassword}
+                  onChange={(e) => setDeletePassword(e.target.value)}
+                  className="mt-1 w-full rounded-full border border-[#E2E5EB] bg-[#F5F6F8] px-4 py-2 text-sm text-[#111318] focus:border-[#111318] focus:bg-white focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label htmlFor="del-confirm" className="block text-xs font-semibold text-[#111318]">
+                  Type <span className="font-mono">DELETE</span> to confirm
+                </label>
+                <input
+                  id="del-confirm"
+                  type="text"
+                  required
+                  placeholder="DELETE"
+                  value={deleteConfirmation}
+                  onChange={(e) => setDeleteConfirmation(e.target.value)}
+                  className="mt-1 w-full rounded-full border border-[#E2E5EB] bg-[#F5F6F8] px-4 py-2 font-mono text-sm text-[#111318] focus:border-[#111318] focus:bg-white focus:outline-none"
+                />
+              </div>
+
+              <div className="flex flex-wrap items-center justify-end gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => setDeleteModalOpen(false)}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  type="submit"
+                  size="sm"
+                  variant="danger"
+                  disabled={deletingAccount || deleteConfirmation.trim() !== 'DELETE'}
+                >
+                  {deletingAccount ? 'Deleting...' : 'Confirm Permanent Deletion'}
+                </Button>
+              </div>
+            </form>
+          </Modal>
         </div>
       ) : (
         <Card className="space-y-5">

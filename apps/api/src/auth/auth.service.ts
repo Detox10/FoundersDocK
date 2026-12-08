@@ -5,6 +5,8 @@ import {
   Inject,
   Injectable,
   NotFoundException,
+  Optional,
+  ServiceUnavailableException,
   UnauthorizedException,
 } from '@nestjs/common';
 import * as argon2 from 'argon2';
@@ -12,10 +14,12 @@ import { createHash, randomBytes } from 'node:crypto';
 import type {
   ChangePasswordInput,
   ConfirmPasswordResetInput,
+  DeleteAccountInput,
   LoginInput,
   RegisterInput,
   RequestPasswordResetInput,
 } from '@innovanta/validators';
+import { CacheService } from '../cache/cache.service';
 import { PrismaService } from '../prisma/prisma.service';
 import {
   PASSWORD_RESET_TTL_MS,
@@ -23,22 +27,32 @@ import {
   SESSION_TTL_MS,
   type AuthenticatedUser,
 } from './auth.constants';
+import { PasswordResetMailer } from './password-reset-mailer';
+
+const DELETED_EMAIL_SUFFIX = '@deleted.foundersdock.invalid';
 
 @Injectable()
 export class AuthService {
-  constructor(@Inject(PrismaService) private readonly prisma: PrismaService) {}
+  constructor(
+    @Inject(PrismaService) private readonly prisma: PrismaService,
+    @Optional() @Inject(PasswordResetMailer) private readonly mailer?: PasswordResetMailer,
+    @Optional() @Inject(CacheService) private readonly cache?: CacheService,
+  ) {}
 
   async hashPassword(password: string): Promise<string> {
     return argon2.hash(password, {
       type: argon2.argon2id,
-      memoryCost: 65536,
-      timeCost: 3,
+      memoryCost: 19456,
+      timeCost: 2,
       parallelism: 1,
     });
   }
 
-  async verifyPassword(password: string, storedHash: string): Promise<boolean> {
-    if (!storedHash.startsWith('$argon2')) {
+  async verifyPassword(
+    password: string,
+    storedHash: string | null | undefined,
+  ): Promise<boolean> {
+    if (!storedHash || !storedHash.startsWith('$argon2')) {
       return false;
     }
     try {
@@ -48,75 +62,158 @@ export class AuthService {
     }
   }
 
-  async register(input: RegisterInput, userAgent?: string) {
-    const normalizedEmail = input.email.toLowerCase();
-    const existing = await this.prisma.user.findUnique({
-      where: { email: normalizedEmail },
-      select: { id: true },
-    });
-    if (existing) {
-      throw new ConflictException({
-        code: 'EMAIL_ALREADY_EXISTS',
-        message: 'An account with this email already exists.',
+  private async findActiveUserByEmail(normalizedEmail: string) {
+    if (typeof this.prisma.user.findFirst === 'function') {
+      return this.prisma.user.findFirst({
+        where: {
+          email: { equals: normalizedEmail, mode: 'insensitive' },
+          deletedAt: null,
+        },
+        include: {
+          profile: {
+            select: { username: true, displayName: true },
+          },
+        },
       });
     }
 
-    const passwordHash = await this.hashPassword(input.password);
-    const user = await this.prisma.$transaction(async (tx) => {
-      return tx.user.create({
-        data: {
-          email: normalizedEmail,
-          passwordHash,
-          role: 'MEMBER', // Never accept client-supplied roles on registration.
-          profile: {
-            create: {
-              displayName: input.displayName,
+    return this.prisma.user.findUnique({
+      where: { email: normalizedEmail },
+      include: {
+        profile: {
+          select: { username: true, displayName: true },
+        },
+      },
+    });
+  }
+
+  private isEmailUniqueViolation(err: unknown): boolean {
+    return (
+      typeof err === 'object' &&
+      err !== null &&
+      'code' in err &&
+      (err as { code?: unknown }).code === 'P2002'
+    );
+  }
+
+  async register(input: RegisterInput, userAgent?: string) {
+    const normalizedEmail = input.email.trim().toLowerCase();
+    const existing = await this.findActiveUserByEmail(normalizedEmail);
+    if (existing) {
+      throw new ConflictException({
+        code: 'EMAIL_ALREADY_EXISTS',
+        message: 'An account with this email already exists. Please sign in or reset your password.',
+      });
+    }
+
+    const cleanRef = input.ref?.replace(/^@/, '').trim().toLowerCase();
+    let referredByUserId: string | null = null;
+    if (cleanRef && cleanRef.length >= 3 && cleanRef.length <= 40 && /^[a-z0-9_-]+$/i.test(cleanRef)) {
+      const referrerProfile = await this.prisma.profile?.findFirst?.({
+        where: {
+          username: { equals: cleanRef, mode: 'insensitive' },
+          user: {
+            is: {
+              isActive: true,
+              deletedAt: null,
+              NOT: { email: { endsWith: DELETED_EMAIL_SUFFIX } },
             },
           },
         },
-        select: {
-          id: true,
-          email: true,
-          role: true,
-          profile: true,
-        },
+        select: { userId: true },
       });
-    });
+      if (referrerProfile?.userId) {
+        referredByUserId = referrerProfile.userId;
+      }
+    }
+
+    const passwordHash = await this.hashPassword(input.password);
+    let user;
+    try {
+      user = await this.prisma.$transaction(async (tx) => {
+        return tx.user.create({
+          data: {
+            email: normalizedEmail,
+            passwordHash,
+            role: 'MEMBER', // Never accept client-supplied roles on registration.
+            ...(referredByUserId ? { referredByUserId } : {}),
+            profile: {
+              create: {
+                displayName: input.displayName,
+              },
+            },
+          },
+          select: {
+            id: true,
+            email: true,
+            role: true,
+            profile: true,
+          },
+        });
+      });
+    } catch (err) {
+      if (this.isEmailUniqueViolation(err)) {
+        throw new ConflictException({
+          code: 'EMAIL_ALREADY_EXISTS',
+          message:
+            'An account with this email already exists. Please sign in or reset your password.',
+        });
+      }
+      throw err;
+    }
 
     const token = await this.issueSession(user.id, userAgent);
-    return { user, token };
+    return { user, hasProfile: Boolean(user.profile), token };
   }
 
   async login(input: LoginInput, userAgent?: string) {
-    const normalizedEmail = input.email.toLowerCase();
-    const user = await this.prisma.user.findUnique({
-      where: { email: normalizedEmail },
-      select: {
-        id: true,
-        email: true,
-        role: true,
-        isActive: true,
-        deletedAt: true,
-        passwordHash: true,
-        profile: true,
-      },
-    });
+    const normalizedEmail = input.email.trim().toLowerCase();
+    const user = await this.findActiveUserByEmail(normalizedEmail);
 
-    if (
-      !user ||
-      !user.isActive ||
-      user.deletedAt !== null ||
-      !(await this.verifyPassword(input.password, user.passwordHash))
-    ) {
+    if (!user || !user.isActive || user.deletedAt !== null || user.email.endsWith(DELETED_EMAIL_SUFFIX)) {
       throw new UnauthorizedException({
         code: 'INVALID_CREDENTIALS',
         message: 'Invalid email or password.',
       });
     }
 
+    if (!user.passwordHash) {
+      throw new UnauthorizedException({
+        code: 'OAUTH_ONLY_ACCOUNT',
+        message:
+          'This account uses Google or GitHub sign-in. Continue with Google/GitHub or use Reset password to set a password.',
+      });
+    }
+
+    if (!(await this.verifyPassword(input.password, user.passwordHash))) {
+      throw new UnauthorizedException({
+        code: 'INVALID_CREDENTIALS',
+        message: 'Invalid email or password.',
+      });
+    }
+
+    // Upgrade heavier legacy Argon2id params asynchronously without delaying sign-in.
+    if (
+      !user.passwordHash.includes('m=19456,t=2,p=1') &&
+      typeof this.prisma.user.update === 'function'
+    ) {
+      void this.hashPassword(input.password)
+        .then((upgradedHash) =>
+          this.prisma.user.update({
+            where: { id: user.id },
+            data: { passwordHash: upgradedHash },
+          }),
+        )
+        .catch(() => undefined);
+    }
+
     const token = await this.issueSession(user.id, userAgent);
     const { passwordHash: _omitted, deletedAt: _del, ...safeUser } = user;
-    return { user: safeUser, token };
+    return {
+      user: safeUser,
+      hasProfile: Boolean(user.profile),
+      token,
+    };
   }
 
   async logout(rawToken: string | undefined): Promise<void> {
@@ -240,22 +337,25 @@ export class AuthService {
         id: true,
         email: true,
         role: true,
+        isActive: true,
+        deletedAt: true,
         createdAt: true,
         profile: true,
       },
     });
 
-    if (!user) {
+    if (!user || user.isActive === false || user.deletedAt !== null) {
       throw new UnauthorizedException({
         code: 'SESSION_INVALID',
         message: 'Authenticated user no longer exists.',
       });
     }
-    return user;
+    const { isActive: _active, deletedAt: _deleted, ...safeUser } = user;
+    return safeUser;
   }
 
-  async listSessions(userId: string) {
-    return this.prisma.session.findMany({
+  async listSessions(userId: string, currentSessionId?: string) {
+    const sessions = await this.prisma.session.findMany({
       where: {
         userId,
         revokedAt: null,
@@ -271,42 +371,103 @@ export class AuthService {
         createdAt: true,
       },
     });
+
+    return sessions.map((session) => ({
+      id: session.id,
+      deviceLabel: this.formatDeviceLabel(session.userAgent),
+      userAgent: session.userAgent ? session.userAgent.slice(0, 120) : null,
+      lastSeenAt: session.lastSeenAt,
+      expiresAt: session.expiresAt,
+      createdAt: session.createdAt,
+      isCurrent: Boolean(currentSessionId && session.id === currentSessionId),
+    }));
   }
 
-  async revokeSession(sessionId: string, actorId: string) {
+  async revokeOtherSessions(userId: string, currentSessionId?: string) {
+    if (!currentSessionId) {
+      throw new UnauthorizedException({
+        code: 'UNAUTHORIZED',
+        message: 'Active session is required.',
+      });
+    }
+
+    const result = await this.prisma.session.deleteMany({
+      where: {
+        userId,
+        id: { not: currentSessionId },
+      },
+    });
+
+    return { ok: true, revokedCount: result.count };
+  }
+
+  async revokeSession(sessionId: string, actorId: string, currentSessionId?: string) {
     const session = await this.prisma.session.findUnique({
       where: { id: sessionId },
       select: { id: true, userId: true },
     });
-    if (!session) {
+    if (!session || session.userId !== actorId) {
       throw new NotFoundException({ code: 'SESSION_NOT_FOUND', message: 'Session not found.' });
     }
-    if (session.userId !== actorId) {
-      throw new ForbiddenException({
-        code: 'FORBIDDEN',
-        message: 'You cannot revoke another user session.',
+    if (currentSessionId && session.id === currentSessionId) {
+      throw new BadRequestException({
+        code: 'CANNOT_REVOKE_CURRENT_SESSION',
+        message: 'Use Sign out to end your current active session.',
       });
     }
 
-    await this.prisma.session.updateMany({
-      where: { id: sessionId, userId: actorId, revokedAt: null },
-      data: { revokedAt: new Date() },
+    await this.prisma.session.deleteMany({
+      where: { id: sessionId, userId: actorId },
     });
-    return { revoked: true, id: sessionId };
+    return { ok: true, revoked: true, id: sessionId };
+  }
+
+  private formatDeviceLabel(userAgent: string | null): string {
+    if (!userAgent) return 'Unknown device';
+    const ua = userAgent.toLowerCase();
+    const browser = ua.includes('edg/')
+      ? 'Edge'
+      : ua.includes('chrome/') || ua.includes('crios/')
+        ? 'Chrome'
+        : ua.includes('firefox/') || ua.includes('fxios/')
+          ? 'Firefox'
+          : ua.includes('safari/') && !ua.includes('chrome')
+            ? 'Safari'
+            : ua.includes('curl') || ua.includes('node') || ua.includes('playwright')
+              ? 'Automated Client'
+              : 'Browser';
+    const os = ua.includes('windows')
+      ? 'Windows'
+      : ua.includes('iphone') || ua.includes('ipad')
+        ? 'iOS'
+        : ua.includes('mac os') || ua.includes('macintosh')
+          ? 'macOS'
+          : ua.includes('android')
+            ? 'Android'
+            : ua.includes('linux')
+              ? 'Linux'
+              : 'Desktop';
+    return `${browser} on ${os}`;
   }
 
   async changePassword(userId: string, input: ChangePasswordInput, userAgent?: string) {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
-      select: { id: true, passwordHash: true, isActive: true },
+      select: { id: true, passwordHash: true, isActive: true, deletedAt: true },
     });
-    if (!user || !user.isActive) {
+    if (!user || !user.isActive || user.deletedAt != null) {
       throw new UnauthorizedException({ code: 'UNAUTHORIZED', message: 'Account unavailable.' });
     }
     if (!(await this.verifyPassword(input.currentPassword, user.passwordHash))) {
       throw new UnauthorizedException({
         code: 'INVALID_CREDENTIALS',
         message: 'Current password is incorrect.',
+      });
+    }
+    if (input.newPassword === input.currentPassword) {
+      throw new BadRequestException({
+        code: 'PASSWORD_UNCHANGED',
+        message: 'New password must be different from your current password.',
       });
     }
 
@@ -336,23 +497,43 @@ export class AuthService {
       });
     });
 
-    return { changed: true, token: rawToken };
+    return {
+      ok: true,
+      changed: true,
+      token: rawToken,
+      message: 'Password updated. All previous sessions were signed out.',
+    };
   }
 
   async requestPasswordReset(input: RequestPasswordResetInput) {
+    if (this.mailer) {
+      this.mailer.assertConfiguredForReset();
+    } else if (process.env.NODE_ENV === 'production' && !process.env.RESEND_API_KEY?.trim()) {
+      throw new ServiceUnavailableException(
+        'Password reset email delivery is not configured yet. Please contact support or sign in to change your password.',
+      );
+    }
+
     const genericResponse = {
+      ok: true,
       accepted: true,
-      message: 'If an account with that email exists, a password reset token has been issued.',
+      message: 'If an account exists for that email, a password reset link has been sent.',
     };
+    const normalizedEmail = input.email.trim().toLowerCase();
     const user = await this.prisma.user.findUnique({
-      where: { email: input.email.toLowerCase() },
-      select: { id: true, isActive: true, deletedAt: true },
+      where: { email: normalizedEmail },
+      select: { id: true, email: true, isActive: true, deletedAt: true },
     });
-    if (!user || !user.isActive || user.deletedAt !== null) {
+    if (
+      !user ||
+      !user.isActive ||
+      user.deletedAt !== null ||
+      user.email.endsWith(DELETED_EMAIL_SUFFIX)
+    ) {
       return genericResponse;
     }
 
-    const rawResetToken = randomBytes(32).toString('base64url');
+    const rawResetToken = randomBytes(32).toString('hex');
     const tokenHash = this.hashToken(rawResetToken);
     const now = new Date();
     const expiresAt = new Date(now.getTime() + PASSWORD_RESET_TTL_MS);
@@ -371,6 +552,13 @@ export class AuthService {
       });
     });
 
+    const primaryOrigin =
+      process.env.WEB_ORIGIN?.split(',')[0]?.trim().replace(/\/$/, '') || 'http://localhost:3000';
+    const resetUrl = `${primaryOrigin}/auth?mode=reset&token=${encodeURIComponent(rawResetToken)}`;
+    if (this.mailer) {
+      await this.mailer.sendPasswordReset(user.email, resetUrl);
+    }
+
     return genericResponse;
   }
 
@@ -379,13 +567,34 @@ export class AuthService {
     const now = new Date();
     const record = await this.prisma.passwordResetToken.findUnique({
       where: { tokenHash },
-      select: { id: true, userId: true, usedAt: true, expiresAt: true },
+      select: {
+        id: true,
+        userId: true,
+        usedAt: true,
+        expiresAt: true,
+        user: {
+          select: {
+            id: true,
+            email: true,
+            isActive: true,
+            deletedAt: true,
+          },
+        },
+      },
     });
 
-    if (!record || record.usedAt !== null || record.expiresAt <= now) {
+    if (
+      !record ||
+      record.usedAt !== null ||
+      record.expiresAt <= now ||
+      (record.user &&
+        (!record.user.isActive ||
+          record.user.deletedAt !== null ||
+          record.user.email.endsWith(DELETED_EMAIL_SUFFIX)))
+    ) {
       throw new BadRequestException({
         code: 'INVALID_RESET_TOKEN',
-        message: 'Password reset token is invalid or expired.',
+        message: 'Reset link is invalid or expired.',
       });
     }
 
@@ -398,7 +607,7 @@ export class AuthService {
       if (marked.count === 0) {
         throw new BadRequestException({
           code: 'INVALID_RESET_TOKEN',
-          message: 'Password reset token has already been used.',
+          message: 'Reset link is invalid or expired.',
         });
       }
       await tx.user.update({
@@ -411,10 +620,99 @@ export class AuthService {
       });
     });
 
-    return { reset: true };
+    return {
+      ok: true,
+      reset: true,
+      message: 'Password updated. Please sign in with your new password.',
+    };
   }
 
-  private async issueSession(userId: string, userAgent?: string): Promise<string> {
+  async deleteAccount(userId: string, input: DeleteAccountInput) {
+    if (input.confirmation !== 'DELETE') {
+      throw new BadRequestException({
+        code: 'INVALID_CONFIRMATION',
+        message: 'Type DELETE to permanently delete your account.',
+      });
+    }
+
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: {
+        id: true,
+        passwordHash: true,
+        isActive: true,
+        deletedAt: true,
+        profile: { select: { username: true } },
+      },
+    });
+    if (!user || !user.isActive || user.deletedAt !== null) {
+      throw new UnauthorizedException({ code: 'UNAUTHORIZED', message: 'Account unavailable.' });
+    }
+    if (!(await this.verifyPassword(input.currentPassword, user.passwordHash))) {
+      throw new UnauthorizedException({
+        code: 'INVALID_CREDENTIALS',
+        message: 'Current password is incorrect.',
+      });
+    }
+
+    const now = new Date();
+    const deletedEmail = `deleted_${user.id}${DELETED_EMAIL_SUFFIX}`;
+    const revokedPasswordHash = `DELETED_ACCOUNT_${randomBytes(24).toString('hex')}`;
+
+    await this.prisma.$transaction(async (tx) => {
+      await tx.session.deleteMany({ where: { userId } });
+      await tx.oAuthAccount?.deleteMany?.({ where: { userId } });
+      await tx.passwordResetToken.deleteMany({ where: { userId } });
+      await tx.notification.deleteMany({ where: { userId } });
+      await tx.connectionRequest.deleteMany({
+        where: {
+          status: 'PENDING',
+          OR: [{ requesterId: userId }, { recipientId: userId }],
+        },
+      });
+      await tx.user.update({
+        where: { id: userId },
+        data: {
+          email: deletedEmail,
+          passwordHash: revokedPasswordHash,
+          isActive: false,
+          deletedAt: now,
+          referredByUserId: null,
+        },
+      });
+      await tx.profile.updateMany({
+        where: { userId },
+        data: {
+          displayName: 'Deleted User',
+          username: null,
+          headline: null,
+          bio: null,
+          location: null,
+          skills: [],
+          interests: [],
+          websiteUrl: null,
+          avatarUrl: null,
+          portfolioUrl: null,
+          visibility: 'PRIVATE',
+        },
+      });
+    });
+
+    await Promise.all([
+      this.cache?.del('profile', userId.toLowerCase()),
+      user.profile?.username
+        ? this.cache?.del('profile', user.profile.username.toLowerCase())
+        : Promise.resolve(),
+      this.cache?.invalidatePrefix('profile-list', ''),
+    ]);
+
+    return {
+      ok: true,
+      message: 'Your account and personal data have been permanently deleted.',
+    };
+  }
+
+  async issueSession(userId: string, userAgent?: string): Promise<string> {
     const rawToken = randomBytes(32).toString('base64url');
     const tokenHash = this.hashToken(rawToken);
     const now = new Date();

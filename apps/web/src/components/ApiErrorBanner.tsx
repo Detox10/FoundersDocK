@@ -19,7 +19,7 @@ export function ApiErrorBanner({
       <StateNotice
         kind="error"
         title="Backend service is starting up or unreachable"
-        description="Please retry in a moment."
+        description={formatApiError(error)}
       />
     );
   }

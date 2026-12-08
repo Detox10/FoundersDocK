@@ -1,10 +1,14 @@
 'use client';
 
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import Link from 'next/link';
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useSearchParams } from 'next/navigation';
 import {
   ArrowRight,
   CheckCircle2,
   Clock,
+  FlaskConical,
+  FolderGit2,
   FolderKanban,
   History,
   Lock,
@@ -12,6 +16,10 @@ import {
   Unlock,
   Users,
 } from 'lucide-react';
+import type {
+  ValidationCampaignDetail,
+  ValidationCampaignSummary,
+} from '@innovanta/api-contracts';
 import {
   Avatar,
   Badge,
@@ -24,9 +32,13 @@ import {
 import type { JourneyStage } from '@innovanta/types';
 import { CalmReveal, InteractiveBentoCard } from '../../../components/motion/MotionSystem';
 import { ApiErrorBanner } from '../../../components/ApiErrorBanner';
+import { EmptyStateCard } from '../../../components/EmptyStateCard';
+import { InfoTooltip } from '../../../components/InfoTooltip';
 import { useToast } from '../../../components/ToastProvider';
 import { UserPicker, type PickerUser } from '../../../components/UserPicker';
+import { GithubImportModal } from '../../../components/workspace/GithubImportModal';
 import { apiFetch } from '../../../lib/api';
+import { safeExternalUrl } from '../../../lib/url';
 
 type TaskStatus = 'TODO' | 'IN_PROGRESS' | 'IN_REVIEW' | 'DONE';
 
@@ -90,12 +102,32 @@ interface ContributionEvent {
   timestamp: string;
 }
 
-const TASK_COLUMNS: { status: TaskStatus; label: string; tone: 'neutral' | 'lime' | 'lavender' | 'success' }[] = [
+const TASK_COLUMNS: { status: TaskStatus; label: string; tone: 'neutral' | 'lime' | 'obsidian' | 'success' }[] = [
   { status: 'TODO', label: 'To Do', tone: 'neutral' },
   { status: 'IN_PROGRESS', label: 'In Progress', tone: 'lime' },
-  { status: 'IN_REVIEW', label: 'In Review', tone: 'lavender' },
+  { status: 'IN_REVIEW', label: 'In Review', tone: 'obsidian' },
   { status: 'DONE', label: 'Done', tone: 'success' },
 ];
+
+function WorkspaceParamWatcher({
+  onNew,
+  onProjectId,
+}: {
+  onNew: () => void;
+  onProjectId: (projectId: string) => void;
+}) {
+  const searchParams = useSearchParams();
+  useEffect(() => {
+    if (searchParams.get('new') === '1') {
+      onNew();
+    }
+    const targetProjectId = searchParams.get('projectId')?.trim();
+    if (targetProjectId) {
+      onProjectId(targetProjectId);
+    }
+  }, [searchParams, onNew, onProjectId]);
+  return null;
+}
 
 const NEXT_TASK_STATUS: Record<TaskStatus, { next: TaskStatus; label: string } | null> = {
   TODO: { next: 'IN_PROGRESS', label: 'Start' },
@@ -110,6 +142,7 @@ export default function WorkspacePage() {
   const [selected, setSelected] = useState<ProjectDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [createOpen, setCreateOpen] = useState(false);
+  const [githubImportOpen, setGithubImportOpen] = useState(false);
   const [mobileTaskTab, setMobileTaskTab] = useState<TaskStatus>('TODO');
 
   const [creatingProject, setCreatingProject] = useState(false);
@@ -118,6 +151,19 @@ export default function WorkspacePage() {
   const [addingMilestone, setAddingMilestone] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  const [requestedProjectId, setRequestedProjectId] = useState<string | null>(null);
+  const appliedDeepLinkRef = useRef<string | null>(null);
+  const [projectCampaigns, setProjectCampaigns] = useState<ValidationCampaignSummary[]>([]);
+  const [feedbackDetail, setFeedbackDetail] = useState<ValidationCampaignDetail | null>(null);
+  const [loadingFeedback, setLoadingFeedback] = useState(false);
+
+  const openNewProjectForm = useCallback(() => {
+    setCreateOpen(true);
+  }, []);
+
+  const handleRequestedProjectId = useCallback((projectId: string) => {
+    setRequestedProjectId(projectId);
+  }, []);
 
   const [name, setName] = useState('');
   const [slug, setSlug] = useState('');
@@ -162,6 +208,76 @@ export default function WorkspacePage() {
   useEffect(() => {
     void loadProjects();
   }, []);
+
+  useEffect(() => {
+    if (!requestedProjectId || projects.length === 0) return;
+    if (appliedDeepLinkRef.current === requestedProjectId) return;
+    if (projects.some((p) => p.id === requestedProjectId)) {
+      appliedDeepLinkRef.current = requestedProjectId;
+      void openProject(requestedProjectId);
+    }
+  }, [requestedProjectId, projects]);
+
+  useEffect(() => {
+    const projectId = selected?.id;
+    if (!projectId) {
+      setProjectCampaigns([]);
+      setFeedbackDetail(null);
+      return;
+    }
+
+    let active = true;
+    async function loadProjectFeedback(pid: string) {
+      setLoadingFeedback(true);
+      try {
+        const [publicRes, mineRes] = await Promise.allSettled([
+          apiFetch<{ items: ValidationCampaignSummary[] }>('/validation/campaigns'),
+          apiFetch<{ items: ValidationCampaignSummary[] }>('/validation/campaigns?mine=true'),
+        ]);
+        if (!active) return;
+
+        const merged = new Map<string, ValidationCampaignSummary>();
+        if (publicRes.status === 'fulfilled') {
+          for (const c of publicRes.value.items) {
+            if (c.project.id === pid) merged.set(c.id, c);
+          }
+        }
+        if (mineRes.status === 'fulfilled') {
+          for (const c of mineRes.value.items) {
+            if (c.project.id === pid) merged.set(c.id, c);
+          }
+        }
+
+        const list = Array.from(merged.values());
+        setProjectCampaigns(list);
+
+        const latest = list[0];
+        if (!latest) {
+          setFeedbackDetail(null);
+          return;
+        }
+
+        const detail = await apiFetch<ValidationCampaignDetail>(
+          `/validation/campaigns/${latest.id}`,
+        );
+        if (active) {
+          setFeedbackDetail(detail);
+        }
+      } catch {
+        if (active) {
+          setProjectCampaigns([]);
+          setFeedbackDetail(null);
+        }
+      } finally {
+        if (active) setLoadingFeedback(false);
+      }
+    }
+
+    void loadProjectFeedback(projectId);
+    return () => {
+      active = false;
+    };
+  }, [selected?.id]);
 
   async function handleCreateProject(e: FormEvent) {
     e.preventDefault();
@@ -376,7 +492,7 @@ export default function WorkspacePage() {
         <div className="space-y-1">
           <p className="break-words text-sm font-semibold">{task.title}</p>
           {task.description ? (
-            <p className="break-words text-xs text-[#111318]/80">{task.description}</p>
+            <p className="line-clamp-2 break-words text-sm text-[#111318]/85">{task.description}</p>
           ) : null}
           {task.dueAt ? (
             <p className="inline-flex items-center gap-1 text-[11px] tabular-nums text-[#111318]/75">
@@ -419,22 +535,38 @@ export default function WorkspacePage() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
+      <Suspense fallback={null}>
+        <WorkspaceParamWatcher onNew={openNewProjectForm} onProjectId={handleRequestedProjectId} />
+      </Suspense>
       <PageHeader
         title="Project Workspace"
         description="Coordinate builders, manage tasks on a 4-stage board, monitor milestones, and audit live project history."
         badge={
           selected ? (
             <div className="flex flex-wrap items-center gap-1.5">
-              <Badge tone="lavender" dot>
-                {selected.members.length} Members
-              </Badge>
-              <Badge tone="blue" dot>
-                {selected.tasks.length} Tasks
-              </Badge>
-              <Badge tone="lime" dot>
-                {selected.milestones.length} Milestones
-              </Badge>
+              {selected.members.length > 0 ? (
+                <Badge tone="obsidian" dot>
+                  {selected.members.length} {selected.members.length === 1 ? 'Member' : 'Members'}
+                </Badge>
+              ) : null}
+              {selected.tasks.length > 0 ? (
+                <Badge tone="neutral" dot>
+                  {selected.tasks.length} {selected.tasks.length === 1 ? 'Task' : 'Tasks'}
+                </Badge>
+              ) : null}
+              {selected.milestones.length > 0 ? (
+                <Badge tone="lime" dot>
+                  {selected.milestones.length} {selected.milestones.length === 1 ? 'Milestone' : 'Milestones'}
+                </Badge>
+              ) : null}
+              {selected.members.length === 0 &&
+              selected.tasks.length === 0 &&
+              selected.milestones.length === 0 ? (
+                <Badge tone="obsidian" dot>
+                  {selected.stage}
+                </Badge>
+              ) : null}
             </div>
           ) : (
             <Badge tone="obsidian" dot>
@@ -443,17 +575,36 @@ export default function WorkspacePage() {
           )
         }
         actions={
-          <Button
-            size="sm"
-            variant="primary"
-            onClick={() => setCreateOpen((prev) => !prev)}
-            aria-expanded={showCreatePanel}
-            aria-controls="create-project-panel"
-          >
-            <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>{showCreatePanel ? 'Hide Project Form' : 'New Project'}</span>
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={() => setGithubImportOpen(true)}
+            >
+              <FolderGit2 className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Import from GitHub</span>
+            </Button>
+            <Button
+              size="sm"
+              variant="primary"
+              onClick={() => setCreateOpen((prev) => !prev)}
+              aria-expanded={showCreatePanel}
+              aria-controls="create-project-panel"
+            >
+              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>{showCreatePanel ? 'Hide Project Form' : 'New Project'}</span>
+            </Button>
+          </div>
         }
+      />
+
+      <GithubImportModal
+        open={githubImportOpen}
+        onClose={() => setGithubImportOpen(false)}
+        onImported={(firstProjectId) => {
+          setCreateOpen(false);
+          void loadProjects(firstProjectId);
+        }}
       />
 
       <ApiErrorBanner error={error} title="Workspace notice" />
@@ -530,10 +681,15 @@ export default function WorkspacePage() {
           <WorkspaceCardSkeleton />
         </div>
       ) : projects.length === 0 ? (
-        <StateNotice
-          kind="empty"
+        <EmptyStateCard
+          variant="workspace"
           title="No projects yet"
-          description="Create your first project workspace above to invite collaborators and track milestones."
+          description="Create your first project workspace above to invite collaborators, track tasks, and ship verified updates."
+          action={
+            <Button size="sm" variant="primary" onClick={() => setCreateOpen(true)}>
+              Create Project
+            </Button>
+          }
         />
       ) : (
         <>
@@ -813,6 +969,226 @@ export default function WorkspacePage() {
                       </div>
                     ))}
                   </div>
+                </Card>
+
+                {/* Connected Updates Because of Feedback Timeline & Inbox */}
+                <Card className="fdk-card-surface space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <span className="inline-flex h-8 w-8 items-center justify-center rounded-2xl bg-[#111318] text-[#C8F352]">
+                        <FlaskConical className="h-4 w-4" aria-hidden="true" />
+                      </span>
+                      <div>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <h3 className="text-base font-semibold text-[#111318]">
+                            Updates Because of Feedback
+                          </h3>
+                          <InfoTooltip
+                            topic="Found → Fixed → Verified"
+                            explanation="Proof you actually listened to users: someone spots a problem, you fix it, and an outside tester confirms it works."
+                            tip="Tip: Every completed loop builds customer & investor trust."
+                          />
+                        </div>
+                        <p className="text-xs text-[#525866]">
+                          Trace shipped updates back to real user feedback without coding jargon.
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {feedbackDetail ?? projectCampaigns[0] ? (
+                        <span className="inline-flex items-center gap-1.5">
+                          <Link href={`/report/${encodeURIComponent((feedbackDetail ?? projectCampaigns[0])!.id)}`}>
+                            <Button size="sm" variant="secondary">
+                              View Validation Report
+                            </Button>
+                          </Link>
+                          <InfoTooltip
+                            topic="Validation Report"
+                            explanation="A clean, shareable scorecard summarizing how ready your product is and which user fixes have been independently confirmed."
+                          />
+                        </span>
+                      ) : null}
+                      <Link
+                        href="/validate"
+                        className="inline-flex min-h-[34px] items-center gap-1 rounded-full border border-[#E5E7EB] bg-[#F6F7F8] px-3 text-xs font-medium text-[#111318] hover:bg-[#EEF0F4]"
+                      >
+                        <span>Open Validation Lab</span>
+                        <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                      </Link>
+                    </div>
+                  </div>
+
+                  {loadingFeedback ? (
+                    <WorkspaceCardSkeleton />
+                  ) : !feedbackDetail ||
+                    projectCampaigns.length === 0 ||
+                    (feedbackDetail.improvements.length === 0 &&
+                      feedbackDetail.submissions.length === 0) ? (
+                    <div className="flex flex-col items-start justify-between gap-3 rounded-2xl border border-[#E5E7EB] bg-[#F6F7F8] p-4 sm:flex-row sm:items-center">
+                      <div className="space-y-0.5">
+                        <p className="text-sm font-semibold text-[#111318]">
+                          No test feedback updates yet
+                        </p>
+                        <p className="text-sm text-[#525866]">
+                          Launch a sprint in Validation Lab to collect structured findings and verify shipped fixes.
+                        </p>
+                      </div>
+                      <Link href="/validate?launch=1" className="shrink-0">
+                        <Button size="sm" variant="primary">
+                          <span>+ Launch Sprint</span>
+                        </Button>
+                      </Link>
+                    </div>
+                  ) : (
+                    <div className="space-y-5">
+                      {feedbackDetail.improvements.length > 0 ? (
+                        <ol className="relative ml-2 space-y-4 border-l-2 border-[#E5E7EB] pl-5">
+                          {feedbackDetail.improvements.map((imp) => {
+                            const safeRelease = safeExternalUrl(imp.releaseUrl);
+                            const testerHandle = imp.submission?.tester.profile?.username
+                              ? `@${imp.submission.tester.profile.username}`
+                              : (imp.submission?.tester.profile?.displayName ?? null);
+                            const isVerified = Boolean(imp.retestedAt);
+
+                            return (
+                              <li key={imp.id} className="relative space-y-2">
+                                <span
+                                  aria-hidden="true"
+                                  className={`absolute -left-[27px] top-1.5 h-3 w-3 rounded-full border-2 border-white ${
+                                    isVerified ? 'bg-[#C8F352]' : 'bg-[#111318]'
+                                  }`}
+                                />
+                                <div className="space-y-3 rounded-2xl border border-[#E5E7EB] bg-[#F6F7F8] p-4">
+                                  {/* 3-Step Visual Progression Rail: 1. Found -> 2. Fixed -> 3. Verified */}
+                                  <div
+                                    aria-label="Feedback resolution lifecycle"
+                                    className="flex flex-wrap items-center gap-1.5"
+                                  >
+                                    <span
+                                      className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold ${
+                                        imp.submission
+                                          ? 'border border-[#111318]/20 bg-white text-[#111318]'
+                                          : 'border border-[#E5E7EB] bg-white/70 text-[#525866]'
+                                      }`}
+                                    >
+                                      <span className="h-1.5 w-1.5 rounded-full bg-[#111318]" />
+                                      1. Found
+                                    </span>
+                                    <ArrowRight
+                                      className="h-3 w-3 shrink-0 text-[#525866]"
+                                      aria-hidden="true"
+                                    />
+                                    <span className="inline-flex items-center gap-1.5 rounded-full bg-[#111318] px-2.5 py-1 text-xs font-semibold text-white">
+                                      <span className="h-1.5 w-1.5 rounded-full bg-[#C8F352]" />
+                                      2. Fixed
+                                    </span>
+                                    <ArrowRight
+                                      className="h-3 w-3 shrink-0 text-[#525866]"
+                                      aria-hidden="true"
+                                    />
+                                    <span
+                                      className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold ${
+                                        isVerified
+                                          ? 'bg-[#C8F352] text-[#111318]'
+                                          : 'border border-dashed border-[#CBD5E1] bg-white text-[#525866]'
+                                      }`}
+                                    >
+                                      {isVerified ? '3. Verified (+5 Rep)' : '3. Awaiting Retest'}
+                                    </span>
+                                  </div>
+
+                                  <div className="flex flex-wrap items-start justify-between gap-2">
+                                    <div className="min-w-0">
+                                      <p className="text-sm font-semibold text-[#111318]">
+                                        {imp.title}
+                                      </p>
+                                      <p className="text-xs tabular-nums text-[#525866]">
+                                        Shipped {new Date(imp.shippedAt).toLocaleDateString()}
+                                        {testerHandle ? ` · Reported by ${testerHandle}` : ''}
+                                      </p>
+                                    </div>
+                                    <Badge tone={isVerified ? 'lime' : 'neutral'} dot>
+                                      {isVerified ? 'Verified' : 'Fixed · Pending Retest'}
+                                    </Badge>
+                                  </div>
+
+                                  <p className="line-clamp-3 break-words text-sm leading-relaxed text-[#525866]">
+                                    {imp.description}
+                                  </p>
+
+                                  {imp.submission ? (
+                                    <div className="rounded-xl border border-[#E5E7EB] bg-white px-3.5 py-2.5 text-sm leading-relaxed text-[#111318]">
+                                      <span className="font-semibold">
+                                        1. Found{testerHandle ? ` (${testerHandle})` : ''}:
+                                      </span>{' '}
+                                      <span className="line-clamp-2">{imp.submission.findings}</span>
+                                    </div>
+                                  ) : null}
+
+                                  {safeRelease ? (
+                                    <a
+                                      href={safeRelease}
+                                      target="_blank"
+                                      rel="noopener noreferrer nofollow"
+                                      className="inline-flex items-center gap-1 text-xs font-medium text-[#111318] hover:underline"
+                                    >
+                                      <span>Release Evidence</span>
+                                      <ArrowRight className="h-3 w-3" aria-hidden="true" />
+                                    </a>
+                                  ) : null}
+                                </div>
+                              </li>
+                            );
+                          })}
+                        </ol>
+                      ) : null}
+
+                      {feedbackDetail.submissions.length > 0 ? (
+                        <div className="space-y-2 border-t border-[#E5E7EB] pt-4">
+                          <div className="flex items-center justify-between gap-2">
+                            <p className="text-xs font-semibold tracking-wider text-[#525866] uppercase">
+                              Feedback Inbox ({feedbackDetail.submissions.length})
+                            </p>
+                            <Link
+                              href="/validate"
+                              className="text-xs font-semibold text-[#111318] hover:underline"
+                            >
+                              Review in Test Lab →
+                            </Link>
+                          </div>
+                          <ul className="space-y-2">
+                            {feedbackDetail.submissions.slice(0, 4).map((sub) => {
+                              const handle = sub.tester.profile?.username
+                                ? `@${sub.tester.profile.username}`
+                                : (sub.tester.profile?.displayName ?? 'Tester');
+                              return (
+                                <li
+                                  key={sub.id}
+                                  className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#E5E7EB] bg-white px-3.5 py-2.5 text-xs"
+                                >
+                                  <div className="min-w-0">
+                                    <p className="truncate font-medium text-[#111318]">
+                                      {sub.findings}
+                                    </p>
+                                    <p className="text-[11px] text-[#525866]">
+                                      {handle}
+                                      {sub.mission ? ` · ${sub.mission.title}` : ''}
+                                    </p>
+                                  </div>
+                                  <div className="flex shrink-0 items-center gap-1.5">
+                                    <Badge tone="neutral">{sub.severity}</Badge>
+                                    <Badge tone={sub.status === 'HELPFUL' ? 'lime' : 'obsidian'}>
+                                      {sub.status}
+                                    </Badge>
+                                  </div>
+                                </li>
+                              );
+                            })}
+                          </ul>
+                        </div>
+                      ) : null}
+                    </div>
+                  )}
                 </Card>
               </div>
 

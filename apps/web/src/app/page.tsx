@@ -1,3 +1,4 @@
+import type { CSSProperties } from 'react';
 import Link from 'next/link';
 import {
   ArrowRight,
@@ -28,7 +29,7 @@ const STAGES: {
     summary: 'Publish problem statements and spark candid peer critique.',
     href: '/feed',
     icon: Lightbulb,
-    tintClass: 'bg-[#EAE4FF] text-[#111318]',
+    tintClass: 'border border-[#E5E7EB] bg-[#F6F7F8] text-[#111318]',
   },
   {
     stage: 'CONNECT',
@@ -36,7 +37,7 @@ const STAGES: {
     summary: 'Discover teammates matched by real skills and location.',
     href: '/discover',
     icon: Users,
-    tintClass: 'bg-[#DFF2FF] text-[#111318]',
+    tintClass: 'border border-[#E5E7EB] bg-[#F6F7F8] text-[#111318]',
   },
   {
     stage: 'BUILD',
@@ -52,7 +53,7 @@ const STAGES: {
     summary: 'Publish shipped outcomes with verifiable repository links.',
     href: '/showcase',
     icon: Rocket,
-    tintClass: 'bg-[#FEF0D7] text-[#111318]',
+    tintClass: 'bg-[#111318] text-white',
   },
   {
     stage: 'GROW',
@@ -60,7 +61,7 @@ const STAGES: {
     summary: 'Build a public Proof-of-Impact profile backed by tested fixes.',
     href: '/profile',
     icon: Compass,
-    tintClass: 'bg-[#FDE7EF] text-[#111318]',
+    tintClass: 'border border-[#E5E7EB] bg-white text-[#111318]',
   },
 ];
 
@@ -76,7 +77,7 @@ function HeroPixelEmblem() {
       className="shrink-0 rounded-2xl bg-[#111318] p-2"
     >
       <rect width="84" height="84" rx="12" fill="#111318" />
-      <rect x="12" y="54" width="12" height="12" fill="#EAE4FF" />
+      <rect x="12" y="54" width="12" height="12" fill="#E5E7EB" />
       <rect x="28" y="58" width="8" height="4" fill="#6B7280" />
       <rect x="40" y="38" width="12" height="12" fill="#C8F352" />
       <rect x="56" y="42" width="6" height="4" fill="#6B7280" />
@@ -89,9 +90,9 @@ function HeroPixelEmblem() {
 
 export default function HomePage() {
   return (
-    <div className="min-h-screen bg-[#F5F6F8] text-[#111318]">
-      <header className="sticky top-0 z-20 border-b border-[#E5E7EB] bg-[#F5F6F8]/90 backdrop-blur-xl">
-        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
+    <div className="min-h-screen bg-[#F6F7F8] text-[#111318]">
+      <header className="sticky top-0 z-20 border-b border-zinc-200/70 bg-[#F5F6F8]/85 backdrop-blur-md">
+        <div className="mx-auto flex h-14 max-w-[1200px] items-center justify-between gap-4 px-4 sm:px-6 md:px-8">
           <Link
             href="/"
             className="inline-flex min-h-[38px] items-center gap-2.5 rounded-full px-1 font-semibold tracking-tight text-[#111318]"
@@ -133,127 +134,69 @@ export default function HomePage() {
             >
               Sign in
             </Link>
-            <Link href="/feed">
+            <Link href="/validate">
               <Button size="sm" variant="primary">
-                Start Building
+                Start Validating
               </Button>
             </Link>
           </div>
         </div>
       </header>
 
-      <main className="mx-auto max-w-6xl space-y-10 px-4 py-8 sm:px-6 sm:py-12">
-        {/* Asymmetric Bento Hero Grid */}
+      <main className="fdk-page-enter mx-auto max-w-[1200px] space-y-5 px-4 py-5 sm:px-6 md:px-8">
+        {/* Focused Single-Hero Section */}
         <CalmReveal>
-          <section aria-label="Hero overview" className="grid gap-5 lg:grid-cols-12">
-            <Card className="flex flex-col justify-between gap-8 rounded-[28px] p-7 sm:p-10 lg:col-span-7">
-              <div className="space-y-5">
-                <Badge tone="lime" dot>
-                  FoundersDocK · Builder Ecosystem
-                </Badge>
-                <h1 className="text-3xl font-semibold tracking-tight text-[#111318] sm:text-5xl sm:leading-[1.06]">
-                  Build something that matters.
-                </h1>
-                <p className="max-w-xl text-base leading-relaxed text-[#4B5563] sm:text-lg">
-                  Find builders. Collaborate on real projects. Validate with honest users. Prove
-                  your impact.
-                </p>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-3">
-                <Link href="/feed">
-                  <Button size="lg" variant="primary">
-                    <span>Start Building</span>
-                    <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                  </Button>
-                </Link>
-                <Link href="/discover">
-                  <Button size="lg" variant="secondary">
-                    Browse Discover
-                  </Button>
-                </Link>
-                <Link href="/auth">
-                  <Button size="lg" variant="ghost">
-                    Create Account
-                  </Button>
-                </Link>
-              </div>
-            </Card>
-
-            <div className="flex flex-col gap-5 lg:col-span-5">
-              {/* Electric Lime Highlight Bento Tile */}
-              <Card tone="lime" className="flex flex-1 flex-col justify-between gap-5 rounded-[28px] p-6">
-                <div className="flex items-start justify-between gap-3">
-                  <div className="space-y-2">
-                    <Badge tone="obsidian" dot>
-                      BUILD · VALIDATE · PROVE
-                    </Badge>
-                    <h2 className="text-xl font-semibold tracking-tight text-[#111318]">
-                      Stress-test with honest users in Validation Lab
-                    </h2>
-                  </div>
-                  <Link
-                    href="/validate"
-                    aria-label="Open Validation Lab"
-                    className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#111318] text-white transition-transform hover:scale-105"
-                  >
-                    <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
-                  </Link>
-                </div>
-
-                <div className="flex items-center justify-between gap-4">
-                  <p className="text-xs font-medium leading-relaxed text-[#111318]/90">
-                    Launch mission-driven test sprints, review actionable findings, and award
-                    verifiable reputation only on proven fixes.
+          <section aria-label="Hero overview">
+            <Card className="fdk-card-surface flex flex-col justify-between gap-5 rounded-[24px] p-6 sm:p-8">
+              <div className="flex flex-col gap-5 lg:flex-row lg:items-start lg:justify-between">
+                <div className="max-w-2xl space-y-3.5">
+                  <Badge tone="lime" dot>
+                    Launch → Get Tested → Build Proof
+                  </Badge>
+                  <h1 className="text-3xl font-semibold tracking-tight text-[#111318] sm:text-[42px] sm:leading-[1.08]">
+                    Build something that matters.
+                  </h1>
+                  <p className="text-base leading-relaxed text-[#525866] sm:text-lg">
+                    Get real people to test your idea, fix what&apos;s broken, and share verified
+                    proof — no coding jargon required.
                   </p>
+                </div>
+                <div className="hidden lg:block">
                   <HeroPixelEmblem />
                 </div>
-              </Card>
+              </div>
 
-              {/* Dark Obsidian Proof-of-Impact Graph Preview Tile */}
-              <Card tone="obsidian" className="flex flex-col justify-between gap-4 rounded-[28px] p-6">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <ShieldCheck className="h-4 w-4 text-[#C8F352]" aria-hidden="true" />
-                    <h2 className="text-base font-semibold text-white">Proof-of-Impact Graph</h2>
-                  </div>
-                  <Badge tone="lime" dot>
-                    Live
-                  </Badge>
-                </div>
-
-                <div className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
-                  {['Project', 'Mission', 'Verified +10', 'Retest +5'].map((step) => (
-                    <div
-                      key={step}
-                      className="flex items-center gap-1.5 rounded-2xl border border-white/10 bg-[#1B1F27] px-2.5 py-2 font-medium text-white"
-                    >
-                      <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#C8F352]" aria-hidden="true" />
-                      <span className="truncate">{step}</span>
-                    </div>
-                  ))}
-                </div>
-
-                <div className="flex items-center justify-between gap-2 border-t border-white/10 pt-3">
-                  <span className="text-xs text-slate-300">
-                    Zero synthetic scores — earned from real builder verification.
-                  </span>
-                  <Link
-                    href="/validate"
-                    className="inline-flex min-h-[36px] shrink-0 items-center gap-1 rounded-full bg-[#C8F352] px-3 text-xs font-semibold text-[#111318] hover:bg-[#B8E63E]"
-                  >
-                    <span>Explore</span>
-                    <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-zinc-200/80 pt-5">
+                <div className="flex flex-wrap items-center gap-3">
+                  <Link href="/validate" className="fdk-btn-tactile rounded-full">
+                    <Button size="lg" variant="primary">
+                      <span>Start Validating</span>
+                      <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                    </Button>
+                  </Link>
+                  <Link href="/discover" className="fdk-btn-tactile rounded-full">
+                    <Button size="lg" variant="secondary">
+                      Explore Builders
+                    </Button>
                   </Link>
                 </div>
-              </Card>
-            </div>
+
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl bg-[#111318] px-4 py-2.5 text-sm font-medium text-white shadow-sm">
+                  <span className="inline-flex items-center gap-1.5 text-[#C8F352]">
+                    <ShieldCheck className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span>Server-enforced trust:</span>
+                  </span>
+                  <span className="text-zinc-200">No self-testing</span>
+                  <span className="text-zinc-200">Verified fixes (+10 / +5 Rep)</span>
+                </div>
+              </div>
+            </Card>
           </section>
         </CalmReveal>
 
         {/* Five-Stage Bento Strip */}
         <CalmReveal delay={0.06}>
-          <section aria-label="Product journey" className="space-y-4">
+          <section aria-label="Product journey" className="space-y-3.5">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-2">
                 <FlaskConical className="h-4 w-4 text-[#111318]" aria-hidden="true" />
@@ -268,11 +211,15 @@ export default function HomePage() {
 
             <JourneyStageRibbon activeStage="IDEA" />
 
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
-              {STAGES.map(({ stage, title, summary, href, icon: Icon, tintClass }) => (
+            <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-5">
+              {STAGES.map(({ stage, title, summary, href, icon: Icon, tintClass }, idx) => (
                 <InteractiveSurface key={stage}>
-                  <Link href={href} className="block h-full rounded-[24px]">
-                    <Card className="flex h-full flex-col justify-between gap-4 transition-colors hover:border-[#111318]/25">
+                  <Link
+                    href={href}
+                    style={{ '--stagger-index': idx } as CSSProperties}
+                    className="fdk-stagger-item block h-full rounded-[22px]"
+                  >
+                    <Card className="fdk-card-surface fdk-card-interactive flex h-full flex-col justify-between gap-3.5 p-4.5">
                       <div className="space-y-3">
                         <div className="flex items-center justify-between gap-2">
                           <span
@@ -291,7 +238,7 @@ export default function HomePage() {
                           <h3 className="mt-0.5 text-base font-semibold text-[#111318]">{title}</h3>
                         </div>
                       </div>
-                      <p className="text-xs leading-relaxed text-[#4B5563]">{summary}</p>
+                      <p className="line-clamp-3 text-sm leading-relaxed text-[#525866]">{summary}</p>
                     </Card>
                   </Link>
                 </InteractiveSurface>
@@ -299,6 +246,23 @@ export default function HomePage() {
             </div>
           </section>
         </CalmReveal>
+
+        <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-zinc-200/80 pt-4 text-xs text-[#525866]">
+          <span className="font-medium text-[#111318]">
+            FoundersDocK · Build. Validate. Prove.
+          </span>
+          <nav aria-label="Footer navigation" className="flex flex-wrap items-center gap-4">
+            <Link href="/validate" className="hover:text-[#111318] hover:underline">
+              Validation Lab
+            </Link>
+            <Link href="/leaderboard" className="hover:text-[#111318] hover:underline">
+              Leaderboard
+            </Link>
+            <Link href="/cohorts" className="font-medium text-[#111318] hover:underline">
+              Cohorts &amp; Hackathons
+            </Link>
+          </nav>
+        </footer>
       </main>
     </div>
   );

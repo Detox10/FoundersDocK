@@ -5,10 +5,13 @@ import {
   EMAIL_DELIVERY_QUEUE,
   MAINTENANCE_QUEUE,
   OUTBOX_RELAY_QUEUE,
+  WEEKLY_DIGEST_QUEUE,
   processEmailJob,
+  processWeeklyDigestJob,
   StubEmailTransport,
   type EmailJobPayload,
   type EmailTransport,
+  type WeeklyDigestJobPayload,
 } from './queues';
 
 export interface WorkerHealth {
@@ -67,11 +70,16 @@ export class WorkerRuntime {
         async (job) => processEmailJob(job.data, this.emailTransport),
         { connection, concurrency },
       );
+      const weeklyDigestWorker = new Worker<WeeklyDigestJobPayload>(
+        WEEKLY_DIGEST_QUEUE,
+        async (job) => processWeeklyDigestJob(job.data, this.emailTransport),
+        { connection, concurrency: 1 },
+      );
 
-      for (const w of [outboxWorker, maintenanceWorker, emailWorker]) {
+      for (const w of [outboxWorker, maintenanceWorker, emailWorker, weeklyDigestWorker]) {
         w.on('error', () => undefined);
       }
-      this.workers = [outboxWorker, maintenanceWorker, emailWorker];
+      this.workers = [outboxWorker, maintenanceWorker, emailWorker, weeklyDigestWorker];
     }
 
     this.timer = setInterval(() => {

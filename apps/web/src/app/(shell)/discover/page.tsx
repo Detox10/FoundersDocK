@@ -1,11 +1,13 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type CSSProperties, type FormEvent } from 'react';
 import {
   ArrowRight,
   ArrowUpRight,
   Briefcase,
+  CheckCircle2,
+  Clock,
   FolderKanban,
   MapPin,
   Sparkles,
@@ -25,13 +27,24 @@ import {
 } from '@innovanta/ui';
 import type { JourneyStage } from '@innovanta/types';
 import { ApiErrorBanner } from '../../../components/ApiErrorBanner';
+import { EmptyStateCard } from '../../../components/EmptyStateCard';
+import { InfoTooltip } from '../../../components/InfoTooltip';
+import { ProjectLassoCanvas } from '../../../components/discover/ProjectLassoCanvas';
 import { InteractiveTabs } from '../../../components/InteractiveTabs';
 import { InteractiveBentoCard } from '../../../components/motion/MotionSystem';
 import { useToast } from '../../../components/ToastProvider';
-import { apiFetch, buildQueryPath, type CursorPage } from '../../../lib/api';
+import {
+  ApiClientError,
+  apiFetch,
+  buildQueryPath,
+  formatApiError,
+  type CursorPage,
+} from '../../../lib/api';
 import { safeExternalUrl } from '../../../lib/url';
+import { siteConfig } from '../../../config/site';
 
 type DiscoverTab = 'builders' | 'projects' | 'opportunities';
+type ProjectViewMode = 'list' | 'grid' | 'lasso';
 type OpportunityType = 'COLLABORATION' | 'FUNDING' | 'MENTORSHIP' | 'GRANT' | 'HIRING';
 
 interface ViewerProfile {
@@ -89,6 +102,13 @@ interface OpportunityDiscoveryCard {
   _count?: { applications: number };
 }
 
+type BuilderConnectionState = 'connected' | 'pending_outgoing' | 'pending_incoming';
+
+interface ConnectionsListPayload {
+  accepted: Array<{ requesterId: string; recipientId: string }>;
+  incoming: Array<{ requesterId: string; recipientId: string }>;
+  outgoing: Array<{ requesterId: string; recipientId: string }>;
+}
 const OPPORTUNITY_TYPES: OpportunityType[] = [
   'COLLABORATION',
   'FUNDING',
@@ -111,6 +131,8 @@ function normalizeSet(values: string[] | undefined): Map<string, string> {
 export default function DiscoverPage() {
   const { pushToast } = useToast();
   const [tab, setTab] = useState<DiscoverTab>('builders');
+  const [projectView, setProjectView] = useState<ProjectViewMode>('grid');
+  const [isBelowLassoBreakpoint, setIsBelowLassoBreakpoint] = useState(false);
   const [q, setQ] = useState('');
   const [skillFilter, setSkillFilter] = useState('');
   const [roleFilter, setRoleFilter] = useState('');
@@ -127,21 +149,56 @@ export default function DiscoverPage() {
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [connectingId, setConnectingId] = useState<string | null>(null);
+  const [connectionsByUserId, setConnectionsByUserId] = useState<
+    Record<string, BuilderConnectionState>
+  >({});
   const [error, setError] = useState<unknown>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
   useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const media = window.matchMedia(
+      `(max-width: ${siteConfig.lasso.mobileBreakpointPx - 1}px)`,
+    );
+    const syncBreakpoint = () => setIsBelowLassoBreakpoint(media.matches);
+    syncBreakpoint();
+    media.addEventListener('change', syncBreakpoint);
+    return () => media.removeEventListener('change', syncBreakpoint);
+  }, []);
+
+  useEffect(() => {
     let active = true;
     async function preload() {
-      const [viewerRes, projectsRes, oppsRes] = await Promise.allSettled([
+      const [viewerRes, projectsRes, oppsRes, connectionsRes] = await Promise.allSettled([
         apiFetch<ViewerProfile>('/profiles/me'),
         apiFetch<{ items: ProjectDiscoveryCard[] }>('/projects'),
         apiFetch<{ items: OpportunityDiscoveryCard[] }>('/opportunities'),
+        apiFetch<ConnectionsListPayload>('/connections?limit=50'),
       ]);
       if (!active) return;
+      const viewerId = viewerRes.status === 'fulfilled' ? viewerRes.value.userId : undefined;
       if (viewerRes.status === 'fulfilled') setViewer(viewerRes.value);
       if (projectsRes.status === 'fulfilled') setProjects(projectsRes.value.items);
       if (oppsRes.status === 'fulfilled') setOpportunities(oppsRes.value.items);
+      if (connectionsRes.status === 'fulfilled') {
+        const nextMap: Record<string, BuilderConnectionState> = {};
+        for (const item of connectionsRes.value.accepted ?? []) {
+          const peerId = viewerId && item.requesterId === viewerId ? item.recipientId : item.requesterId;
+          if (peerId && peerId !== viewerId) nextMap[peerId] = 'connected';
+          if (viewerId && item.recipientId !== viewerId) nextMap[item.recipientId] = 'connected';
+        }
+        for (const item of connectionsRes.value.outgoing ?? []) {
+          if (item.recipientId && !nextMap[item.recipientId]) {
+            nextMap[item.recipientId] = 'pending_outgoing';
+          }
+        }
+        for (const item of connectionsRes.value.incoming ?? []) {
+          if (item.requesterId && !nextMap[item.requesterId]) {
+            nextMap[item.requesterId] = 'pending_incoming';
+          }
+        }
+        setConnectionsByUserId(nextMap);
+      }
     }
     void preload();
     return () => {
@@ -202,9 +259,15 @@ export default function DiscoverPage() {
   }, [tab]);
 
   async function handleConnect(recipientId: string) {
+    if (connectingId || (viewer?.userId && viewer.userId === recipientId)) return;
+    const existingStatus = connectionsByUserId[recipientId];
+    if (existingStatus === 'connected' || existingStatus === 'pending_outgoing') return;
+
     setError(null);
     setSuccessMessage(null);
     setConnectingId(recipientId);
+    setConnectionsByUserId((prev) => ({ ...prev, [recipientId]: 'pending_outgoing' }));
+
     try {
       await apiFetch('/connections', {
         method: 'POST',
@@ -217,7 +280,22 @@ export default function DiscoverPage() {
         tone: 'lime',
       });
     } catch (err) {
+      if (err instanceof ApiClientError && err.code === 'CONNECTION_ALREADY_EXISTS') {
+        setConnectionsByUserId((prev) => ({ ...prev, [recipientId]: 'pending_outgoing' }));
+      } else {
+        setConnectionsByUserId((prev) => {
+          const next = { ...prev };
+          if (existingStatus) next[recipientId] = existingStatus;
+          else delete next[recipientId];
+          return next;
+        });
+      }
       setError(err);
+      pushToast({
+        title: 'Could not send connection request',
+        description: formatApiError(err),
+        tone: 'error',
+      });
     } finally {
       setConnectingId(null);
     }
@@ -240,10 +318,15 @@ export default function DiscoverPage() {
   const viewerInterests = useMemo(() => normalizeSet(viewer?.interests), [viewer?.interests]);
   const viewerLocationLower = viewer?.location?.trim().toLowerCase() ?? '';
 
+  const visibleBuilders = useMemo(
+    () => (viewer?.userId ? builders.filter((b) => b.userId !== viewer.userId) : builders),
+    [builders, viewer?.userId],
+  );
+
   const quickSkillChips = useMemo(() => {
     const counts = new Map<string, number>();
     if (tab === 'builders') {
-      for (const person of builders) {
+      for (const person of visibleBuilders) {
         for (const s of person.skills) {
           const clean = s.trim();
           if (clean) counts.set(clean, (counts.get(clean) ?? 0) + 1);
@@ -261,14 +344,14 @@ export default function DiscoverPage() {
       .sort((a, b) => b[1] - a[1])
       .slice(0, 6)
       .map(([name]) => name);
-  }, [tab, builders, projects]);
+  }, [tab, visibleBuilders, projects]);
 
   const filteredBuilders = useMemo(() => {
     const sk = skillFilter.trim().toLowerCase();
     const rl = roleFilter.trim().toLowerCase();
     const lc = locationFilter.trim().toLowerCase();
 
-    return builders.filter((person) => {
+    return visibleBuilders.filter((person) => {
       if (
         sk &&
         !person.skills.some((s) => s.toLowerCase().includes(sk)) &&
@@ -289,7 +372,7 @@ export default function DiscoverPage() {
       }
       return true;
     });
-  }, [builders, skillFilter, roleFilter, locationFilter]);
+  }, [visibleBuilders, skillFilter, roleFilter, locationFilter]);
 
   const filteredProjects = useMemo(() => {
     const sk = skillFilter.trim().toLowerCase();
@@ -397,69 +480,146 @@ export default function DiscoverPage() {
     skillFilter || roleFilter || locationFilter || stageFilter || opportunityTypeFilter,
   );
 
+  function renderProjectsEmptyState() {
+    return (
+      <EmptyStateCard
+        variant="discover"
+        title="No matching public projects found"
+        description="Widen your stage or role filters, or spin up a fresh workspace to invite testers."
+        action={
+          hasActiveLocalFilters ? (
+            <Button size="sm" variant="secondary" onClick={clearFilters}>
+              Clear filters
+            </Button>
+          ) : (
+            <Link href="/workspace?new=1">
+              <Button size="sm" variant="primary">
+                Create Project
+              </Button>
+            </Link>
+          )
+        }
+      />
+    );
+  }
+
+  function renderProjectGrid() {
+    if (filteredProjects.length === 0) {
+      return renderProjectsEmptyState();
+    }
+
+    return (
+      <div className="grid gap-4 sm:grid-cols-2">
+        {filteredProjects.map((proj) => {
+          const reasons = getProjectMatchReasons(proj);
+          return (
+            <InteractiveBentoCard key={proj.id} className="h-full">
+              <Card className="flex h-full flex-col justify-between gap-4 transition-colors hover:border-[#111318]/20">
+                <div className="space-y-3">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-2xl border border-[#E5E7EB] bg-[#F6F7F8] text-[#111318]">
+                          <FolderKanban className="h-4 w-4" aria-hidden="true" />
+                        </span>
+                        <h2 className="break-words text-base font-semibold text-[#111318]">
+                          {proj.name}
+                        </h2>
+                      </div>
+                      <p className="mt-1 break-all font-mono text-xs text-[#4B5563]">/{proj.slug}</p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <Badge tone="obsidian">{proj.stage}</Badge>
+                      {reasons[0] ? (
+                        <Badge tone="lime" dot>
+                          {reasons[0]}
+                        </Badge>
+                      ) : (
+                        <Badge tone="neutral">{proj.status}</Badge>
+                      )}
+                    </div>
+                  </div>
+
+                  <p className="line-clamp-3 break-words text-sm leading-relaxed text-[#4B5563]">
+                    {proj.description}
+                  </p>
+
+                  {proj.requiredRoles.length > 0 ? (
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="text-[11px] font-medium text-[#4B5563]">Needed roles:</span>
+                      {proj.requiredRoles.map((role) => (
+                        <Badge key={role} tone="neutral">
+                          {role}
+                        </Badge>
+                      ))}
+                    </div>
+                  ) : null}
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#E5E7EB] pt-3">
+                  <span className="inline-flex items-center gap-1 text-xs text-[#4B5563]">
+                    <Users className="h-3.5 w-3.5" aria-hidden="true" />
+                    {proj.members?.length ?? 0} members
+                    {proj._count ? ` · ${proj._count.tasks} tasks` : ''}
+                  </span>
+                  <Link
+                    href="/workspace"
+                    aria-label={`Open ${proj.name} in Workspace`}
+                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-[#111318] px-3.5 text-xs font-medium text-white hover:bg-[#232732]"
+                  >
+                    <span>Open Workspace</span>
+                    <ArrowRight
+                      className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5"
+                      aria-hidden="true"
+                    />
+                  </Link>
+                </div>
+              </Card>
+            </InteractiveBentoCard>
+          );
+        })}
+      </div>
+    );
+  }
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <PageHeader
         title="Discover"
         description="Find builders, active project teams, and open opportunities matched transparently on real skills and location."
         badge={
           <div className="flex flex-wrap items-center gap-1.5">
-            <Badge tone="lavender" dot>
-              {builders.length} Builders
-            </Badge>
-            <Badge tone="blue" dot>
-              {projects.length} Projects
-            </Badge>
-            <Badge tone="warning" dot>
-              {opportunities.length} Opportunities
-            </Badge>
+            {visibleBuilders.length > 0 ? (
+              <Badge tone="obsidian" dot>
+                {visibleBuilders.length} {visibleBuilders.length === 1 ? 'Builder' : 'Builders'}
+              </Badge>
+            ) : null}
+            {projects.length > 0 ? (
+              <Badge tone="neutral" dot>
+                {projects.length} {projects.length === 1 ? 'Project' : 'Projects'}
+              </Badge>
+            ) : null}
+            {opportunities.length > 0 ? (
+              <Badge tone="lime" dot>
+                {opportunities.length}{' '}
+                {opportunities.length === 1 ? 'Opportunity' : 'Opportunities'}
+              </Badge>
+            ) : null}
+            {visibleBuilders.length === 0 && projects.length === 0 && opportunities.length === 0 ? (
+              <Badge tone="obsidian" dot>
+                Live Directory
+              </Badge>
+            ) : null}
           </div>
         }
         actions={
-          <Link href="/workspace">
+          <Link href="/workspace?new=1">
             <Button size="sm" variant="primary">
-              Launch Workspace
+              New Project
             </Button>
           </Link>
         }
       />
-
-      {/* Compact 3-Tile Pastel Bento KPI Bar */}
-      <div className="grid gap-3 sm:grid-cols-3">
-        <Card tone="lavender" className="flex items-center justify-between gap-3 p-4">
-          <div>
-            <p className="text-xs font-medium text-[#111318]/80">Public Builders</p>
-            <p className="mt-1 text-2xl font-semibold tabular-nums text-[#111318]">
-              {builders.length}
-            </p>
-          </div>
-          <span className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-[#111318] text-white">
-            <Users className="h-4 w-4" aria-hidden="true" />
-          </span>
-        </Card>
-        <Card tone="sky" className="flex items-center justify-between gap-3 p-4">
-          <div>
-            <p className="text-xs font-medium text-[#111318]/80">Active Projects</p>
-            <p className="mt-1 text-2xl font-semibold tabular-nums text-[#111318]">
-              {projects.length}
-            </p>
-          </div>
-          <span className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-[#111318] text-white">
-            <FolderKanban className="h-4 w-4" aria-hidden="true" />
-          </span>
-        </Card>
-        <Card tone="sand" className="flex items-center justify-between gap-3 p-4">
-          <div>
-            <p className="text-xs font-medium text-[#111318]/80">Open Opportunities</p>
-            <p className="mt-1 text-2xl font-semibold tabular-nums text-[#111318]">
-              {opportunities.length}
-            </p>
-          </div>
-          <span className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-[#111318] text-white">
-            <Briefcase className="h-4 w-4" aria-hidden="true" />
-          </span>
-        </Card>
-      </div>
 
       <FilterToolbar className="sm:flex-col sm:items-stretch gap-3.5">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -469,7 +629,7 @@ export default function DiscoverPage() {
             activeId={tab}
             onChange={setTab}
             tabs={[
-              { id: 'builders', label: 'Builders', count: builders.length },
+              { id: 'builders', label: 'Builders', count: visibleBuilders.length },
               { id: 'projects', label: 'Projects', count: projects.length },
               { id: 'opportunities', label: 'Opportunities', count: opportunities.length },
             ]}
@@ -606,20 +766,36 @@ export default function DiscoverPage() {
         </div>
       ) : tab === 'builders' ? (
         filteredBuilders.length === 0 ? (
-          <StateNotice
-            kind="empty"
+          <EmptyStateCard
+            variant="discover"
             title="No matching builders found"
-            description="Try adjusting your skill, role, location, or search filter."
+            description="Adjust your skill, role, or location filters, or invite fellow builders to publish public profiles."
+            action={
+              hasActiveLocalFilters ? (
+                <Button size="sm" variant="secondary" onClick={clearFilters}>
+                  Clear filters
+                </Button>
+              ) : (
+                <Link href="/profile">
+                  <Button size="sm" variant="primary">
+                    View Your Profile
+                  </Button>
+                </Link>
+              )
+            }
           />
         ) : (
           <div className="grid gap-4 sm:grid-cols-2">
-            {filteredBuilders.map((person) => {
+            {filteredBuilders.map((person, idx) => {
               const reasons = getBuilderMatchReasons(person);
               const safeWeb = safeExternalUrl(person.portfolioUrl ?? person.websiteUrl);
+              const connStatus = connectionsByUserId[person.userId];
+              const isSending = connectingId === person.userId;
               return (
                 <InteractiveBentoCard key={person.id} className="h-full">
                 <Card
-                  className="flex h-full flex-col justify-between gap-4 transition-colors hover:border-[#111318]/20"
+                  style={{ '--stagger-index': idx } as CSSProperties}
+                  className="fdk-card-surface fdk-card-interactive fdk-stagger-item flex h-full flex-col justify-between gap-4"
                 >
                   <div className="space-y-3">
                     <div className="flex flex-wrap items-start justify-between gap-2">
@@ -639,7 +815,7 @@ export default function DiscoverPage() {
                               </Link>
                             ) : null}
                           </div>
-                          <p className="break-words text-sm text-[#4B5563]">
+                          <p className="line-clamp-2 break-words text-sm text-[#4B5563]">
                             {person.headline ?? 'Builder'}
                           </p>
                           {person.location ? (
@@ -660,6 +836,12 @@ export default function DiscoverPage() {
                         <Badge tone="neutral">{person.user?.role ?? 'MEMBER'}</Badge>
                       )}
                     </div>
+
+                    {person.bio ? (
+                      <p className="line-clamp-2 break-words text-sm leading-relaxed text-[#525866]">
+                        {person.bio}
+                      </p>
+                    ) : null}
 
                     {reasons.length > 1 ? (
                       <div className="flex flex-wrap gap-1.5">
@@ -697,7 +879,7 @@ export default function DiscoverPage() {
                         <a
                           href={safeWeb}
                           target="_blank"
-                          rel="noopener noreferrer"
+                          rel="noopener noreferrer nofollow"
                           className="inline-flex min-h-[38px] items-center gap-1 rounded-full px-3 text-xs font-medium text-[#4B5563] hover:bg-[#F5F6F8] hover:text-[#111318]"
                         >
                           <span>Website</span>
@@ -706,21 +888,46 @@ export default function DiscoverPage() {
                       ) : null}
                     </div>
 
-                    <Button
-                      size="sm"
-                      variant={viewer?.userId === person.userId ? 'secondary' : 'primary'}
-                      disabled={connectingId === person.userId || viewer?.userId === person.userId}
-                      onClick={() => void handleConnect(person.userId)}
-                    >
-                      <UserPlus className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>
-                        {viewer?.userId === person.userId
-                          ? 'You'
-                          : connectingId === person.userId
+                    {connStatus === 'pending_incoming' ? (
+                      <Link href="/network">
+                        <Button size="sm" variant="accent">
+                          <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>Respond in Network</span>
+                        </Button>
+                      </Link>
+                    ) : (
+                      <Button
+                        size="sm"
+                        variant={
+                          connStatus === 'connected' || connStatus === 'pending_outgoing'
+                            ? 'secondary'
+                            : 'primary'
+                        }
+                        disabled={
+                          isSending ||
+                          connStatus === 'connected' ||
+                          connStatus === 'pending_outgoing'
+                        }
+                        onClick={() => void handleConnect(person.userId)}
+                      >
+                        {connStatus === 'connected' ? (
+                          <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        ) : connStatus === 'pending_outgoing' ? (
+                          <Clock className="h-3.5 w-3.5" aria-hidden="true" />
+                        ) : (
+                          <UserPlus className="h-3.5 w-3.5" aria-hidden="true" />
+                        )}
+                        <span>
+                          {isSending
                             ? 'Sending...'
-                            : 'Connect'}
-                      </span>
-                    </Button>
+                            : connStatus === 'connected'
+                              ? 'Connected'
+                              : connStatus === 'pending_outgoing'
+                                ? 'Request Sent'
+                                : 'Connect'}
+                        </span>
+                      </Button>
+                    )}
                   </div>
                 </Card>
                 </InteractiveBentoCard>
@@ -729,93 +936,119 @@ export default function DiscoverPage() {
           </div>
         )
       ) : tab === 'projects' ? (
-        filteredProjects.length === 0 ? (
-          <StateNotice
-            kind="empty"
-            title="No matching public projects found"
-            description="Try widening your stage/role filters or create a project in Workspace."
-          />
-        ) : (
-          <div className="grid gap-4 sm:grid-cols-2">
-            {filteredProjects.map((proj) => {
-              const reasons = getProjectMatchReasons(proj);
-              return (
-                <InteractiveBentoCard key={proj.id} className="h-full">
-                <Card
-                  className="flex h-full flex-col justify-between gap-4 transition-colors hover:border-[#111318]/20"
-                >
-                  <div className="space-y-3">
-                    <div className="flex flex-wrap items-start justify-between gap-2">
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2">
-                          <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-2xl bg-[#DFF2FF] text-[#111318]">
-                            <FolderKanban className="h-4 w-4" aria-hidden="true" />
-                          </span>
-                          <h2 className="break-words text-base font-semibold text-[#111318]">
-                            {proj.name}
-                          </h2>
-                        </div>
-                        <p className="mt-1 break-all font-mono text-xs text-[#4B5563]">
-                          /{proj.slug}
-                        </p>
-                      </div>
-                      <div className="flex flex-wrap items-center gap-1.5">
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <p className="text-sm font-medium text-[#525866]">
+                Explore public project teams via compact list, card grid, or freehand lasso canvas.
+              </p>
+              <InfoTooltip
+                topic="Lasso Filter"
+                explanation="Draw a circle around cards to compare builders side-by-side — or just type a skill above."
+                tip="Tip: Works best on desktop or tablet screens."
+              />
+            </div>
+            <InteractiveTabs
+              layoutId="discover-project-view"
+              ariaLabel="Project view mode"
+              activeId={projectView}
+              onChange={setProjectView}
+              tabs={[
+                { id: 'list', label: 'List' },
+                { id: 'grid', label: 'Grid' },
+                { id: 'lasso', label: 'Lasso' },
+              ]}
+            />
+          </div>
+
+          {projectView === 'lasso' ? (
+            isBelowLassoBreakpoint ? (
+              <div className="space-y-3">
+                <Card className="space-y-1 border border-[#E5E7EB] bg-white p-4">
+                  <p className="text-sm font-semibold text-[#111318]">
+                    Lasso needs a bigger screen
+                  </p>
+                  <p className="text-xs leading-relaxed text-[#525866]">
+                    Showing Grid view on compact screens (under {siteConfig.lasso.mobileBreakpointPx}
+                    px). Switch to a wider window or tablet to draw selection loops.
+                  </p>
+                </Card>
+                {renderProjectGrid()}
+              </div>
+            ) : (
+              <ProjectLassoCanvas projects={filteredProjects} viewerId={viewer?.userId} />
+            )
+          ) : filteredProjects.length === 0 ? (
+            renderProjectsEmptyState()
+          ) : projectView === 'list' ? (
+            <div className="space-y-2.5">
+              {filteredProjects.map((proj) => {
+                const reasons = getProjectMatchReasons(proj);
+                return (
+                  <Card
+                    key={proj.id}
+                    className="flex flex-col gap-3 p-4 transition-colors hover:border-[#111318]/20 sm:flex-row sm:items-center sm:justify-between"
+                  >
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-xl border border-[#E5E7EB] bg-[#F6F7F8] text-[#111318]">
+                          <FolderKanban className="h-3.5 w-3.5" aria-hidden="true" />
+                        </span>
+                        <h2 className="truncate text-sm font-semibold text-[#111318]">
+                          {proj.name}
+                        </h2>
+                        <span className="font-mono text-xs text-[#525866]">/{proj.slug}</span>
                         <Badge tone="obsidian">{proj.stage}</Badge>
                         {reasons[0] ? (
                           <Badge tone="lime" dot>
                             {reasons[0]}
                           </Badge>
-                        ) : (
-                          <Badge tone="neutral">{proj.status}</Badge>
-                        )}
+                        ) : null}
                       </div>
+                      <p className="line-clamp-2 text-sm text-[#525866]">{proj.description}</p>
                     </div>
 
-                    <p className="break-words text-sm leading-relaxed text-[#4B5563]">
-                      {proj.description}
-                    </p>
-
-                    {proj.requiredRoles.length > 0 ? (
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="text-[11px] font-medium text-[#4B5563]">Needed roles:</span>
-                        {proj.requiredRoles.map((role) => (
-                          <Badge key={role} tone="lavender">
-                            {role}
-                          </Badge>
-                        ))}
-                      </div>
-                    ) : null}
-                  </div>
-
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#E5E7EB] pt-3">
-                    <span className="inline-flex items-center gap-1 text-xs text-[#4B5563]">
-                      <Users className="h-3.5 w-3.5" aria-hidden="true" />
-                      {proj.members?.length ?? 0} members
-                      {proj._count ? ` · ${proj._count.tasks} tasks` : ''}
-                    </span>
-                    <Link
-                      href="/workspace"
-                      aria-label={`Open ${proj.name} in Workspace`}
-                      className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-[#111318] px-3.5 text-xs font-medium text-white hover:bg-[#232732]"
-                    >
-                      <span>Open Workspace</span>
-                      <ArrowRight
-                        className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5"
-                        aria-hidden="true"
-                      />
-                    </Link>
-                  </div>
-                </Card>
-                </InteractiveBentoCard>
-              );
-            })}
-          </div>
-        )
+                    <div className="flex shrink-0 flex-wrap items-center gap-3">
+                      <span className="inline-flex items-center gap-1 text-xs text-[#525866]">
+                        <Users className="h-3.5 w-3.5" aria-hidden="true" />
+                        {proj.members?.length ?? 0} members
+                        {proj._count ? ` · ${proj._count.tasks} tasks` : ''}
+                      </span>
+                      <Link
+                        href="/workspace"
+                        aria-label={`Open ${proj.name} in Workspace`}
+                        className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-[#111318] px-3.5 text-xs font-medium text-white hover:bg-[#232732]"
+                      >
+                        <span>Open Workspace</span>
+                        <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                      </Link>
+                    </div>
+                  </Card>
+                );
+              })}
+            </div>
+          ) : (
+            renderProjectGrid()
+          )}
+        </div>
       ) : filteredOpportunities.length === 0 ? (
-        <StateNotice
-          kind="empty"
+        <EmptyStateCard
+          variant="discover"
           title="No matching opportunities found"
-          description="Try selecting another opportunity type or adjusting your search query."
+          description="Select another opportunity type or post an open builder collaboration in Opportunities."
+          action={
+            hasActiveLocalFilters ? (
+              <Button size="sm" variant="secondary" onClick={clearFilters}>
+                Clear filters
+              </Button>
+            ) : (
+              <Link href="/opportunities">
+                <Button size="sm" variant="primary">
+                  Post Opportunity
+                </Button>
+              </Link>
+            )
+          }
         />
       ) : (
         <div className="grid gap-4 sm:grid-cols-2">
@@ -830,7 +1063,7 @@ export default function DiscoverPage() {
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div className="min-w-0">
                       <div className="flex items-center gap-2">
-                        <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-2xl bg-[#FEF0D7] text-[#111318]">
+                        <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-2xl border border-[#E5E7EB] bg-[#F6F7F8] text-[#111318]">
                           <Briefcase className="h-4 w-4" aria-hidden="true" />
                         </span>
                         <h2 className="break-words text-base font-semibold text-[#111318]">
@@ -853,7 +1086,7 @@ export default function DiscoverPage() {
                       )}
                     </div>
                   </div>
-                  <p className="break-words text-sm leading-relaxed text-[#4B5563]">
+                  <p className="line-clamp-3 break-words text-sm leading-relaxed text-[#4B5563]">
                     {opp.description}
                   </p>
                 </div>
@@ -884,7 +1117,7 @@ export default function DiscoverPage() {
         <LoadMoreBar
           nextCursor={nextCursor}
           loadingMore={loadingMore}
-          itemCount={builders.length}
+          itemCount={visibleBuilders.length}
           onLoadMore={() => void loadTab('builders', q, stageFilter, nextCursor ?? undefined)}
           label="Load more builders"
           endLabel="All builders loaded"

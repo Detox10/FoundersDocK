@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 
-test.describe('FoundersDocK UI-004 Floating Glass Dock, Responsive & Reduced-Motion Smoke', () => {
-  test('renders floating bottom-center glass island dock without horizontal overflow on desktop and mobile', async ({
+test.describe('FoundersDocK Focused 5-Tab Shell, Command Bar, Responsive & Reduced-Motion Smoke', () => {
+  test('renders focused 5-tab desktop sidebar, actionable command bar, and 4-icon mobile bottom nav without overflow', async ({
     browser,
   }) => {
     const desktopCtx = await browser.newContext({
@@ -14,7 +14,9 @@ test.describe('FoundersDocK UI-004 Floating Glass Dock, Responsive & Reduced-Mot
     await expect(
       desktopPage.getByRole('heading', { level: 1, name: 'Build something that matters.' }),
     ).toBeVisible();
-    await expect(desktopPage.getByText('BUILD · VALIDATE · PROVE')).toBeVisible();
+    await expect(desktopPage.getByText('Launch → Get Tested → Build Proof')).toBeVisible();
+    await expect(desktopPage.getByRole('link', { name: /Start Validating/i }).first()).toBeVisible();
+    await expect(desktopPage.getByRole('link', { name: /Explore Builders/i })).toBeVisible();
     const desktopLandingOverflow = await desktopPage.evaluate(
       () => document.documentElement.scrollWidth > window.innerWidth,
     );
@@ -32,19 +34,29 @@ test.describe('FoundersDocK UI-004 Floating Glass Dock, Responsive & Reduced-Mot
       () => document.documentElement.scrollWidth > window.innerWidth,
     );
     expect(desktopFeedOverflow).toBe(false);
-    const desktopNav = desktopPage.getByRole('navigation', { name: 'Primary Bento navigation' });
+
+    const hubTrigger = desktopPage.getByRole('button', { name: 'Open navigation hub' });
+    await expect(hubTrigger).toBeVisible();
+    await hubTrigger.hover();
+    const desktopNav = desktopPage.getByRole('navigation', { name: 'Primary navigation' });
     await expect(desktopNav).toBeVisible();
-    await expect(desktopNav.getByRole('link', { name: /Validate/i })).toBeVisible();
+    for (const label of ['Validate', 'Discover', 'My Projects', 'Leaderboard', 'Profile', 'Cohorts']) {
+      await expect(desktopNav.getByRole('link', { name: label })).toBeVisible();
+    }
+    const validateOrbitalLink = desktopNav.getByRole('link', { name: 'Validate' });
+    await validateOrbitalLink.hover();
+    await expect(desktopPage.getByText('Get real feedback on your product')).toBeVisible();
 
-    await desktopPage.getByRole('button', { name: 'More routes' }).click();
-    await expect(desktopPage.getByRole('region', { name: 'All ecosystem routes' })).toBeVisible();
+    const searchOrbitalBtn = desktopNav.getByRole('button', { name: 'Search' });
+    await expect(searchOrbitalBtn).toBeVisible();
+    await searchOrbitalBtn.click();
+    const commandDialog = desktopPage.getByRole('dialog', { name: 'FoundersDocK Command Bar' });
+    await expect(commandDialog).toBeVisible();
+    await expect(commandDialog.getByRole('button', { name: /Launch Sprint/i })).toBeVisible();
+    await expect(commandDialog.getByRole('button', { name: /View leaderboard/i })).toBeVisible();
+    await expect(commandDialog.getByRole('button', { name: /Cohorts & Hackathons/i })).toBeVisible();
     await desktopPage.keyboard.press('Escape');
-    await expect(desktopPage.getByRole('region', { name: 'All ecosystem routes' })).toBeHidden();
-
-    await desktopPage.getByRole('button', { name: 'Open global search' }).click();
-    await expect(desktopPage.getByRole('dialog', { name: 'Search FoundersDocK' })).toBeVisible();
-    await desktopPage.keyboard.press('Escape');
-    await expect(desktopPage.getByRole('dialog', { name: 'Search FoundersDocK' })).toBeHidden();
+    await expect(commandDialog).toBeHidden();
 
     await desktopPage.goto('/onboarding');
     await expect(desktopPage.getByRole('heading', { level: 1, name: /Welcome/i })).toBeVisible();
@@ -54,11 +66,15 @@ test.describe('FoundersDocK UI-004 Floating Glass Dock, Responsive & Reduced-Mot
     expect(desktopOnboardingOverflow).toBe(false);
 
     for (const [route, heading] of [
+      ['/auth', 'Account & Session'],
       ['/discover', 'Discover'],
       ['/validate', 'Validation Lab'],
       ['/workspace', 'Project Workspace'],
+      ['/leaderboard', 'Verified Leaderboard'],
+      ['/cohorts', 'Cohorts & Batch Sprints'],
       ['/showcase', 'Product & Impact Showcase'],
       ['/profile', 'Builder Profile'],
+      ['/report/00000000-0000-4000-8000-000000000000', 'Validation Report'],
     ] as const) {
       await desktopPage.goto(route);
       await expect(desktopPage.getByRole('heading', { level: 1, name: heading })).toBeVisible();
@@ -68,10 +84,36 @@ test.describe('FoundersDocK UI-004 Floating Glass Dock, Responsive & Reduced-Mot
       expect(overflow).toBe(false);
     }
 
+    await desktopPage.goto('/validate');
+    await expect(desktopPage.getByText('New here? How FoundersDocK works in 3 simple steps')).toBeVisible();
+    const validateInfoBtn = desktopPage.getByRole('button', { name: 'Learn more about Validation Lab' });
+    await validateInfoBtn.hover();
+    await expect(desktopPage.getByRole('tooltip')).toBeVisible();
+    await desktopPage.keyboard.press('Escape');
+
     await desktopPage.goto('/discover');
     await expect(desktopPage.getByRole('tab', { name: 'Builders' })).toBeVisible();
     await expect(desktopPage.getByRole('tab', { name: 'Projects' })).toBeVisible();
     await expect(desktopPage.getByRole('tab', { name: 'Opportunities' })).toBeVisible();
+    await desktopPage.getByRole('tab', { name: 'Projects' }).click();
+    await expect(desktopPage.getByRole('tablist', { name: 'Project view mode' })).toBeVisible();
+    await desktopPage.getByRole('tab', { name: 'List' }).click();
+    await desktopPage.getByRole('tab', { name: 'Lasso' }).click();
+    // Note: when projects.length === 0 in unauthenticated/empty state, empty canvas card renders;
+    // verify either the canvas region or empty canvas card renders without fallback notice
+    await expect(desktopPage.getByText('Lasso needs a bigger screen')).toHaveCount(0);
+    await expect(
+      desktopPage
+        .getByRole('region', {
+          name: 'Interactive project lasso canvas. Draw a loop or press Tab and Space to select projects.',
+        })
+        .or(desktopPage.getByText('No public projects on canvas yet')),
+    ).toBeVisible();
+    await desktopPage.getByRole('tab', { name: 'Grid' }).click();
+    const discoverProjectsOverflow = await desktopPage.evaluate(
+      () => document.documentElement.scrollWidth > window.innerWidth,
+    );
+    expect(discoverProjectsOverflow).toBe(false);
     await desktopCtx.close();
 
     const mobileCtx = await browser.newContext({
@@ -98,9 +140,17 @@ test.describe('FoundersDocK UI-004 Floating Glass Dock, Responsive & Reduced-Mot
 
     await mobilePage.goto('/messages');
     await expect(mobilePage.getByRole('heading', { level: 1, name: 'Messages' })).toBeVisible();
-    await expect(
-      mobilePage.getByRole('navigation', { name: 'Floating dock navigation' }),
-    ).toBeVisible();
+    const mobileHubBtn = mobilePage.getByRole('button', { name: 'Open mobile navigation hub' });
+    await expect(mobileHubBtn).toBeVisible();
+    await mobileHubBtn.click();
+    const mobileNav = mobilePage.getByRole('navigation', { name: 'Mobile navigation hub' });
+    await expect(mobileNav).toBeVisible();
+    for (const label of ['Validate', 'Discover', 'My Projects', 'Leaderboard', 'Profile', 'Cohorts']) {
+      await expect(mobileNav.getByRole('link', { name: label })).toBeVisible();
+    }
+    await expect(mobileNav.getByRole('button', { name: /Search/i })).toBeVisible();
+    await mobilePage.getByRole('button', { name: 'Close navigation hub' }).click();
+    await expect(mobileNav).toBeHidden();
     const mobileOverflow = await mobilePage.evaluate(
       () => document.documentElement.scrollWidth > window.innerWidth,
     );
@@ -114,11 +164,15 @@ test.describe('FoundersDocK UI-004 Floating Glass Dock, Responsive & Reduced-Mot
     expect(mobileOnboardingOverflow).toBe(false);
 
     for (const [route, heading] of [
+      ['/auth', 'Account & Session'],
       ['/discover', 'Discover'],
       ['/validate', 'Validation Lab'],
       ['/workspace', 'Project Workspace'],
+      ['/leaderboard', 'Verified Leaderboard'],
+      ['/cohorts', 'Cohorts & Batch Sprints'],
       ['/showcase', 'Product & Impact Showcase'],
       ['/profile', 'Builder Profile'],
+      ['/report/00000000-0000-4000-8000-000000000000', 'Validation Report'],
     ] as const) {
       await mobilePage.goto(route);
       await expect(mobilePage.getByRole('heading', { level: 1, name: heading })).toBeVisible();
@@ -127,6 +181,15 @@ test.describe('FoundersDocK UI-004 Floating Glass Dock, Responsive & Reduced-Mot
       );
       expect(overflow).toBe(false);
     }
+
+    await mobilePage.goto('/discover');
+    await mobilePage.getByRole('tab', { name: 'Projects' }).click();
+    await mobilePage.getByRole('tab', { name: 'Lasso' }).click();
+    await expect(mobilePage.getByText('Lasso needs a bigger screen')).toBeVisible();
+    const mobileLassoFallbackOverflow = await mobilePage.evaluate(
+      () => document.documentElement.scrollWidth > window.innerWidth,
+    );
+    expect(mobileLassoFallbackOverflow).toBe(false);
     await mobileCtx.close();
   });
 });

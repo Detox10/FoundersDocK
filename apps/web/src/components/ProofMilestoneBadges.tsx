@@ -4,7 +4,7 @@ import { Award, CheckCircle2, Flame, ShieldCheck, Wrench } from 'lucide-react';
 import { Badge, Card } from '@innovanta/ui';
 import type { ProofOfImpactResponse } from '@innovanta/api-contracts';
 
-interface MilestoneBadgeDef {
+export interface MilestoneBadgeDef {
   id: string;
   label: string;
   description: string;
@@ -13,21 +13,13 @@ interface MilestoneBadgeDef {
   icon: typeof Award;
 }
 
-/**
- * Renders Earned Proof-of-Work Milestone Badges computed strictly from real
- * Validation Lab reputation/event counts (zero synthetic badges).
- */
-export function ProofMilestoneBadges({
-  impact,
-}: {
-  impact: ProofOfImpactResponse | null;
-}) {
+export function getProofMilestones(impact: ProofOfImpactResponse | null): MilestoneBadgeDef[] {
   const verifiedFeedbackCount = impact?.verifiedFeedbackCount ?? 0;
   const shippedLinkedCount = impact?.shippedImprovementsLinkedCount ?? 0;
   const retestedCount = impact?.retestedImprovementsCount ?? 0;
   const totalPoints = impact?.totalReputationPoints ?? 0;
 
-  const milestones: MilestoneBadgeDef[] = [
+  return [
     {
       id: 'first-verified-impact',
       label: 'First Verified Impact',
@@ -61,6 +53,18 @@ export function ProofMilestoneBadges({
       icon: Flame,
     },
   ];
+}
+
+/**
+ * Renders Earned Proof-of-Work Milestone Badges computed strictly from real
+ * Validation Lab reputation/event counts (zero synthetic badges).
+ */
+export function ProofMilestoneBadges({
+  impact,
+}: {
+  impact: ProofOfImpactResponse | null;
+}) {
+  const milestones = getProofMilestones(impact);
 
   const earnedCount = milestones.filter((m) => m.earned).length;
 

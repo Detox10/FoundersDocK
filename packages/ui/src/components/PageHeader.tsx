@@ -12,12 +12,12 @@ export interface PageHeaderProps {
  */
 export function PageHeader({ title, description, badge, actions }: PageHeaderProps) {
   return (
-    <div className="flex flex-col gap-4 border-b border-[#E5E7EB] pb-5 sm:flex-row sm:items-end sm:justify-between">
+    <div className="flex flex-col gap-3 border-b border-zinc-200/80 pb-4 sm:flex-row sm:items-center sm:justify-between">
       <div className="min-w-0">
-        <h1 className="text-2xl font-semibold tracking-tight text-[#111318] sm:text-3xl">
+        <h1 className="text-2xl font-semibold tracking-tight text-[#111318] sm:text-[28px] sm:leading-tight">
           {title}
         </h1>
-        <p className="mt-1 text-sm text-[#4B5563]">{description}</p>
+        <p className="mt-1 text-sm leading-relaxed text-[#4B5563]">{description}</p>
       </div>
       {(badge || actions) ? (
         <div className="flex shrink-0 flex-wrap items-center gap-2">

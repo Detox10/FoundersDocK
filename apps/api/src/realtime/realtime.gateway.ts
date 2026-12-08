@@ -30,8 +30,20 @@ import { PrismaService } from '../prisma/prisma.service';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-function getAllowedWebOrigin(): string {
-  return (process.env.WEB_ORIGIN ?? 'http://localhost:3000').trim().replace(/\/+$/, '');
+function getAllowedWebOrigins(): string[] {
+  const origins = (process.env.WEB_ORIGIN ?? 'http://localhost:3000')
+    .split(',')
+    .map((o) => o.trim().replace(/\/+$/, ''))
+    .filter(Boolean);
+  if (process.env.NODE_ENV !== 'production' && origins.includes('http://localhost:3000')) {
+    origins.push('http://127.0.0.1:3000');
+  }
+  return origins;
+}
+
+function isOriginAllowed(origin: string | undefined): boolean {
+  if (!origin) return true;
+  return getAllowedWebOrigins().includes(origin.trim().replace(/\/+$/, ''));
 }
 
 type TypedSocket = Socket<ClientToServerEvents, ServerToClientEvents>;
@@ -42,7 +54,7 @@ type TypedServer = Server<ClientToServerEvents, ServerToClientEvents>;
   namespace: '/realtime',
   cors: {
     origin: (origin: string | undefined, cb: (err: Error | null, allow?: boolean) => void) => {
-      if (!origin || origin.replace(/\/+$/, '') === getAllowedWebOrigin()) {
+      if (isOriginAllowed(origin)) {
         cb(null, true);
         return;
       }
@@ -83,10 +95,7 @@ export class RealtimeGateway
 
   async handleConnection(client: TypedSocket): Promise<void> {
     const originHeader = client.handshake?.headers?.origin;
-    if (
-      typeof originHeader === 'string' &&
-      originHeader.trim().replace(/\/+$/, '') !== getAllowedWebOrigin()
-    ) {
+    if (typeof originHeader === 'string' && !isOriginAllowed(originHeader)) {
       client.disconnect(true);
       return;
     }

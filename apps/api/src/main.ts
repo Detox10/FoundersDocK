@@ -15,13 +15,23 @@ async function bootstrap(): Promise<void> {
   app.use(
     helmet({
       contentSecurityPolicy: env.NODE_ENV === 'production' ? undefined : false,
+      xContentTypeOptions: true,
+      referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
+      frameguard: { action: 'deny' },
     }),
   );
   app.useBodyParser('json', { limit: env.BODY_LIMIT });
   app.useBodyParser('urlencoded', { extended: true, limit: env.BODY_LIMIT });
   app.setGlobalPrefix('api/v1');
+  const allowedOrigins = env.WEB_ORIGIN.split(',')
+    .map((o) => o.trim().replace(/\/+$/, ''))
+    .filter(Boolean);
+  if (env.NODE_ENV !== 'production' && allowedOrigins.includes('http://localhost:3000')) {
+    allowedOrigins.push('http://127.0.0.1:3000');
+  }
+
   app.enableCors({
-    origin: env.WEB_ORIGIN,
+    origin: allowedOrigins.length <= 1 ? allowedOrigins[0] : allowedOrigins,
     credentials: true,
     allowedHeaders: ['Content-Type', 'X-CSRF-Token', 'X-Request-Id'],
   });
@@ -35,7 +45,12 @@ async function bootstrap(): Promise<void> {
   server.setTimeout(env.REQUEST_TIMEOUT_MS);
   server.requestTimeout = env.REQUEST_TIMEOUT_MS;
 
-  await app.listen(env.PORT, '0.0.0.0');
+  if (env.NODE_ENV === 'production') {
+    await app.listen(env.PORT, '0.0.0.0');
+  } else {
+    // Dual-stack bind in local dev so both 127.0.0.1 and ::1 (localhost) resolve immediately
+    await app.listen(env.PORT);
+  }
 }
 
 void bootstrap();
