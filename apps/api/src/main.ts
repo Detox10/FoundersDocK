@@ -11,7 +11,7 @@ import { setupOpenApi } from './openapi/openapi';
 async function bootstrap(): Promise<void> {
   const env = loadApiEnv();
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
-  app.set('trust proxy', 1);
+  app.set('trust proxy', env.TRUST_PROXY_HOPS);
 
   app.use(
     helmet({

@@ -1,6 +1,7 @@
 import 'reflect-metadata';
 import { INestApplication } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import helmet from 'helmet';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { AppModule } from '../app.module';
@@ -209,5 +210,37 @@ describe('HTTP Security, Headers, CSRF, Rate Limiting & IDOR Integration', () =>
     }
     expect(statuses.slice(0, 5).every((s) => s === 200)).toBe(true);
     expect(statuses[5]).toBe(429);
+  });
+
+  it('SEC-12: numeric trust proxy ignores forged leftmost X-Forwarded-For spoofing on throttled routes', async () => {
+    const proxiedApp = await NestFactory.create<NestExpressApplication>(AppModule, { logger: false });
+    proxiedApp.set('trust proxy', 1);
+    proxiedApp.setGlobalPrefix('api/v1');
+    const prismaInst = proxiedApp.get(PrismaService);
+    prismaInst.$connect = vi.fn().mockResolvedValue(undefined);
+    prismaInst.$disconnect = vi.fn().mockResolvedValue(undefined);
+    prismaInst.user.findUnique = vi.fn().mockResolvedValue(null);
+    prismaInst.user.findFirst = vi.fn().mockResolvedValue(null);
+    await proxiedApp.listen(0, '127.0.0.1');
+
+    try {
+      const proxiedUrl = await proxiedApp.getUrl();
+      const statuses: number[] = [];
+      for (let i = 0; i < 6; i += 1) {
+        const res = await fetch(`${proxiedUrl}/api/v1/auth/forgot-password`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-forwarded-for': `1.2.3.${i + 1}, 198.51.100.77`,
+          },
+          body: JSON.stringify({ email: `spoof${i}@example.com` }),
+        });
+        statuses.push(res.status);
+      }
+      expect(statuses.slice(0, 5).every((s) => s === 200)).toBe(true);
+      expect(statuses[5]).toBe(429);
+    } finally {
+      await proxiedApp.close();
+    }
   });
 });

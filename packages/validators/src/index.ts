@@ -443,6 +443,10 @@ export const apiEnvSchema = z
       .trim()
       .optional()
       .transform((v) => (v && v.length > 0 ? v.replace(/\/+$/, '') : undefined)),
+    TRUST_PROXY_HOPS: z.preprocess(
+      (v) => (v === undefined || v === '' ? undefined : v),
+      z.coerce.number().int().min(0).max(5).optional(),
+    ),
   })
   .superRefine((env, ctx) => {
     if (env.NODE_ENV === 'production') {
@@ -461,7 +465,11 @@ export const apiEnvSchema = z
         });
       }
     }
-  });
+  })
+  .transform((env) => ({
+    ...env,
+    TRUST_PROXY_HOPS: env.TRUST_PROXY_HOPS ?? (env.NODE_ENV === 'production' ? 1 : 0),
+  }));
 
 export type ApiEnv = z.infer<typeof apiEnvSchema>;
 
