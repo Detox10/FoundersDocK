@@ -2,6 +2,8 @@ import {
   BadRequestException,
   ConflictException,
   ForbiddenException,
+  HttpException,
+  HttpStatus,
   Inject,
   Injectable,
   NotFoundException,
@@ -34,6 +36,8 @@ const DELETED_EMAIL_SUFFIX = '@deleted.foundersdock.invalid';
 
 @Injectable()
 export class AuthService {
+  private readonly memoryLoginFailures = new Map<string, { count: number; expiresAt: number }>();
+
   constructor(
     @Inject(PrismaService) private readonly prisma: PrismaService,
     @Optional() @Inject(PasswordResetMailer) private readonly mailer?: PasswordResetMailer,
@@ -169,9 +173,13 @@ export class AuthService {
 
   async login(input: LoginInput, userAgent?: string) {
     const normalizedEmail = input.email.trim().toLowerCase();
+    const failKey = this.loginFailureKey(normalizedEmail);
+    await this.assertLoginNotLocked(failKey);
+
     const user = await this.findActiveUserByEmail(normalizedEmail);
 
     if (!user || !user.isActive || user.deletedAt !== null || user.email.endsWith(DELETED_EMAIL_SUFFIX)) {
+      await this.recordFailedLogin(failKey);
       throw new UnauthorizedException({
         code: 'INVALID_CREDENTIALS',
         message: 'Invalid email or password.',
@@ -187,11 +195,14 @@ export class AuthService {
     }
 
     if (!(await this.verifyPassword(input.password, user.passwordHash))) {
+      await this.recordFailedLogin(failKey);
       throw new UnauthorizedException({
         code: 'INVALID_CREDENTIALS',
         message: 'Invalid email or password.',
       });
     }
+
+    await this.clearFailedLogins(failKey);
 
     // Upgrade heavier legacy Argon2id params asynchronously without delaying sign-in.
     if (
@@ -404,6 +415,18 @@ export class AuthService {
       },
     });
 
+    if (typeof this.prisma.auditLog?.create === 'function') {
+      await this.prisma.auditLog.create({
+        data: {
+          actorId: userId,
+          action: 'SESSIONS_REVOKED',
+          targetType: 'USER',
+          targetId: userId,
+          metadata: { revokedCount: result.count },
+        },
+      });
+    }
+
     return { ok: true, revokedCount: result.count };
   }
 
@@ -501,6 +524,17 @@ export class AuthService {
           expiresAt,
         },
       });
+      if (typeof tx.auditLog?.create === 'function') {
+        await tx.auditLog.create({
+          data: {
+            actorId: userId,
+            action: 'PASSWORD_CHANGED',
+            targetType: 'USER',
+            targetId: userId,
+            metadata: { sessionsRevoked: true },
+          },
+        });
+      }
     });
 
     return {
@@ -645,6 +679,7 @@ export class AuthService {
       where: { id: userId },
       select: {
         id: true,
+        email: true,
         passwordHash: true,
         isActive: true,
         deletedAt: true,
@@ -654,11 +689,21 @@ export class AuthService {
     if (!user || !user.isActive || user.deletedAt !== null) {
       throw new UnauthorizedException({ code: 'UNAUTHORIZED', message: 'Account unavailable.' });
     }
-    if (!(await this.verifyPassword(input.currentPassword, user.passwordHash))) {
-      throw new UnauthorizedException({
-        code: 'INVALID_CREDENTIALS',
-        message: 'Current password is incorrect.',
-      });
+    if (user.passwordHash !== null) {
+      if (!input.currentPassword || !(await this.verifyPassword(input.currentPassword, user.passwordHash))) {
+        throw new UnauthorizedException({
+          code: 'INVALID_CREDENTIALS',
+          message: 'Current password is incorrect.',
+        });
+      }
+    } else {
+      const normalizedConfirmEmail = input.confirmEmail?.trim().toLowerCase();
+      if (!normalizedConfirmEmail || normalizedConfirmEmail !== user.email.trim().toLowerCase()) {
+        throw new UnauthorizedException({
+          code: 'INVALID_EMAIL_CONFIRMATION',
+          message: 'Enter your registered account email to confirm deletion.',
+        });
+      }
     }
 
     const now = new Date();
@@ -702,6 +747,17 @@ export class AuthService {
           visibility: 'PRIVATE',
         },
       });
+      if (typeof tx.auditLog?.create === 'function') {
+        await tx.auditLog.create({
+          data: {
+            actorId: userId,
+            action: 'ACCOUNT_DELETED',
+            targetType: 'USER',
+            targetId: userId,
+            metadata: {},
+          },
+        });
+      }
     });
 
     await Promise.all([
@@ -737,7 +793,241 @@ export class AuthService {
     return rawToken;
   }
 
+  async exportAccountData(userId: string) {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: {
+        id: true,
+        email: true,
+        role: true,
+        creditBalance: true,
+        emailDigestOptIn: true,
+        createdAt: true,
+        isActive: true,
+        deletedAt: true,
+      },
+    });
+    if (!user || !user.isActive || user.deletedAt !== null) {
+      throw new UnauthorizedException({ code: 'UNAUTHORIZED', message: 'Account unavailable.' });
+    }
+
+    const [
+      profile,
+      linkedProviders,
+      projects,
+      validationCampaigns,
+      testSubmissions,
+      ownedCohorts,
+      enrolledCohorts,
+      creditLedger,
+    ] = await Promise.all([
+      this.prisma.profile.findUnique({
+        where: { userId },
+        select: {
+          username: true,
+          displayName: true,
+          headline: true,
+          bio: true,
+          skills: true,
+          interests: true,
+          location: true,
+          websiteUrl: true,
+          avatarUrl: true,
+          portfolioUrl: true,
+          visibility: true,
+          createdAt: true,
+          updatedAt: true,
+        },
+      }),
+      this.prisma.oAuthAccount.findMany({
+        where: { userId },
+        select: { provider: true, providerUsername: true, createdAt: true },
+      }),
+      this.prisma.projectMember.findMany({
+        where: { userId },
+        select: {
+          role: true,
+          joinedAt: true,
+          project: {
+            select: {
+              id: true,
+              slug: true,
+              name: true,
+              description: true,
+              stage: true,
+              status: true,
+              isPrivate: true,
+              createdAt: true,
+            },
+          },
+        },
+      }),
+      this.prisma.testCampaign.findMany({
+        where: { creatorId: userId },
+        select: {
+          id: true,
+          projectId: true,
+          title: true,
+          summary: true,
+          status: true,
+          targetUrl: true,
+          publishedAt: true,
+          closedAt: true,
+          createdAt: true,
+        },
+      }),
+      this.prisma.testSubmission.findMany({
+        where: { testerId: userId },
+        select: {
+          id: true,
+          campaignId: true,
+          missionId: true,
+          findings: true,
+          severity: true,
+          evidenceUrl: true,
+          status: true,
+          reviewNote: true,
+          createdAt: true,
+        },
+      }),
+      this.prisma.cohort.findMany({
+        where: { ownerId: userId },
+        select: { id: true, slug: true, name: true, organization: true, createdAt: true },
+      }),
+      this.prisma.cohortProject.findMany({
+        where: { project: { members: { some: { userId } } } },
+        select: {
+          joinedAt: true,
+          projectId: true,
+          cohort: { select: { id: true, slug: true, name: true, organization: true } },
+        },
+      }),
+      this.prisma.creditLedger.findMany({
+        where: { userId },
+        orderBy: { createdAt: 'desc' },
+        select: {
+          id: true,
+          delta: true,
+          reason: true,
+          referenceType: true,
+          referenceId: true,
+          createdAt: true,
+        },
+      }),
+    ]);
+
+    return {
+      exportedAt: new Date().toISOString(),
+      user: {
+        id: user.id,
+        email: user.email,
+        role: user.role,
+        creditBalance: user.creditBalance,
+        emailDigestOptIn: user.emailDigestOptIn,
+        createdAt: user.createdAt,
+      },
+      profile,
+      linkedProviders,
+      projects,
+      validationCampaigns,
+      testSubmissions,
+      cohortMemberships: {
+        owned: ownedCohorts,
+        enrolled: enrolledCohorts,
+      },
+      creditLedger,
+    };
+  }
+
   private hashToken(rawToken: string): string {
     return createHash('sha256').update(rawToken).digest('hex');
+  }
+
+  private loginFailureKey(normalizedEmail: string): string {
+    return `auth:fail:${createHash('sha256').update(normalizedEmail).digest('hex')}`;
+  }
+
+  private async assertLoginNotLocked(failKey: string): Promise<void> {
+    const client = typeof this.cache?.getClient === 'function' ? this.cache.getClient() : null;
+    if (client) {
+      try {
+        const raw = await client.get(failKey);
+        const count = raw ? Number(raw) : 0;
+        if (Number.isFinite(count) && count >= 10) {
+          throw new HttpException(
+            {
+              code: 'TOO_MANY_LOGIN_ATTEMPTS',
+              message: 'Too many failed sign-in attempts. Please wait 15 minutes before trying again.',
+            },
+            HttpStatus.TOO_MANY_REQUESTS,
+          );
+        }
+        return;
+      } catch (err) {
+        if (err instanceof HttpException) throw err;
+      }
+    }
+
+    const existing = this.memoryLoginFailures.get(failKey);
+    if (existing) {
+      if (existing.expiresAt <= Date.now()) {
+        this.memoryLoginFailures.delete(failKey);
+      } else if (existing.count >= 10) {
+        throw new HttpException(
+          {
+            code: 'TOO_MANY_LOGIN_ATTEMPTS',
+            message: 'Too many failed sign-in attempts. Please wait 15 minutes before trying again.',
+          },
+          HttpStatus.TOO_MANY_REQUESTS,
+        );
+      }
+    }
+  }
+
+  private async recordFailedLogin(failKey: string): Promise<void> {
+    const ttlSeconds = 15 * 60;
+    const ttlMs = ttlSeconds * 1000;
+    const client = typeof this.cache?.getClient === 'function' ? this.cache.getClient() : null;
+    if (client) {
+      try {
+        const count = await client.incr(failKey);
+        if (count === 1 || (await client.pttl(failKey)) < 0) {
+          await client.pexpire(failKey, ttlMs);
+        }
+        return;
+      } catch {
+        // Fall through to bounded in-memory tracking
+      }
+    }
+
+    const now = Date.now();
+    if (this.memoryLoginFailures.size >= 10_000) {
+      for (const [k, v] of this.memoryLoginFailures.entries()) {
+        if (v.expiresAt <= now) this.memoryLoginFailures.delete(k);
+      }
+      if (this.memoryLoginFailures.size >= 10_000) {
+        const oldestKey = this.memoryLoginFailures.keys().next().value;
+        if (oldestKey) this.memoryLoginFailures.delete(oldestKey);
+      }
+    }
+
+    const existing = this.memoryLoginFailures.get(failKey);
+    if (!existing || existing.expiresAt <= now) {
+      this.memoryLoginFailures.set(failKey, { count: 1, expiresAt: now + ttlMs });
+    } else {
+      existing.count += 1;
+    }
+  }
+
+  private async clearFailedLogins(failKey: string): Promise<void> {
+    this.memoryLoginFailures.delete(failKey);
+    const client = typeof this.cache?.getClient === 'function' ? this.cache.getClient() : null;
+    if (client) {
+      try {
+        await client.del(failKey);
+      } catch {
+        // Best-effort clear
+      }
+    }
   }
 }

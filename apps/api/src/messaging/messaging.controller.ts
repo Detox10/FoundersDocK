@@ -11,6 +11,7 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 import {
   createConversationSchema,
   paginationQuerySchema,
@@ -39,6 +40,7 @@ export class MessagingController {
   }
 
   @Post()
+  @Throttle({ default: { limit: 20, ttl: 60000 } })
   createConversation(
     @CurrentUser() user: AuthenticatedUser,
     @Body(new ZodValidationPipe(createConversationSchema)) body: CreateConversationInput,

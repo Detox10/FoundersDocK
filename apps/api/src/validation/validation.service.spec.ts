@@ -1,6 +1,11 @@
-import { BadRequestException, ConflictException, ForbiddenException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  InternalServerErrorException,
+} from '@nestjs/common';
 import { safePublicUrlSchema } from '@innovanta/validators';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { PrismaService } from '../prisma/prisma.service';
 import { UsersService } from '../users/users.service';
 import {
@@ -11,6 +16,10 @@ import {
 } from './validation.service';
 
 describe('ValidationService (Validation Lab & Proof-of-Impact Anti-Abuse)', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
   const OWNER_ID = '11111111-1111-4111-8111-111111111111';
   const CONTRIBUTOR_ID = '22222222-2222-4222-8222-222222222222';
   const TESTER_ID = '33333333-3333-4333-8333-333333333333';
@@ -1089,5 +1098,104 @@ describe('ValidationService (Validation Lab & Proof-of-Impact Anti-Abuse)', () =
     // Priority #1 is pending retest (+5 Rep / +1 Credit)
     expect(momentum.nextBestAction.ctaLabel).toBe('Confirm Retest');
     expect(momentum.nextBestAction.rewardBadge).toContain('+5 Rep');
+  });
+
+  it('SEC-02: omits fingerprint on tampered proof verification and fails closed in prod without SESSION_SECRET', async () => {
+    vi.stubEnv('SESSION_SECRET', 'test-proof-secret-key-0123456789');
+    const now = new Date('2026-12-01T10:00:00.000Z');
+    const prisma = {
+      testCampaign: {
+        findUnique: vi.fn().mockResolvedValue({
+          id: CAMPAIGN_ID,
+          title: 'Proof Seal Check',
+          summary: 'Verify proof seal fail-closed behavior.',
+          targetUrl: 'https://example.com',
+          status: 'PUBLISHED',
+          publishedAt: now,
+          closedAt: null,
+          createdAt: now,
+          project: {
+            id: PROJECT_ID,
+            name: 'ProofProj',
+            slug: 'proofproj',
+            members: [{ userId: OWNER_ID }],
+          },
+          missions: [{ id: 'm1', title: 'Flow', instructions: 'Run flow', expectedOutcome: 'Works', orderIndex: 0 }],
+          submissions: [],
+          improvements: [],
+        }),
+      },
+    } as unknown as PrismaService;
+
+    const service = new ValidationService(prisma, new UsersService(prisma));
+    const report = await service.getCampaignReport(CAMPAIGN_ID);
+    const validRes = await service.verifyCampaignProof(CAMPAIGN_ID, report.trustProof.fingerprint);
+    expect(validRes.valid).toBe(true);
+    expect(validRes.fingerprint).toBe(report.trustProof.fingerprint);
+
+    const invalidRes = await service.verifyCampaignProof(CAMPAIGN_ID, 'FDK-0000-0000-0000');
+    expect(invalidRes.valid).toBe(false);
+    expect('fingerprint' in invalidRes).toBe(false);
+
+    vi.stubEnv('NODE_ENV', 'production');
+    vi.stubEnv('SESSION_SECRET', '');
+    await expect(service.getCampaignReport(CAMPAIGN_ID)).rejects.toBeInstanceOf(
+      InternalServerErrorException,
+    );
+  });
+
+  it('SEC-06: blocks concurrent retestImprovement race via atomic updateMany and maps P2002 to 409 Conflict', async () => {
+    const prisma = {
+      improvementRecord: {
+        findUnique: vi.fn().mockResolvedValue({
+          id: IMPROVEMENT_ID,
+          campaignId: CAMPAIGN_ID,
+          projectId: PROJECT_ID,
+          submissionId: SUBMISSION_ID,
+          authorId: OWNER_ID,
+          retestedById: null,
+          retestedAt: null,
+          campaign: { id: CAMPAIGN_ID, creatorId: OWNER_ID },
+          project: { members: [{ userId: OWNER_ID, role: 'OWNER' }] },
+          submission: { testerId: TESTER_ID },
+        }),
+      },
+      $transaction: vi.fn().mockImplementation(async (cb: (tx: unknown) => unknown) =>
+        cb({
+          improvementRecord: {
+            updateMany: vi.fn().mockResolvedValue({ count: 0 }),
+          },
+        }),
+      ),
+    } as unknown as PrismaService;
+
+    const service = new ValidationService(prisma, new UsersService(prisma));
+    await expect(
+      service.retestImprovement(IMPROVEMENT_ID, TESTER_ID, { retestNote: 'Concurrent retest' }),
+    ).rejects.toBeInstanceOf(ConflictException);
+
+    const p2002Prisma = {
+      testSubmission: {
+        findUnique: vi.fn().mockResolvedValue({
+          id: SUBMISSION_ID,
+          campaignId: CAMPAIGN_ID,
+          testerId: TESTER_ID,
+          status: 'SUBMITTED',
+          campaign: {
+            id: CAMPAIGN_ID,
+            projectId: PROJECT_ID,
+            creatorId: OWNER_ID,
+            project: { id: PROJECT_ID, name: 'Alpha', members: [{ userId: OWNER_ID, role: 'OWNER' }] },
+          },
+          mission: { id: MISSION_ID, title: 'M1' },
+        }),
+      },
+      $transaction: vi.fn().mockRejectedValue({ code: 'P2002' }),
+    } as unknown as PrismaService;
+
+    const p2002Service = new ValidationService(p2002Prisma, new UsersService(p2002Prisma));
+    await expect(
+      p2002Service.reviewSubmission(SUBMISSION_ID, OWNER_ID, { status: 'HELPFUL' }),
+    ).rejects.toBeInstanceOf(ConflictException);
   });
 });

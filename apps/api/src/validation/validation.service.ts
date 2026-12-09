@@ -5,6 +5,7 @@ import {
   ForbiddenException,
   Inject,
   Injectable,
+  InternalServerErrorException,
   NotFoundException,
   Optional,
 } from '@nestjs/common';
@@ -131,7 +132,11 @@ function computeProofFingerprint(input: {
   verifiedRetests: number;
   uniqueTesters: number;
 }): string {
-  const secret = process.env.SESSION_SECRET?.trim() || 'dev-local-fallback-proof-secret';
+  const configuredSecret = process.env.SESSION_SECRET?.trim();
+  if (!configuredSecret && process.env.NODE_ENV === 'production') {
+    throw new InternalServerErrorException('SESSION_SECRET is not configured.');
+  }
+  const secret = configuredSecret || 'dev-local-fallback-proof-secret';
   const canonical = [
     input.campaignId,
     input.projectId,
@@ -695,29 +700,61 @@ export class ValidationService {
     }
 
     let awardedHelpfulCredit = false;
-    const result = await this.prisma.$transaction(async (tx) => {
-      const updated = await tx.testSubmission.update({
-        where: { id: submissionId },
-        data: {
-          status: input.status,
-          reviewedById: actorId,
-          reviewedAt: new Date(),
-          reviewNote: input.reviewNote,
-        },
-      });
-
-      if (input.status === 'HELPFUL') {
-        const existingEvent = await tx.reputationEvent.findUnique({
-          where: {
-            submissionId_type: {
-              submissionId,
-              type: 'VERIFIED_FEEDBACK',
+    let result;
+    try {
+      result = await this.prisma.$transaction(async (tx) => {
+        let updated;
+        if (
+          input.status === 'HELPFUL' &&
+          submission.status !== 'HELPFUL' &&
+          typeof tx.testSubmission.updateMany === 'function'
+        ) {
+          const claimed = await tx.testSubmission.updateMany({
+            where: {
+              id: submissionId,
+              status: { not: 'HELPFUL' },
             },
-          },
-          select: { id: true },
-        });
+            data: {
+              status: input.status,
+              reviewedById: actorId,
+              reviewedAt: new Date(),
+              reviewNote: input.reviewNote,
+            },
+          });
+          if (claimed.count !== 1) {
+            throw new ConflictException({
+              code: 'SUBMISSION_ALREADY_REVIEWED',
+              message: 'This submission has already been marked helpful.',
+            });
+          }
+          updated =
+            typeof tx.testSubmission.findUnique === 'function'
+              ? await tx.testSubmission.findUnique({ where: { id: submissionId } })
+              : { id: submissionId, status: input.status };
+        } else {
+          updated = await tx.testSubmission.update({
+            where: { id: submissionId },
+            data: {
+              status: input.status,
+              reviewedById: actorId,
+              reviewedAt: new Date(),
+              reviewNote: input.reviewNote,
+            },
+          });
+        }
 
-        if (!existingEvent) {
+        if (input.status === 'HELPFUL') {
+          const existingEvent = await tx.reputationEvent.findUnique({
+            where: {
+              submissionId_type: {
+                submissionId,
+                type: 'VERIFIED_FEEDBACK',
+              },
+            },
+            select: { id: true },
+          });
+
+          if (!existingEvent) {
           awardedHelpfulCredit = true;
           await tx.reputationEvent.create({
             data: {
@@ -797,7 +834,16 @@ export class ValidationService {
       }
 
       return updated;
-    });
+      });
+    } catch (err) {
+      if (this.isUniqueConstraintError(err)) {
+        throw new ConflictException({
+          code: 'SUBMISSION_ALREADY_REVIEWED',
+          message: 'This submission has already been verified.',
+        });
+      }
+      throw err;
+    }
 
     if (awardedHelpfulCredit) {
       void this.notifyOptInEmail(submission.testerId, {
@@ -909,15 +955,42 @@ export class ValidationService {
       });
     }
 
-    return this.prisma.$transaction(async (tx) => {
-      const updated = await tx.improvementRecord.update({
-        where: { id: improvementId },
-        data: {
-          retestedById: actorId,
-          retestedAt: new Date(),
-          retestNote: input.retestNote,
-        },
-      });
+    try {
+      return await this.prisma.$transaction(async (tx) => {
+        let updated;
+        if (typeof tx.improvementRecord.updateMany === 'function') {
+          const claimed = await tx.improvementRecord.updateMany({
+            where: {
+              id: improvementId,
+              retestedAt: null,
+              retestedById: null,
+            },
+            data: {
+              retestedById: actorId,
+              retestedAt: new Date(),
+              retestNote: input.retestNote,
+            },
+          });
+          if (claimed.count !== 1) {
+            throw new ConflictException({
+              code: 'ALREADY_RETESTED',
+              message: 'This improvement has already been retested.',
+            });
+          }
+          updated =
+            typeof tx.improvementRecord.findUnique === 'function'
+              ? await tx.improvementRecord.findUnique({ where: { id: improvementId } })
+              : { id: improvementId, retestedById: actorId };
+        } else {
+          updated = await tx.improvementRecord.update({
+            where: { id: improvementId },
+            data: {
+              retestedById: actorId,
+              retestedAt: new Date(),
+              retestNote: input.retestNote,
+            },
+          });
+        }
 
       const existingEvent = await tx.reputationEvent.findUnique({
         where: {
@@ -960,7 +1033,16 @@ export class ValidationService {
       }
 
       return updated;
-    });
+      });
+    } catch (err) {
+      if (this.isUniqueConstraintError(err)) {
+        throw new ConflictException({
+          code: 'ALREADY_RETESTED',
+          message: 'This improvement has already been retested.',
+        });
+      }
+      throw err;
+    }
   }
 
   async getImpactByIdentifier(identifier: string, viewerId?: string) {
@@ -1348,7 +1430,7 @@ export class ValidationService {
 
     return {
       valid,
-      fingerprint: expected,
+      ...(valid ? { fingerprint: expected } : {}),
       readinessScore: report.readinessScore,
       verifiedRetests: report.stats.verifiedRetests,
       uniqueTesters: report.trustProof.uniqueTesters,

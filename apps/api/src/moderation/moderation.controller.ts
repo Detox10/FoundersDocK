@@ -20,7 +20,7 @@ import {
 } from '@innovanta/validators';
 import type { AuthenticatedUser } from '../auth/auth.constants';
 import { CurrentUser } from '../auth/current-user.decorator';
-import { SessionAuthGuard } from '../auth/session-auth.guard';
+import { ModeratorOrAdminGuard, SessionAuthGuard } from '../auth/session-auth.guard';
 import { ZodValidationPipe } from '../common/pipes/zod-validation.pipe';
 import { ModerationService } from './moderation.service';
 
@@ -40,6 +40,7 @@ export class ModerationController {
   }
 
   @Get('moderation/reports')
+  @UseGuards(ModeratorOrAdminGuard)
   listReports(
     @CurrentUser() user: AuthenticatedUser,
     @Query(new ZodValidationPipe(paginationQuerySchema)) query: PaginationQuery,
@@ -48,6 +49,7 @@ export class ModerationController {
   }
 
   @Patch('moderation/reports/:id')
+  @UseGuards(ModeratorOrAdminGuard)
   reviewReport(
     @Param('id', ParseUUIDPipe) id: string,
     @CurrentUser() user: AuthenticatedUser,
@@ -57,6 +59,7 @@ export class ModerationController {
   }
 
   @Get('moderation/audit-logs')
+  @UseGuards(ModeratorOrAdminGuard)
   listAuditLogs(
     @CurrentUser() user: AuthenticatedUser,
     @Query(new ZodValidationPipe(paginationQuerySchema)) query: PaginationQuery,

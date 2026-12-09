@@ -11,6 +11,7 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 import {
   addProjectMemberSchema,
   createMilestoneSchema,
@@ -50,6 +51,7 @@ export class ProjectsController {
 
   @Get('github/repos')
   @UseGuards(SessionAuthGuard)
+  @Throttle({ default: { limit: 20, ttl: 60000 } })
   listGithubRepos(
     @CurrentUser() user: AuthenticatedUser,
     @Query('username') username?: string,
@@ -59,6 +61,7 @@ export class ProjectsController {
 
   @Post('github/import')
   @UseGuards(SessionAuthGuard)
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
   importGithubRepos(
     @CurrentUser() user: AuthenticatedUser,
     @Body(new ZodValidationPipe(importGithubReposSchema)) body: ImportGithubReposInput,

@@ -66,3 +66,20 @@ export class AdminRoleGuard implements CanActivate {
     return true;
   }
 }
+
+@Injectable()
+export class ModeratorOrAdminGuard implements CanActivate {
+  canActivate(context: ExecutionContext): boolean {
+    const request = context.switchToHttp().getRequest<AuthenticatedRequest>();
+    if (
+      !request.user ||
+      (request.user.role !== 'MODERATOR' && request.user.role !== 'ADMIN')
+    ) {
+      throw new ForbiddenException({
+        code: 'FORBIDDEN_ROLE',
+        message: 'Moderator or administrator privileges are required.',
+      });
+    }
+    return true;
+  }
+}

@@ -112,6 +112,26 @@ export class MessagingService {
       });
     }
 
+    const otherIds = memberIds.filter((id) => id !== creatorId);
+    if (otherIds.length > 0 && typeof this.prisma.connectionRequest?.findFirst === 'function') {
+      const blocked = await this.prisma.connectionRequest.findFirst({
+        where: {
+          status: 'BLOCKED',
+          OR: [
+            { requesterId: creatorId, recipientId: { in: otherIds } },
+            { recipientId: creatorId, requesterId: { in: otherIds } },
+          ],
+        },
+        select: { id: true },
+      });
+      if (blocked) {
+        throw new ForbiddenException({
+          code: 'USER_BLOCKED',
+          message: 'You cannot start a conversation with a blocked user.',
+        });
+      }
+    }
+
     return this.prisma.conversation.create({
       data: {
         title: input.title,

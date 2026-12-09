@@ -1,4 +1,5 @@
 import { Body, Controller, Get, Inject, Param, Post, UseGuards } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 import {
   createCohortSchema,
   joinCohortSchema,
@@ -32,6 +33,7 @@ export class CohortsController {
 
   @Post('join')
   @UseGuards(SessionAuthGuard)
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
   joinCohort(
     @CurrentUser() user: AuthenticatedUser,
     @Body(new ZodValidationPipe(joinCohortSchema)) body: JoinCohortInput,

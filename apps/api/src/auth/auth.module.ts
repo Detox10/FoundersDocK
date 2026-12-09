@@ -5,7 +5,12 @@ import { OAuthController } from './oauth.controller';
 import { OAuthService } from './oauth.service';
 import { PasswordResetMailer } from './password-reset-mailer';
 import { RealtimeTicketService } from './realtime-ticket.service';
-import { AdminRoleGuard, OptionalAuthGuard, SessionAuthGuard } from './session-auth.guard';
+import {
+  AdminRoleGuard,
+  ModeratorOrAdminGuard,
+  OptionalAuthGuard,
+  SessionAuthGuard,
+} from './session-auth.guard';
 
 @Global()
 @Module({
@@ -18,6 +23,7 @@ import { AdminRoleGuard, OptionalAuthGuard, SessionAuthGuard } from './session-a
     SessionAuthGuard,
     OptionalAuthGuard,
     AdminRoleGuard,
+    ModeratorOrAdminGuard,
   ],
   exports: [
     AuthService,
@@ -27,6 +33,7 @@ import { AdminRoleGuard, OptionalAuthGuard, SessionAuthGuard } from './session-a
     SessionAuthGuard,
     OptionalAuthGuard,
     AdminRoleGuard,
+    ModeratorOrAdminGuard,
   ],
 })
 export class AuthModule {}

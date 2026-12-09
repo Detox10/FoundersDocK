@@ -1,7 +1,7 @@
-import { ExecutionContext, UnauthorizedException } from '@nestjs/common';
+import { ExecutionContext, ForbiddenException, UnauthorizedException } from '@nestjs/common';
 import { describe, expect, it, vi } from 'vitest';
 import type { AuthService } from './auth.service';
-import { SessionAuthGuard } from './session-auth.guard';
+import { ModeratorOrAdminGuard, SessionAuthGuard } from './session-auth.guard';
 
 function createContext(cookieHeader?: string) {
   const request: { headers: Record<string, string>; user?: unknown } = {
@@ -50,5 +50,20 @@ describe('SessionAuthGuard', () => {
       email: 'alice@example.com',
       role: 'MEMBER',
     });
+  });
+
+  it('SEC-09: ModeratorOrAdminGuard blocks MEMBER (403) and allows MODERATOR and ADMIN', () => {
+    const guard = new ModeratorOrAdminGuard();
+    const makeCtx = (role?: string) =>
+      ({
+        switchToHttp: () => ({
+          getRequest: () => ({ user: role ? { id: 'u1', role } : undefined }),
+        }),
+      }) as unknown as ExecutionContext;
+
+    expect(() => guard.canActivate(makeCtx(undefined))).toThrow(ForbiddenException);
+    expect(() => guard.canActivate(makeCtx('MEMBER'))).toThrow(ForbiddenException);
+    expect(guard.canActivate(makeCtx('MODERATOR'))).toBe(true);
+    expect(guard.canActivate(makeCtx('ADMIN'))).toBe(true);
   });
 });

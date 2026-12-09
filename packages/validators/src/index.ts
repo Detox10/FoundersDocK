@@ -135,6 +135,45 @@ export const loginSchema = z.object({
 
 export type LoginInput = z.infer<typeof loginSchema>;
 
+export const RESERVED_USERNAMES = new Set<string>([
+  'admin',
+  'administrator',
+  'api',
+  'auth',
+  'billing',
+  'cohorts',
+  'discover',
+  'feed',
+  'foundersdock',
+  'help',
+  'innovanta',
+  'leaderboard',
+  'login',
+  'logout',
+  'mentors',
+  'messages',
+  'mod',
+  'moderation',
+  'network',
+  'notifications',
+  'onboarding',
+  'opportunities',
+  'organizations',
+  'profile',
+  'report',
+  'root',
+  'security',
+  'settings',
+  'showcase',
+  'signup',
+  'staff',
+  'support',
+  'system',
+  'u',
+  'validate',
+  'workspace',
+]);
+
 export const updateProfileSchema = z.object({
   username: z
     .string()
@@ -142,6 +181,7 @@ export const updateProfileSchema = z.object({
     .min(3)
     .max(32)
     .regex(/^[a-z0-9_-]+$/i, 'Username may only contain letters, numbers, underscores, and hyphens')
+    .refine((value) => !RESERVED_USERNAMES.has(value.toLowerCase()), 'This username is reserved')
     .optional(),
   displayName: z.string().trim().min(2).max(80).optional(),
   headline: z.string().trim().max(160).optional(),
@@ -380,7 +420,7 @@ export const apiEnvSchema = z
     WEB_ORIGIN: z.string().trim().min(1).default('http://localhost:3000'),
     DATABASE_URL: z.string().trim().min(1).optional(),
     SESSION_SECRET: z.string().trim().min(16).optional(),
-    BODY_LIMIT: z.string().trim().min(2).max(20).default('1mb'),
+    BODY_LIMIT: z.string().trim().min(2).max(20).default('256kb'),
     REQUEST_TIMEOUT_MS: z.coerce.number().int().min(1000).max(300000).default(30000),
     RESEND_API_KEY: z.string().trim().min(1).optional(),
     EMAIL_FROM: z.string().trim().min(3).default('FoundersDocK <no-reply@foundersdock.app>'),
@@ -488,10 +528,21 @@ export const confirmPasswordResetSchema = z.object({
 
 export type ConfirmPasswordResetInput = z.infer<typeof confirmPasswordResetSchema>;
 
-export const deleteAccountSchema = z.object({
-  currentPassword: z.string().min(1).max(128),
-  confirmation: z.literal('DELETE'),
-});
+export const deleteAccountSchema = z
+  .object({
+    currentPassword: z.string().min(1).max(128).optional(),
+    confirmEmail: z
+      .string()
+      .trim()
+      .email()
+      .max(255)
+      .transform((v) => v.toLowerCase())
+      .optional(),
+    confirmation: z.literal('DELETE'),
+  })
+  .refine((val) => Boolean(val.currentPassword || val.confirmEmail), {
+    message: 'Provide your current password or registered email to confirm account deletion.',
+  });
 
 export type DeleteAccountInput = z.infer<typeof deleteAccountSchema>;
 
@@ -592,10 +643,29 @@ export const githubUsernameSchema = z
   .trim()
   .regex(/^[a-zA-Z0-9-]{1,39}$/, 'GitHub username must be 1-39 alphanumeric or hyphen characters');
 
+export const safeGithubRepoUrlSchema = z
+  .string()
+  .trim()
+  .max(2048, 'Repository URL must be at most 2048 characters')
+  .refine((val) => {
+    try {
+      const parsed = new URL(val);
+      if (parsed.protocol !== 'https:') return false;
+      if (parsed.username || parsed.password) return false;
+      const host = parsed.hostname.toLowerCase();
+      if (host !== 'github.com' && host !== 'www.github.com') return false;
+      return /^\/[a-zA-Z0-9._-]{1,100}\/[a-zA-Z0-9._-]{1,100}(?:\.git)?\/?$/.test(
+        parsed.pathname,
+      );
+    } catch {
+      return false;
+    }
+  }, 'Repository URL must be a valid https://github.com/<owner>/<repo> URL');
+
 export const importGithubRepoItemSchema = z.object({
   title: z.string().trim().min(1).max(120),
   summary: z.string().trim().max(1500).default(''),
-  repoUrl: safePublicUrlSchema,
+  repoUrl: safeGithubRepoUrlSchema,
   demoUrl: z.string().trim().max(2048).optional().nullable(),
   tags: z.array(z.string().trim().min(1).max(60)).max(12).default([]),
 });

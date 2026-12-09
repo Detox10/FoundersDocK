@@ -7,6 +7,7 @@ import { CsrfGuard } from './auth/csrf.guard';
 import { CacheModule } from './cache/cache.module';
 import { RedisThrottlerStorage } from './cache/redis-throttler.storage';
 import { LatencyMetricsMiddleware } from './common/middleware/latency-metrics.middleware';
+import { PrivateCacheControlMiddleware } from './common/middleware/private-cache-control.middleware';
 import { RequestIdMiddleware } from './common/middleware/request-id.middleware';
 import { ConnectionsModule } from './connections/connections.module';
 import { HealthModule } from './health/health.module';
@@ -62,6 +63,8 @@ import { ValidationModule } from './validation/validation.module';
 })
 export class AppModule implements NestModule {
   configure(consumer: MiddlewareConsumer): void {
-    consumer.apply(RequestIdMiddleware, LatencyMetricsMiddleware).forRoutes('*');
+    consumer
+      .apply(RequestIdMiddleware, LatencyMetricsMiddleware, PrivateCacheControlMiddleware)
+      .forRoutes('*');
   }
 }

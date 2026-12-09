@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { CacheService } from '../cache/cache.service';
 import type { PrismaService } from '../prisma/prisma.service';
 import type { AuthService } from './auth.service';
 import { OAuthFlowError, OAuthService } from './oauth.service';
@@ -47,7 +48,7 @@ describe('OAuthService (AES-256-GCM Token Crypto, PKCE State & Verified-Email Li
     );
   });
 
-  it('reports configured OAuth provider availability and generates same-origin WEB_PUBLIC_URL callback URIs', () => {
+  it('reports configured OAuth provider availability and generates same-origin WEB_PUBLIC_URL callback URIs', async () => {
     vi.stubEnv('NODE_ENV', 'development');
     vi.stubEnv('WEB_PUBLIC_URL', 'https://foundersdock.vercel.app');
     vi.stubEnv('GOOGLE_CLIENT_ID', '');
@@ -64,9 +65,9 @@ describe('OAuthService (AES-256-GCM Token Crypto, PKCE State & Verified-Email Li
         github: 'https://foundersdock.vercel.app/api/v1/auth/oauth/github/callback',
       },
     });
-    expect(() => service.beginGoogleAuthorization()).toThrowError(OAuthFlowError);
+    await expect(service.beginGoogleAuthorization()).rejects.toThrowError(OAuthFlowError);
 
-    const ghAuth = service.beginGithubAuthorization();
+    const ghAuth = await service.beginGithubAuthorization();
     expect(ghAuth.redirectUrl).toContain('https://github.com/login/oauth/authorize');
     expect(ghAuth.redirectUrl).toContain(
       encodeURIComponent('https://foundersdock.vercel.app/api/v1/auth/oauth/github/callback'),
@@ -176,5 +177,84 @@ describe('OAuthService (AES-256-GCM Token Crypto, PKCE State & Verified-Email Li
     });
     expect(res.token).toBe('session-tok-123');
     expect(res.redirectTo).toBe('http://localhost:3000/validate');
+  });
+
+  it('SEC-04: rejects OAuth state replay using single-use Redis GETDEL nonce consumption', async () => {
+    vi.stubEnv('SESSION_SECRET', '0123456789abcdef0123456789abcdef');
+    vi.stubEnv('GOOGLE_CLIENT_ID', 'g-id');
+    vi.stubEnv('GOOGLE_CLIENT_SECRET', 'g-secret');
+
+    const redisStore = new Map<string, string>();
+    const cache = {
+      getClient: () => ({
+        set: vi.fn(async (key: string, val: string) => {
+          redisStore.set(key, val);
+          return 'OK';
+        }),
+        getdel: vi.fn(async (key: string) => {
+          const val = redisStore.get(key) ?? null;
+          redisStore.delete(key);
+          return val;
+        }),
+      }),
+    } as unknown as CacheService;
+
+    const prisma = {
+      oAuthAccount: { findUnique: vi.fn().mockResolvedValue(null), create: vi.fn() },
+      user: {
+        findFirst: vi.fn().mockResolvedValue({
+          id: 'user-replay-1',
+          email: 'replay@example.com',
+          isActive: true,
+          deletedAt: null,
+          profile: { id: 'prof-1', username: 'replay' },
+        }),
+      },
+    } as unknown as PrismaService;
+
+    const service = new OAuthService(
+      prisma,
+      { issueSession: vi.fn().mockResolvedValue('tok-1') } as unknown as AuthService,
+      cache,
+    );
+
+    const { redirectUrl, stateCookie } = await service.beginGoogleAuthorization();
+    const state = new URL(redirectUrl).searchParams.get('state')!;
+    const rawCookieValue = decodeURIComponent(
+      stateCookie.split(';')[0]!.split('=').slice(1).join('='),
+    );
+    expect(redisStore.size).toBe(1);
+
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn()
+        .mockResolvedValueOnce({ ok: true, json: async () => ({ access_token: 'g-tok' }) })
+        .mockResolvedValueOnce({
+          ok: true,
+          json: async () => ({
+            sub: 'g-sub-1',
+            email: 'replay@example.com',
+            email_verified: true,
+          }),
+        }),
+    );
+
+    const first = await service.completeGoogleCallback({
+      code: 'code-ok',
+      state,
+      cookieValue: rawCookieValue,
+    });
+    expect(first.token).toBe('tok-1');
+    expect(redisStore.size).toBe(0);
+
+    // Replay with exact same code, state, and cookie must be blocked
+    await expect(
+      service.completeGoogleCallback({
+        code: 'code-ok',
+        state,
+        cookieValue: rawCookieValue,
+      }),
+    ).rejects.toMatchObject({ reasonCode: 'invalid_state' });
   });
 });
