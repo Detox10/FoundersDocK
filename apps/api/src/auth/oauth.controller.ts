@@ -25,9 +25,9 @@ export class OAuthController {
 
   @Get('oauth/google')
   @Throttle({ default: { limit: 20, ttl: 60000 } })
-  startGoogle(@Res() res: RedirectResponseLike) {
+  async startGoogle(@Res() res: RedirectResponseLike) {
     try {
-      const { redirectUrl, stateCookie } = this.oauthService.beginGoogleAuthorization();
+      const { redirectUrl, stateCookie } = await this.oauthService.beginGoogleAuthorization();
       res.setHeader('Set-Cookie', stateCookie);
       res.status(302).redirect(redirectUrl);
     } catch (err) {
@@ -68,9 +68,9 @@ export class OAuthController {
 
   @Get('oauth/github')
   @Throttle({ default: { limit: 20, ttl: 60000 } })
-  startGithub(@Res() res: RedirectResponseLike) {
+  async startGithub(@Res() res: RedirectResponseLike) {
     try {
-      const { redirectUrl, stateCookie } = this.oauthService.beginGithubAuthorization();
+      const { redirectUrl, stateCookie } = await this.oauthService.beginGithubAuthorization();
       res.setHeader('Set-Cookie', stateCookie);
       res.status(302).redirect(redirectUrl);
     } catch (err) {

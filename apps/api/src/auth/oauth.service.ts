@@ -2,6 +2,7 @@ import {
   Inject,
   Injectable,
   InternalServerErrorException,
+  Optional,
   UnauthorizedException,
 } from '@nestjs/common';
 import {
@@ -13,6 +14,7 @@ import {
   timingSafeEqual,
 } from 'node:crypto';
 import { safePublicUrlSchema } from '@innovanta/validators';
+import { CacheService } from '../cache/cache.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuthService } from './auth.service';
 
@@ -21,6 +23,7 @@ export type OAuthProvider = 'google' | 'github';
 interface OAuthStatePayload {
   provider: OAuthProvider;
   state: string;
+  nonce: string;
   codeVerifier?: string;
   exp: number;
 }
@@ -39,6 +42,9 @@ interface VerifiedOAuthProfile {
 
 export const OAUTH_STATE_COOKIE_NAME = 'innovanta_oauth_state';
 const OAUTH_STATE_TTL_MS = 10 * 60 * 1000;
+const OAUTH_STATE_TTL_SECONDS = 600;
+const OAUTH_FETCH_TIMEOUT_MS = 10_000;
+const MAX_MEMORY_OAUTH_NONCES = 10_000;
 const DELETED_EMAIL_SUFFIX = '@deleted.foundersdock.invalid';
 
 export class OAuthFlowError extends Error {
@@ -60,9 +66,12 @@ export class OAuthFlowError extends Error {
 
 @Injectable()
 export class OAuthService {
+  private readonly memoryNonces = new Map<string, number>();
+
   constructor(
     @Inject(PrismaService) private readonly prisma: PrismaService,
     @Inject(AuthService) private readonly authService: AuthService,
+    @Optional() @Inject(CacheService) private readonly cache?: CacheService,
   ) {}
 
   private getSecretBase(): string {
@@ -169,29 +178,125 @@ export class OAuthService {
 
   createSignedState(provider: OAuthProvider, includePkce: boolean): {
     state: string;
+    nonce: string;
     codeChallenge?: string;
     cookieValue: string;
   } {
     const state = randomBytes(24).toString('base64url');
+    const nonce = randomBytes(16).toString('base64url');
     const codeVerifier = includePkce ? randomBytes(32).toString('base64url') : undefined;
     const codeChallenge = codeVerifier
       ? createHash('sha256').update(codeVerifier).digest('base64url')
       : undefined;
 
+    const exp = Date.now() + OAUTH_STATE_TTL_MS;
     const payload: OAuthStatePayload = {
       provider,
       state,
+      nonce,
       ...(codeVerifier ? { codeVerifier } : {}),
-      exp: Date.now() + OAUTH_STATE_TTL_MS,
+      exp,
     };
     const payloadB64 = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
     const sigB64 = createHmac('sha256', this.getStateHmacKey()).update(payloadB64).digest('base64url');
 
+    this.pruneMemoryNonces(Date.now());
+    if (this.memoryNonces.size >= MAX_MEMORY_OAUTH_NONCES) {
+      const oldestKey = this.memoryNonces.keys().next().value;
+      if (oldestKey) this.memoryNonces.delete(oldestKey);
+    }
+    this.memoryNonces.set(nonce, exp);
+
     return {
       state,
+      nonce,
       codeChallenge,
       cookieValue: `${payloadB64}.${sigB64}`,
     };
+  }
+
+  private pruneMemoryNonces(nowMs: number): void {
+    for (const [key, expMs] of this.memoryNonces.entries()) {
+      if (expMs <= nowMs) {
+        this.memoryNonces.delete(key);
+      }
+    }
+  }
+
+  private async persistStateNonce(nonce: string, provider: OAuthProvider): Promise<void> {
+    const redis = this.cache?.getClient();
+    if (redis) {
+      try {
+        await redis.set(`oauth:state:${nonce}`, provider, 'EX', OAUTH_STATE_TTL_SECONDS);
+      } catch {
+        // Fallback to bounded memory nonces if Redis is temporarily unavailable.
+      }
+    }
+  }
+
+  private async consumeStateNonce(
+    nonce: string | undefined,
+    expectedProvider: OAuthProvider,
+  ): Promise<void> {
+    if (!nonce || nonce.length < 16 || nonce.length > 128) {
+      throw new OAuthFlowError('invalid_state', 'Missing OAuth state nonce.');
+    }
+
+    const redis = this.cache?.getClient();
+    if (redis) {
+      const key = `oauth:state:${nonce}`;
+      try {
+        let consumed: string | null = null;
+        if (typeof redis.getdel === 'function') {
+          consumed = await redis.getdel(key);
+        } else if (typeof redis.multi === 'function') {
+          const execRes = await redis.multi().get(key).del(key).exec();
+          const first = execRes?.[0];
+          if (first && !first[0] && typeof first[1] === 'string') {
+            consumed = first[1];
+          }
+        } else {
+          consumed = await redis.get(key);
+          if (consumed !== null) {
+            await redis.del(key);
+          }
+        }
+
+        if (consumed === expectedProvider) {
+          this.memoryNonces.delete(nonce);
+          return;
+        }
+        if (consumed !== null) {
+          throw new OAuthFlowError('invalid_state', 'OAuth state nonce provider mismatch.');
+        }
+        throw new OAuthFlowError('invalid_state', 'OAuth state already consumed or expired.');
+      } catch (err) {
+        if (err instanceof OAuthFlowError) {
+          throw err;
+        }
+        // Only fall through to memory check on transient Redis connection error.
+      }
+    }
+
+    const nowMs = Date.now();
+    this.pruneMemoryNonces(nowMs);
+    const expMs = this.memoryNonces.get(nonce);
+    if (!expMs || expMs <= nowMs) {
+      throw new OAuthFlowError('invalid_state', 'OAuth state already consumed or expired.');
+    }
+    this.memoryNonces.delete(nonce);
+  }
+
+  private async fetchWithTimeout(url: string, init: RequestInit): Promise<Response> {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), OAUTH_FETCH_TIMEOUT_MS);
+    try {
+      return await fetch(url, { ...init, signal: controller.signal });
+    } catch {
+      throw new OAuthFlowError('oauth_failed');
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   verifySignedState(
@@ -228,7 +333,9 @@ export class OAuthService {
     if (
       payload.provider !== expectedProvider ||
       typeof payload.exp !== 'number' ||
-      payload.exp <= Date.now()
+      payload.exp <= Date.now() ||
+      typeof payload.nonce !== 'string' ||
+      payload.nonce.length < 16
     ) {
       throw new OAuthFlowError('invalid_state', 'Expired OAuth state.');
     }
@@ -242,14 +349,15 @@ export class OAuthService {
     return payload;
   }
 
-  beginGoogleAuthorization(): { redirectUrl: string; stateCookie: string } {
+  async beginGoogleAuthorization(): Promise<{ redirectUrl: string; stateCookie: string }> {
     const clientId = process.env.GOOGLE_CLIENT_ID?.trim();
     const clientSecret = process.env.GOOGLE_CLIENT_SECRET?.trim();
     if (!clientId || !clientSecret) {
       throw new OAuthFlowError('provider_not_configured');
     }
 
-    const { state, codeChallenge, cookieValue } = this.createSignedState('google', true);
+    const { state, nonce, codeChallenge, cookieValue } = this.createSignedState('google', true);
+    await this.persistStateNonce(nonce, 'google');
     const params = new URLSearchParams({
       client_id: clientId,
       redirect_uri: this.getCallbackUrl('google'),
@@ -263,18 +371,19 @@ export class OAuthService {
 
     return {
       redirectUrl: `https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`,
-      stateCookie: this.serializeStateCookie(cookieValue, Math.floor(OAUTH_STATE_TTL_MS / 1000)),
+      stateCookie: this.serializeStateCookie(cookieValue, OAUTH_STATE_TTL_SECONDS),
     };
   }
 
-  beginGithubAuthorization(): { redirectUrl: string; stateCookie: string } {
+  async beginGithubAuthorization(): Promise<{ redirectUrl: string; stateCookie: string }> {
     const clientId = process.env.GITHUB_CLIENT_ID?.trim();
     const clientSecret = process.env.GITHUB_CLIENT_SECRET?.trim();
     if (!clientId || !clientSecret) {
       throw new OAuthFlowError('provider_not_configured');
     }
 
-    const { state, cookieValue } = this.createSignedState('github', false);
+    const { state, nonce, cookieValue } = this.createSignedState('github', false);
+    await this.persistStateNonce(nonce, 'github');
     const params = new URLSearchParams({
       client_id: clientId,
       redirect_uri: this.getCallbackUrl('github'),
@@ -284,7 +393,7 @@ export class OAuthService {
 
     return {
       redirectUrl: `https://github.com/login/oauth/authorize?${params.toString()}`,
-      stateCookie: this.serializeStateCookie(cookieValue, Math.floor(OAUTH_STATE_TTL_MS / 1000)),
+      stateCookie: this.serializeStateCookie(cookieValue, OAUTH_STATE_TTL_SECONDS),
     };
   }
 
@@ -299,6 +408,7 @@ export class OAuthService {
       throw new OAuthFlowError(params.error === 'access_denied' ? 'access_denied' : 'oauth_cancelled');
     }
     const verifiedState = this.verifySignedState('google', params.cookieValue, params.state);
+    await this.consumeStateNonce(verifiedState.nonce, 'google');
     if (!params.code || !verifiedState.codeVerifier) {
       throw new OAuthFlowError('invalid_state');
     }
@@ -309,7 +419,7 @@ export class OAuthService {
       throw new OAuthFlowError('provider_not_configured');
     }
 
-    const tokenRes = await fetch('https://oauth2.googleapis.com/token', {
+    const tokenRes = await this.fetchWithTimeout('https://oauth2.googleapis.com/token', {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams({
@@ -329,7 +439,7 @@ export class OAuthService {
       throw new OAuthFlowError('oauth_failed');
     }
 
-    const userRes = await fetch('https://openidconnect.googleapis.com/v1/userinfo', {
+    const userRes = await this.fetchWithTimeout('https://openidconnect.googleapis.com/v1/userinfo', {
       headers: { Authorization: `Bearer ${tokenData.access_token}` },
     });
     if (!userRes.ok) {
@@ -376,7 +486,8 @@ export class OAuthService {
     if (params.error) {
       throw new OAuthFlowError(params.error === 'access_denied' ? 'access_denied' : 'oauth_cancelled');
     }
-    this.verifySignedState('github', params.cookieValue, params.state);
+    const verifiedState = this.verifySignedState('github', params.cookieValue, params.state);
+    await this.consumeStateNonce(verifiedState.nonce, 'github');
     if (!params.code) {
       throw new OAuthFlowError('invalid_state');
     }
@@ -387,7 +498,7 @@ export class OAuthService {
       throw new OAuthFlowError('provider_not_configured');
     }
 
-    const tokenRes = await fetch('https://github.com/login/oauth/access_token', {
+    const tokenRes = await this.fetchWithTimeout('https://github.com/login/oauth/access_token', {
       method: 'POST',
       headers: {
         Accept: 'application/json',
@@ -415,8 +526,8 @@ export class OAuthService {
     };
 
     const [ghUserRes, ghEmailsRes] = await Promise.all([
-      fetch('https://api.github.com/user', { headers: ghHeaders }),
-      fetch('https://api.github.com/user/emails', { headers: ghHeaders }),
+      this.fetchWithTimeout('https://api.github.com/user', { headers: ghHeaders }),
+      this.fetchWithTimeout('https://api.github.com/user/emails', { headers: ghHeaders }),
     ]);
 
     if (!ghUserRes.ok || !ghEmailsRes.ok) {

@@ -592,10 +592,29 @@ export const githubUsernameSchema = z
   .trim()
   .regex(/^[a-zA-Z0-9-]{1,39}$/, 'GitHub username must be 1-39 alphanumeric or hyphen characters');
 
+export const safeGithubRepoUrlSchema = z
+  .string()
+  .trim()
+  .max(2048, 'Repository URL must be at most 2048 characters')
+  .refine((val) => {
+    try {
+      const parsed = new URL(val);
+      if (parsed.protocol !== 'https:') return false;
+      if (parsed.username || parsed.password) return false;
+      const host = parsed.hostname.toLowerCase();
+      if (host !== 'github.com' && host !== 'www.github.com') return false;
+      return /^\/[a-zA-Z0-9._-]{1,100}\/[a-zA-Z0-9._-]{1,100}(?:\.git)?\/?$/.test(
+        parsed.pathname,
+      );
+    } catch {
+      return false;
+    }
+  }, 'Repository URL must be a valid https://github.com/<owner>/<repo> URL');
+
 export const importGithubRepoItemSchema = z.object({
   title: z.string().trim().min(1).max(120),
   summary: z.string().trim().max(1500).default(''),
-  repoUrl: safePublicUrlSchema,
+  repoUrl: safeGithubRepoUrlSchema,
   demoUrl: z.string().trim().max(2048).optional().nullable(),
   tags: z.array(z.string().trim().min(1).max(60)).max(12).default([]),
 });

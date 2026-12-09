@@ -393,7 +393,23 @@ export class ProjectsService {
       };
     }
 
-    const ghRes = await fetch(endpoint, { headers });
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 10_000);
+    let ghRes: Response;
+    try {
+      ghRes = await fetch(endpoint, {
+        headers,
+        redirect: 'error',
+        signal: controller.signal,
+      });
+    } catch {
+      throw new BadGatewayException({
+        code: 'GITHUB_API_ERROR',
+        message: 'Could not load repositories from GitHub right now. Try again shortly.',
+      });
+    } finally {
+      clearTimeout(timer);
+    }
     if (ghRes.status === 404) {
       throw new NotFoundException({
         code: 'GITHUB_USER_NOT_FOUND',

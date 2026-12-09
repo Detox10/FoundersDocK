@@ -47,7 +47,7 @@ describe('OAuthService (AES-256-GCM Token Crypto, PKCE State & Verified-Email Li
     );
   });
 
-  it('reports configured OAuth provider availability and generates same-origin WEB_PUBLIC_URL callback URIs', () => {
+  it('reports configured OAuth provider availability and generates same-origin WEB_PUBLIC_URL callback URIs', async () => {
     vi.stubEnv('NODE_ENV', 'development');
     vi.stubEnv('WEB_PUBLIC_URL', 'https://foundersdock.vercel.app');
     vi.stubEnv('GOOGLE_CLIENT_ID', '');
@@ -64,9 +64,9 @@ describe('OAuthService (AES-256-GCM Token Crypto, PKCE State & Verified-Email Li
         github: 'https://foundersdock.vercel.app/api/v1/auth/oauth/github/callback',
       },
     });
-    expect(() => service.beginGoogleAuthorization()).toThrowError(OAuthFlowError);
+    await expect(service.beginGoogleAuthorization()).rejects.toThrowError(OAuthFlowError);
 
-    const ghAuth = service.beginGithubAuthorization();
+    const ghAuth = await service.beginGithubAuthorization();
     expect(ghAuth.redirectUrl).toContain('https://github.com/login/oauth/authorize');
     expect(ghAuth.redirectUrl).toContain(
       encodeURIComponent('https://foundersdock.vercel.app/api/v1/auth/oauth/github/callback'),
