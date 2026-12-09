@@ -135,6 +135,45 @@ export const loginSchema = z.object({
 
 export type LoginInput = z.infer<typeof loginSchema>;
 
+export const RESERVED_USERNAMES = new Set<string>([
+  'admin',
+  'administrator',
+  'api',
+  'auth',
+  'billing',
+  'cohorts',
+  'discover',
+  'feed',
+  'foundersdock',
+  'help',
+  'innovanta',
+  'leaderboard',
+  'login',
+  'logout',
+  'mentors',
+  'messages',
+  'mod',
+  'moderation',
+  'network',
+  'notifications',
+  'onboarding',
+  'opportunities',
+  'organizations',
+  'profile',
+  'report',
+  'root',
+  'security',
+  'settings',
+  'showcase',
+  'signup',
+  'staff',
+  'support',
+  'system',
+  'u',
+  'validate',
+  'workspace',
+]);
+
 export const updateProfileSchema = z.object({
   username: z
     .string()
@@ -142,6 +181,7 @@ export const updateProfileSchema = z.object({
     .min(3)
     .max(32)
     .regex(/^[a-z0-9_-]+$/i, 'Username may only contain letters, numbers, underscores, and hyphens')
+    .refine((value) => !RESERVED_USERNAMES.has(value.toLowerCase()), 'This username is reserved')
     .optional(),
   displayName: z.string().trim().min(2).max(80).optional(),
   headline: z.string().trim().max(160).optional(),
@@ -380,7 +420,7 @@ export const apiEnvSchema = z
     WEB_ORIGIN: z.string().trim().min(1).default('http://localhost:3000'),
     DATABASE_URL: z.string().trim().min(1).optional(),
     SESSION_SECRET: z.string().trim().min(16).optional(),
-    BODY_LIMIT: z.string().trim().min(2).max(20).default('1mb'),
+    BODY_LIMIT: z.string().trim().min(2).max(20).default('256kb'),
     REQUEST_TIMEOUT_MS: z.coerce.number().int().min(1000).max(300000).default(30000),
     RESEND_API_KEY: z.string().trim().min(1).optional(),
     EMAIL_FROM: z.string().trim().min(3).default('FoundersDocK <no-reply@foundersdock.app>'),

@@ -2,6 +2,8 @@ import {
   BadRequestException,
   ConflictException,
   ForbiddenException,
+  HttpException,
+  HttpStatus,
   Inject,
   Injectable,
   NotFoundException,
@@ -34,6 +36,8 @@ const DELETED_EMAIL_SUFFIX = '@deleted.foundersdock.invalid';
 
 @Injectable()
 export class AuthService {
+  private readonly memoryLoginFailures = new Map<string, { count: number; expiresAt: number }>();
+
   constructor(
     @Inject(PrismaService) private readonly prisma: PrismaService,
     @Optional() @Inject(PasswordResetMailer) private readonly mailer?: PasswordResetMailer,
@@ -169,9 +173,13 @@ export class AuthService {
 
   async login(input: LoginInput, userAgent?: string) {
     const normalizedEmail = input.email.trim().toLowerCase();
+    const failKey = this.loginFailureKey(normalizedEmail);
+    await this.assertLoginNotLocked(failKey);
+
     const user = await this.findActiveUserByEmail(normalizedEmail);
 
     if (!user || !user.isActive || user.deletedAt !== null || user.email.endsWith(DELETED_EMAIL_SUFFIX)) {
+      await this.recordFailedLogin(failKey);
       throw new UnauthorizedException({
         code: 'INVALID_CREDENTIALS',
         message: 'Invalid email or password.',
@@ -187,11 +195,14 @@ export class AuthService {
     }
 
     if (!(await this.verifyPassword(input.password, user.passwordHash))) {
+      await this.recordFailedLogin(failKey);
       throw new UnauthorizedException({
         code: 'INVALID_CREDENTIALS',
         message: 'Invalid email or password.',
       });
     }
+
+    await this.clearFailedLogins(failKey);
 
     // Upgrade heavier legacy Argon2id params asynchronously without delaying sign-in.
     if (
@@ -739,5 +750,93 @@ export class AuthService {
 
   private hashToken(rawToken: string): string {
     return createHash('sha256').update(rawToken).digest('hex');
+  }
+
+  private loginFailureKey(normalizedEmail: string): string {
+    return `auth:fail:${createHash('sha256').update(normalizedEmail).digest('hex')}`;
+  }
+
+  private async assertLoginNotLocked(failKey: string): Promise<void> {
+    const client = typeof this.cache?.getClient === 'function' ? this.cache.getClient() : null;
+    if (client) {
+      try {
+        const raw = await client.get(failKey);
+        const count = raw ? Number(raw) : 0;
+        if (Number.isFinite(count) && count >= 10) {
+          throw new HttpException(
+            {
+              code: 'TOO_MANY_LOGIN_ATTEMPTS',
+              message: 'Too many failed sign-in attempts. Please wait 15 minutes before trying again.',
+            },
+            HttpStatus.TOO_MANY_REQUESTS,
+          );
+        }
+        return;
+      } catch (err) {
+        if (err instanceof HttpException) throw err;
+      }
+    }
+
+    const existing = this.memoryLoginFailures.get(failKey);
+    if (existing) {
+      if (existing.expiresAt <= Date.now()) {
+        this.memoryLoginFailures.delete(failKey);
+      } else if (existing.count >= 10) {
+        throw new HttpException(
+          {
+            code: 'TOO_MANY_LOGIN_ATTEMPTS',
+            message: 'Too many failed sign-in attempts. Please wait 15 minutes before trying again.',
+          },
+          HttpStatus.TOO_MANY_REQUESTS,
+        );
+      }
+    }
+  }
+
+  private async recordFailedLogin(failKey: string): Promise<void> {
+    const ttlSeconds = 15 * 60;
+    const ttlMs = ttlSeconds * 1000;
+    const client = typeof this.cache?.getClient === 'function' ? this.cache.getClient() : null;
+    if (client) {
+      try {
+        const count = await client.incr(failKey);
+        if (count === 1 || (await client.pttl(failKey)) < 0) {
+          await client.pexpire(failKey, ttlMs);
+        }
+        return;
+      } catch {
+        // Fall through to bounded in-memory tracking
+      }
+    }
+
+    const now = Date.now();
+    if (this.memoryLoginFailures.size >= 10_000) {
+      for (const [k, v] of this.memoryLoginFailures.entries()) {
+        if (v.expiresAt <= now) this.memoryLoginFailures.delete(k);
+      }
+      if (this.memoryLoginFailures.size >= 10_000) {
+        const oldestKey = this.memoryLoginFailures.keys().next().value;
+        if (oldestKey) this.memoryLoginFailures.delete(oldestKey);
+      }
+    }
+
+    const existing = this.memoryLoginFailures.get(failKey);
+    if (!existing || existing.expiresAt <= now) {
+      this.memoryLoginFailures.set(failKey, { count: 1, expiresAt: now + ttlMs });
+    } else {
+      existing.count += 1;
+    }
+  }
+
+  private async clearFailedLogins(failKey: string): Promise<void> {
+    this.memoryLoginFailures.delete(failKey);
+    const client = typeof this.cache?.getClient === 'function' ? this.cache.getClient() : null;
+    if (client) {
+      try {
+        await client.del(failKey);
+      } catch {
+        // Best-effort clear
+      }
+    }
   }
 }
