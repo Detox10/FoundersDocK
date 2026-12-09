@@ -1,7 +1,17 @@
 'use client';
 
 import { useEffect, useState, type FormEvent } from 'react';
-import { Avatar, Badge, Button, Card, ProfileHeaderSkeleton, StateNotice } from '@innovanta/ui';
+import {
+  Avatar,
+  Badge,
+  Button,
+  Card,
+  EmptyState,
+  Input,
+  PageHeader,
+  ProfileHeaderSkeleton,
+  StateNotice,
+} from '@innovanta/ui';
 import { CalmReveal } from '../../../components/motion/MotionSystem';
 import { ApiErrorBanner } from '../../../components/ApiErrorBanner';
 import { apiFetch } from '../../../lib/api';
@@ -82,15 +92,11 @@ export default function MentorsPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-slate-900">Mentorship</h1>
-          <p className="text-sm text-slate-600">
-            Connect with mentors and manage mentorship session requests.
-          </p>
-        </div>
-        <Badge tone="lavender">GROW</Badge>
-      </div>
+      <PageHeader
+        title="Mentorship"
+        description="Connect with mentors and manage mentorship session requests."
+        badge={<Badge tone="accent">GROW</Badge>}
+      />
 
       <StateNotice
         kind="info"
@@ -101,24 +107,24 @@ export default function MentorsPage() {
       <ApiErrorBanner error={notice} title="Mentorship notice" />
 
       <Card className="space-y-3">
-        <h2 className="text-base font-semibold text-slate-900">Request a mentorship session</h2>
+        <h2 className="text-base font-semibold text-ink">Request a mentorship session</h2>
         <form onSubmit={handleRequest} className="grid gap-3 sm:grid-cols-3">
-          <input
+          <Input
             type="text"
             required
             placeholder="Mentor User UUID"
+            aria-label="Mentor User UUID"
             value={mentorId}
             onChange={(e) => setMentorId(e.target.value)}
-            className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
           />
-          <input
+          <Input
             type="text"
             required
             minLength={3}
             placeholder="Topic (e.g. GTM strategy, Architecture)"
+            aria-label="Mentorship topic"
             value={topic}
             onChange={(e) => setTopic(e.target.value)}
-            className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
           />
           <Button type="submit" size="sm">
             Request session
@@ -134,19 +140,23 @@ export default function MentorsPage() {
           <ProfileHeaderSkeleton />
         </div>
       ) : mentors.length === 0 ? (
-        <StateNotice kind="empty" title="No public mentors listed" description="Check back soon." />
+        <EmptyState
+          variant="discover"
+          title="No public mentors listed"
+          description="Check back soon as verified mentors opt in to the directory."
+        />
       ) : (
         <div className="grid gap-4 sm:grid-cols-2">
           {mentors.map((m, idx) => (
             <CalmReveal key={m.id} delay={Math.min(idx * 0.03, 0.12)}>
-              <Card className="space-y-3">
+              <Card interactive className="space-y-3">
                 <div className="flex items-center gap-3">
                   <Avatar name={m.profile?.displayName ?? m.id} size="md" />
                   <div className="min-w-0">
-                    <h3 className="truncate text-base font-semibold text-slate-900">
+                    <h3 className="truncate text-base font-semibold text-ink">
                       {m.profile?.displayName ?? m.id}
                     </h3>
-                    <p className="text-sm text-slate-600">{m.profile?.headline ?? 'Mentor'}</p>
+                    <p className="text-sm text-inkMuted">{m.profile?.headline ?? 'Mentor'}</p>
                   </div>
                 </div>
                 <Button size="sm" variant="secondary" onClick={() => setMentorId(m.id)}>
@@ -160,12 +170,12 @@ export default function MentorsPage() {
 
       {sessions.length > 0 && (
         <div className="space-y-3">
-          <h2 className="text-base font-semibold text-slate-900">My mentorship sessions</h2>
+          <h2 className="text-base font-semibold text-ink">My mentorship sessions</h2>
           {sessions.map((s) => (
             <Card key={s.id} className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <p className="font-medium text-slate-900">{s.topic}</p>
-                <p className="text-xs text-slate-500">
+                <p className="font-medium text-ink">{s.topic}</p>
+                <p className="text-xs text-inkMuted">
                   Mentor: {s.mentor.profile?.displayName ?? s.mentor.id} · Mentee:{' '}
                   {s.mentee.profile?.displayName ?? s.mentee.id} · {s.status}
                 </p>

@@ -2,17 +2,19 @@
 
 import Link from 'next/link';
 import { useEffect, useState, type FormEvent } from 'react';
-import { ArrowRight, CheckCircle2, Compass, FlaskConical, FolderKanban, Lightbulb, Sparkles, X } from 'lucide-react';
+import { ArrowRight, CheckCircle2, Compass, FlaskConical, FolderKanban, Sparkles, X } from 'lucide-react';
 import type { ValidationCampaignSummary } from '@innovanta/api-contracts';
 import {
   AuthPromptCard,
   Badge,
   Button,
   Card,
+  Input,
   PageHeader,
   ProfileHeaderSkeleton,
   SkeletonBlock,
   StateNotice,
+  Textarea,
 } from '@innovanta/ui';
 import { CalmReveal } from '../../../components/motion/MotionSystem';
 import { ApiErrorBanner } from '../../../components/ApiErrorBanner';
@@ -224,13 +226,12 @@ export default function OnboardingPage() {
       <PageHeader
         title={displayName ? `Welcome to FoundersDocK, ${displayName}` : 'Welcome to FoundersDocK'}
         description="Set up your builder identity in under a minute and jump straight into your first workflow."
-        badge={<Badge tone="blue">Onboarding</Badge>}
+        badge={<Badge tone="accent">Onboarding</Badge>}
         actions={
-          <Link
-            href="/feed"
-            className="inline-flex h-8 items-center rounded-lg border border-slate-200/90 bg-white px-3 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50"
-          >
-            Skip for now
+          <Link href="/feed">
+            <Button size="sm" variant="secondary">
+              Skip for now
+            </Button>
           </Link>
         }
       />
@@ -257,34 +258,34 @@ export default function OnboardingPage() {
               />
 
               {/* First 5-Minute Win Card */}
-              <Card tone="obsidian" className="space-y-4 p-5 sm:p-6">
+              <Card tone="raised" className="space-y-4 border-accent/35 p-5 sm:p-6">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
-                    <FlaskConical className="h-4 w-4 text-[#C8F352]" aria-hidden="true" />
-                    <h2 className="text-base font-semibold text-white">First 5-Minute Win</h2>
+                    <FlaskConical className="h-4 w-4 text-proof" aria-hidden="true" />
+                    <h2 className="text-base font-semibold text-ink">First 5-Minute Win</h2>
                   </div>
-                  <Badge tone="lime" dot>
+                  <Badge tone="proof" dot>
                     +10 Rep Opportunity
                   </Badge>
                 </div>
 
                 {loadingSprints ? (
                   <div className="space-y-2.5" aria-busy="true" aria-label="Loading active sprints">
-                    <SkeletonBlock className="h-5 w-56 bg-white/15" />
-                    <SkeletonBlock className="h-4 w-full max-w-md bg-white/10" />
+                    <SkeletonBlock className="h-5 w-56" />
+                    <SkeletonBlock className="h-4 w-full max-w-md" />
                   </div>
                 ) : featuredCampaigns[0] ? (
                   <div className="space-y-4">
                     <div className="space-y-1.5">
-                      <p className="text-xs font-medium text-[#C8F352]">
+                      <p className="text-xs font-medium text-accentText">
                         Featured Sprint · {featuredCampaigns[0].project.name} ·{' '}
                         {featuredCampaigns[0]._count.missions}{' '}
                         {featuredCampaigns[0]._count.missions === 1 ? 'task' : 'tasks'}
                       </p>
-                      <h3 className="text-lg font-semibold text-white">
+                      <h3 className="text-lg font-semibold text-ink">
                         {featuredCampaigns[0].title}
                       </h3>
-                      <p className="line-clamp-2 text-sm leading-relaxed text-zinc-200">
+                      <p className="line-clamp-2 text-sm leading-relaxed text-inkMuted">
                         {featuredCampaigns[0].summary}
                       </p>
                     </div>
@@ -293,7 +294,7 @@ export default function OnboardingPage() {
                       <Link
                         href={`/validate?campaignId=${encodeURIComponent(featuredCampaigns[0].id)}`}
                       >
-                        <Button size="lg" variant="accent">
+                        <Button size="lg" variant="primary">
                           <span>Complete 1st Task (+10 Rep)</span>
                           <ArrowRight className="h-4 w-4" aria-hidden="true" />
                         </Button>
@@ -308,10 +309,10 @@ export default function OnboardingPage() {
                 ) : (
                   <div className="space-y-4">
                     <div className="space-y-1.5">
-                      <h3 className="text-lg font-semibold text-white">
+                      <h3 className="text-lg font-semibold text-ink">
                         Turn your build into a 5-minute validation sprint
                       </h3>
-                      <p className="text-sm leading-relaxed text-zinc-200">
+                      <p className="text-sm leading-relaxed text-inkMuted">
                         No active community sprints are open yet — launch your own sprint in 60
                         seconds or meet fellow builders in Discover.
                       </p>
@@ -319,7 +320,7 @@ export default function OnboardingPage() {
 
                     <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
                       <Link href="/validate?launch=1">
-                        <Button size="lg" variant="accent">
+                        <Button size="lg" variant="primary">
                           <span>Launch Your First Sprint (60s)</span>
                           <ArrowRight className="h-4 w-4" aria-hidden="true" />
                         </Button>
@@ -336,34 +337,34 @@ export default function OnboardingPage() {
 
               <div className="grid gap-3 pt-1 sm:grid-cols-3">
                 <Link href="/validate" className="block">
-                  <Card className="h-full space-y-1 transition-colors hover:border-[#111318]/25">
-                    <div className="flex items-center gap-2 text-sm font-semibold text-[#111318]">
-                      <FlaskConical className="h-4 w-4 text-[#111318]" aria-hidden="true" />
+                  <Card interactive className="h-full space-y-1">
+                    <div className="flex items-center gap-2 text-sm font-semibold text-ink">
+                      <FlaskConical className="h-4 w-4 text-accentText" aria-hidden="true" />
                       <span>Validation Lab</span>
                     </div>
-                    <p className="text-sm text-[#525866]">
+                    <p className="text-sm text-inkMuted">
                       Test structured tasks and earn verified reputation.
                     </p>
                   </Card>
                 </Link>
                 <Link href="/workspace" className="block">
-                  <Card className="h-full space-y-1 transition-colors hover:border-[#111318]/25">
-                    <div className="flex items-center gap-2 text-sm font-semibold text-[#111318]">
-                      <FolderKanban className="h-4 w-4 text-[#111318]" aria-hidden="true" />
+                  <Card interactive className="h-full space-y-1">
+                    <div className="flex items-center gap-2 text-sm font-semibold text-ink">
+                      <FolderKanban className="h-4 w-4 text-accentText" aria-hidden="true" />
                       <span>Workspace</span>
                     </div>
-                    <p className="text-sm text-[#525866]">
+                    <p className="text-sm text-inkMuted">
                       Spin up a project and invite collaborators.
                     </p>
                   </Card>
                 </Link>
                 <Link href="/discover" className="block">
-                  <Card className="h-full space-y-1 transition-colors hover:border-[#111318]/25">
-                    <div className="flex items-center gap-2 text-sm font-semibold text-[#111318]">
-                      <Compass className="h-4 w-4 text-[#111318]" aria-hidden="true" />
+                  <Card interactive className="h-full space-y-1">
+                    <div className="flex items-center gap-2 text-sm font-semibold text-ink">
+                      <Compass className="h-4 w-4 text-accentText" aria-hidden="true" />
                       <span>Discover</span>
                     </div>
-                    <p className="text-sm text-[#525866]">
+                    <p className="text-sm text-inkMuted">
                       Find teammates, projects, and open roles.
                     </p>
                   </Card>
@@ -383,8 +384,8 @@ export default function OnboardingPage() {
           <CalmReveal>
             <Card className="space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="text-base font-semibold text-slate-900">1. Choose your builder focus</h2>
-                <Badge tone="lavender">Step 1 of 3</Badge>
+                <h2 className="text-base font-semibold text-ink">1. Choose your builder focus</h2>
+                <Badge tone="accent">Step 1 of 3</Badge>
               </div>
 
               <div className="flex flex-wrap gap-2" role="group" aria-label="Builder focus">
@@ -396,10 +397,10 @@ export default function OnboardingPage() {
                       type="button"
                       aria-pressed={active}
                       onClick={() => selectFocus(preset)}
-                      className={`rounded-xl border px-3.5 py-2 text-xs font-medium transition-colors ${
+                      className={`rounded-lg border px-3.5 py-2 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
                         active
-                          ? 'border-sky-500 bg-sky-50 text-sky-900 ring-1 ring-sky-500/30'
-                          : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50'
+                          ? 'border-accent bg-accentSolid text-accentFg'
+                          : 'border-border bg-surfaceRaised text-ink hover:border-borderStrong'
                       }`}
                     >
                       {preset.focus}
@@ -410,11 +411,9 @@ export default function OnboardingPage() {
 
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="min-w-0">
-                  <label htmlFor="onb-headline" className="block text-sm font-medium text-slate-700">
-                    Headline
-                  </label>
-                  <input
+                  <Input
                     id="onb-headline"
+                    label="Headline"
                     type="text"
                     maxLength={160}
                     value={headline}
@@ -423,16 +422,14 @@ export default function OnboardingPage() {
                       setHeadlineTouched(true);
                     }}
                     placeholder="What are you building or looking to collaborate on?"
-                    className="mt-1 w-full min-w-0 rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900"
                   />
                 </div>
 
                 <div className="min-w-0">
-                  <label htmlFor="onb-username" className="block text-sm font-medium text-slate-700">
-                    Handle / Username (optional)
-                  </label>
-                  <input
+                  <Input
                     id="onb-username"
+                    label="Handle / Username (optional)"
+                    hint="3–32 characters: letters, numbers, underscores, or hyphens."
                     type="text"
                     pattern="^[a-zA-Z0-9_-]{3,32}$"
                     minLength={3}
@@ -440,11 +437,7 @@ export default function OnboardingPage() {
                     value={username}
                     onChange={(e) => setUsername(e.target.value)}
                     placeholder="e.g. alex_builder"
-                    className="mt-1 w-full min-w-0 rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900"
                   />
-                  <p className="mt-1 text-xs text-slate-500">
-                    3–32 characters: letters, numbers, underscores, or hyphens.
-                  </p>
                 </div>
               </div>
             </Card>
@@ -454,12 +447,12 @@ export default function OnboardingPage() {
           <CalmReveal delay={0.05}>
             <Card className="space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="text-base font-semibold text-slate-900">2. Skills &amp; background</h2>
-                <Badge tone="cyan">Step 2 of 3</Badge>
+                <h2 className="text-base font-semibold text-ink">2. Skills &amp; background</h2>
+                <Badge tone="default">Step 2 of 3</Badge>
               </div>
 
               <div className="space-y-2">
-                <span className="block text-xs font-medium text-slate-600">
+                <span className="block text-xs font-medium text-inkMuted">
                   Tap skills to add to your profile ({skills.length}/25)
                 </span>
                 <div className="flex flex-wrap gap-1.5">
@@ -471,13 +464,13 @@ export default function OnboardingPage() {
                         type="button"
                         aria-pressed={selected}
                         onClick={() => toggleSkill(skill)}
-                        className={`inline-flex items-center gap-1 rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
+                        className={`inline-flex items-center gap-1 rounded-full border px-3 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
                           selected
-                            ? 'border-sky-500 bg-sky-50 text-sky-900'
-                            : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                            ? 'border-accent bg-accentSoft text-accentText'
+                            : 'border-border bg-surfaceRaised text-ink hover:border-borderStrong'
                         }`}
                       >
-                        {selected ? <CheckCircle2 className="h-3 w-3 text-sky-600" aria-hidden="true" /> : null}
+                        {selected ? <CheckCircle2 className="h-3 w-3" aria-hidden="true" /> : null}
                         <span>{skill}</span>
                       </button>
                     );
@@ -486,21 +479,22 @@ export default function OnboardingPage() {
               </div>
 
               <div className="flex flex-col gap-2 sm:flex-row">
-                <input
-                  type="text"
-                  aria-label="Add a custom skill"
-                  maxLength={40}
-                  value={customSkill}
-                  onChange={(e) => setCustomSkill(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      e.preventDefault();
-                      addCustomSkill();
-                    }
-                  }}
-                  placeholder="Add custom skill (e.g. Rust, Figma, PostgreSQL)..."
-                  className="w-full min-w-0 rounded-lg border border-slate-300 px-3 py-2 text-sm sm:flex-1"
-                />
+                <div className="min-w-0 sm:flex-1">
+                  <Input
+                    type="text"
+                    aria-label="Add a custom skill"
+                    maxLength={40}
+                    value={customSkill}
+                    onChange={(e) => setCustomSkill(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        addCustomSkill();
+                      }
+                    }}
+                    placeholder="Add custom skill (e.g. Rust, Figma, PostgreSQL)..."
+                  />
+                </div>
                 <Button type="button" size="sm" variant="secondary" onClick={addCustomSkill}>
                   Add skill
                 </Button>
@@ -511,14 +505,14 @@ export default function OnboardingPage() {
                   {skills.map((skill) => (
                     <span
                       key={skill}
-                      className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-800"
+                      className="inline-flex items-center gap-1 rounded-full border border-border bg-surfaceRaised px-2.5 py-1 text-xs font-medium text-ink"
                     >
                       <span>{skill}</span>
                       <button
                         type="button"
                         aria-label={`Remove skill ${skill}`}
                         onClick={() => toggleSkill(skill)}
-                        className="rounded-full p-0.5 text-slate-500 hover:bg-slate-200 hover:text-slate-900"
+                        className="rounded-full p-0.5 text-inkMuted hover:bg-surface hover:text-ink"
                       >
                         <X className="h-3 w-3" aria-hidden="true" />
                       </button>
@@ -528,34 +522,24 @@ export default function OnboardingPage() {
               )}
 
               <div className="grid gap-4 sm:grid-cols-2">
-                <div className="min-w-0">
-                  <label htmlFor="onb-location" className="block text-sm font-medium text-slate-700">
-                    Location (optional)
-                  </label>
-                  <input
-                    id="onb-location"
-                    type="text"
-                    maxLength={120}
-                    value={location}
-                    onChange={(e) => setLocation(e.target.value)}
-                    placeholder="e.g. Bengaluru / Remote"
-                    className="mt-1 w-full min-w-0 rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900"
-                  />
-                </div>
-                <div className="min-w-0">
-                  <label htmlFor="onb-bio" className="block text-sm font-medium text-slate-700">
-                    Short bio (optional)
-                  </label>
-                  <textarea
-                    id="onb-bio"
-                    rows={2}
-                    maxLength={2000}
-                    value={bio}
-                    onChange={(e) => setBio(e.target.value)}
-                    placeholder="What kind of collaborators or feedback are you looking for?"
-                    className="mt-1 w-full min-w-0 rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900"
-                  />
-                </div>
+                <Input
+                  id="onb-location"
+                  label="Location (optional)"
+                  type="text"
+                  maxLength={120}
+                  value={location}
+                  onChange={(e) => setLocation(e.target.value)}
+                  placeholder="e.g. Bengaluru / Remote"
+                />
+                <Textarea
+                  id="onb-bio"
+                  label="Short bio (optional)"
+                  rows={2}
+                  maxLength={2000}
+                  value={bio}
+                  onChange={(e) => setBio(e.target.value)}
+                  placeholder="What kind of collaborators or feedback are you looking for?"
+                />
               </div>
             </Card>
           </CalmReveal>
@@ -565,15 +549,15 @@ export default function OnboardingPage() {
             <Card tone="accent" className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
               <div className="min-w-0 space-y-1">
                 <div className="flex items-center gap-2">
-                  <Sparkles className="h-4 w-4 text-sky-600" aria-hidden="true" />
-                  <h2 className="text-base font-semibold text-slate-900">3. Ready to launch</h2>
+                  <Sparkles className="h-4 w-4 text-accentText" aria-hidden="true" />
+                  <h2 className="text-base font-semibold text-ink">3. Ready to launch</h2>
                 </div>
-                <p className="text-xs text-slate-600">
+                <p className="text-xs text-inkMuted">
                   Recommended next step for <strong>{focus}</strong>: {activePreset.primaryCtaLabel}.
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-3">
-                <Link href="/feed" className="text-xs font-medium text-slate-600 hover:text-slate-900">
+                <Link href="/feed" className="text-xs font-medium text-inkMuted hover:text-ink">
                   Skip for now
                 </Link>
                 <Button type="submit" size="md" disabled={saving}>

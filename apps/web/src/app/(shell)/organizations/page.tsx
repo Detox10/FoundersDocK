@@ -1,7 +1,17 @@
 'use client';
 
 import { useEffect, useState, type FormEvent } from 'react';
-import { Avatar, Badge, Button, Card, StateNotice, WorkspaceCardSkeleton } from '@innovanta/ui';
+import {
+  Avatar,
+  Badge,
+  Button,
+  Card,
+  EmptyState,
+  Input,
+  PageHeader,
+  Textarea,
+  WorkspaceCardSkeleton,
+} from '@innovanta/ui';
 import { CalmReveal } from '../../../components/motion/MotionSystem';
 import { ApiErrorBanner } from '../../../components/ApiErrorBanner';
 import { apiFetch } from '../../../lib/api';
@@ -60,49 +70,45 @@ export default function OrganizationsPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-slate-900">Organizations</h1>
-          <p className="text-sm text-slate-600">
-            Create and discover partner organizations, labs, and hiring teams.
-          </p>
-        </div>
-        <Badge tone="blue">GROW</Badge>
-      </div>
+      <PageHeader
+        title="Organizations"
+        description="Create and discover partner organizations, labs, and hiring teams."
+        badge={<Badge tone="accent">GROW</Badge>}
+      />
 
       <ApiErrorBanner error={notice} title="Organizations notice" />
 
       <Card className="space-y-4">
-        <h2 className="text-base font-semibold text-slate-900">Register an organization</h2>
+        <h2 className="text-base font-semibold text-ink">Register an organization</h2>
         <form onSubmit={handleCreate} className="space-y-3">
           <div className="grid gap-3 sm:grid-cols-2">
-            <input
+            <Input
               type="text"
               required
               minLength={2}
               placeholder="Organization name"
+              aria-label="Organization name"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
             />
-            <input
+            <Input
               type="text"
               required
               pattern="^[a-z0-9-]+$"
               placeholder="slug-lowercase-hyphens"
+              aria-label="Organization slug"
               value={slug}
               onChange={(e) => setSlug(e.target.value)}
-              className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
             />
           </div>
-          <textarea
+          <Textarea
             required
             minLength={10}
             rows={2}
             placeholder="Organization mission and focus..."
+            aria-label="Organization mission and focus"
             value={description}
             onChange={(e) => setDescription(e.target.value)}
-            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
           />
           <Button type="submit" size="sm">
             Create organization
@@ -118,21 +124,25 @@ export default function OrganizationsPage() {
           <WorkspaceCardSkeleton />
         </div>
       ) : orgs.length === 0 ? (
-        <StateNotice kind="empty" title="No organizations yet" description="Create one above." />
+        <EmptyState
+          variant="workspace"
+          title="No organizations yet"
+          description="Register an E-Cell, studio, lab, or partner team above."
+        />
       ) : (
         <div className="grid gap-4 sm:grid-cols-2">
           {orgs.map((org, idx) => (
             <CalmReveal key={org.id} delay={Math.min(idx * 0.03, 0.12)}>
-              <Card className="space-y-2">
+              <Card interactive className="space-y-2">
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2.5">
                     <Avatar name={org.name} size="sm" />
-                    <h3 className="text-base font-semibold text-slate-900">{org.name}</h3>
+                    <h3 className="text-base font-semibold text-ink">{org.name}</h3>
                   </div>
-                  <Badge tone="neutral">{org._count?.members ?? 1} members</Badge>
+                  <Badge tone="muted">{org._count?.members ?? 1} members</Badge>
                 </div>
-                <p className="font-mono text-xs text-slate-500">/{org.slug}</p>
-                <p className="text-sm text-slate-700">{org.description}</p>
+                <p className="font-mono text-xs text-inkMuted">/{org.slug}</p>
+                <p className="text-sm text-inkMuted">{org.description}</p>
               </Card>
             </CalmReveal>
           ))}

@@ -1,9 +1,9 @@
 'use client';
 
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import Link from 'next/link';
-import { Check, ExternalLink, FolderGit2, Loader2, Search, Star, X } from 'lucide-react';
-import { Badge, Button, Card, StateNotice } from '@innovanta/ui';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { Check, ExternalLink, FolderGit2, Loader2, Search, Star } from 'lucide-react';
+import { Badge, Button, EmptyState, Input, Modal, StateNotice } from '@innovanta/ui';
 import { apiFetch, formatApiError, isAuthRequiredError } from '../../lib/api';
 import { safeExternalUrl } from '../../lib/url';
 import { useToast } from '../ToastProvider';
@@ -74,19 +74,6 @@ export function GithubImportModal({
     void loadRepos();
   }, [open, loadRepos]);
 
-  useEffect(() => {
-    if (!open) return;
-    function onKeyDown(e: KeyboardEvent) {
-      if (e.key === 'Escape') {
-        onClose();
-      }
-    }
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [open, onClose]);
-
-  if (!open) return null;
-
   function toggleSelection(repoId: number) {
     setSelectedIds((prev) => {
       if (prev.includes(repoId)) {
@@ -96,7 +83,7 @@ export function GithubImportModal({
         pushToast({
           title: 'Max 10 repositories per batch',
           description: 'Import up to 10 repositories at a time.',
-          tone: 'obsidian',
+          tone: 'default',
         });
         return prev;
       }
@@ -135,7 +122,7 @@ export function GithubImportModal({
           res.skippedCount > 0
             ? `${res.skippedCount} duplicate repository skipped.`
             : 'Synced cleanly into Project Workspace.',
-        tone: 'lime',
+        tone: 'proof',
       });
       onImported(res.projects[0]?.id);
       onClose();
@@ -150,55 +137,27 @@ export function GithubImportModal({
   const authBlocked = error ? isAuthRequiredError(error) : false;
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#111318]/65 p-4 backdrop-blur-sm"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="github-import-title"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
+    <Modal
+      open={open}
+      onClose={onClose}
+      title="Import from GitHub"
+      description={
+        connectedUsername
+          ? `Connected as @${connectedUsername}. Select up to 10 repositories or look up any GitHub username.`
+          : 'Load public repositories by GitHub username or sign in with GitHub on Account & Session.'
+      }
+      maxWidthClass="max-w-2xl"
     >
-      <Card className="relative flex max-h-[88vh] w-full max-w-2xl flex-col gap-4 overflow-hidden bg-white p-5 sm:p-6">
-        <div className="flex items-start justify-between gap-3 border-b border-[#E5E7EB] pb-3">
-          <div className="space-y-1">
-            <div className="flex items-center gap-2">
-              <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-[#111318] text-[#C8F352]">
-                <FolderGit2 className="h-4 w-4" aria-hidden="true" />
-              </span>
-              <h2 id="github-import-title" className="text-base font-semibold text-[#111318]">
-                Import from GitHub
-              </h2>
-            </div>
-            <p className="text-xs text-[#525866]">
-              {connectedUsername
-                ? `Connected as @${connectedUsername}. Select up to 10 repositories or look up any GitHub username.`
-                : 'Load public repositories by GitHub username or sign in with GitHub on Account & Session.'}
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close GitHub import modal"
-            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[#E5E7EB] text-[#525866] transition hover:border-[#111318] hover:text-[#111318]"
-          >
-            <X className="h-4 w-4" aria-hidden="true" />
-          </button>
-        </div>
-
+      <div className="space-y-4">
         <form onSubmit={handleUsernameSubmit} className="flex flex-col gap-2 sm:flex-row">
-          <div className="relative flex-1">
-            <Search
-              className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6B7280]"
-              aria-hidden="true"
-            />
-            <input
+          <div className="min-w-0 flex-1">
+            <Input
               type="text"
               value={usernameInput}
               onChange={(e) => setUsernameInput(e.target.value)}
               placeholder="GitHub username (e.g. vercel)"
               aria-label="GitHub username"
-              className="w-full rounded-full border border-[#E5E7EB] bg-[#F6F7F8] py-2 pl-10 pr-4 text-sm text-[#111318] focus:border-[#111318] focus:bg-white focus:outline-none"
+              leadingIcon={<Search className="h-4 w-4" aria-hidden="true" />}
             />
           </div>
           <Button type="submit" size="sm" variant="secondary" disabled={loading}>
@@ -223,17 +182,19 @@ export function GithubImportModal({
           <StateNotice kind="error" title="GitHub sync error" description={errorMessage} />
         ) : null}
 
-        <div className="flex-1 space-y-2 overflow-y-auto pr-1">
+        <div className="max-h-[45vh] space-y-2 overflow-y-auto pr-1">
           {loading ? (
-            <div className="flex items-center justify-center gap-2 py-10 text-sm text-[#525866]">
+            <div className="flex items-center justify-center gap-2 py-10 text-sm text-inkMuted">
               <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
               <span>Fetching repositories from GitHub...</span>
             </div>
           ) : repos.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-[#D1D5DB] bg-[#F8FAFC] p-6 text-center text-sm text-[#525866]">
-              Enter a GitHub username above and click <strong>Load public repos</strong> to preview
-              and import projects in one click.
-            </div>
+            <EmptyState
+              variant="workspace"
+              icon={<FolderGit2 className="h-5 w-5" aria-hidden="true" />}
+              title="Ready to load GitHub repositories"
+              description="Enter a GitHub username above and click Load public repos to preview and import projects in one click."
+            />
           ) : (
             repos.map((repo) => {
               const checked = selectedIds.includes(repo.id);
@@ -241,12 +202,12 @@ export function GithubImportModal({
               return (
                 <label
                   key={repo.id}
-                  className={`flex cursor-pointer items-start gap-3 rounded-2xl border p-3.5 transition ${
+                  className={`flex cursor-pointer items-start gap-3 rounded-xl border p-3.5 transition-colors ${
                     repo.alreadyImported
-                      ? 'cursor-not-allowed border-[#E5E7EB] bg-[#F6F7F8]/70 opacity-75'
+                      ? 'cursor-not-allowed border-border bg-surfaceRaised opacity-70'
                       : checked
-                        ? 'border-[#111318] bg-[#C8F352]/15'
-                        : 'border-[#E5E7EB] bg-white hover:border-[#111318]/40'
+                        ? 'border-accent bg-accentSoft/40'
+                        : 'border-border bg-surface hover:border-borderStrong'
                   }`}
                 >
                   <input
@@ -254,30 +215,30 @@ export function GithubImportModal({
                     disabled={repo.alreadyImported || importing}
                     checked={checked}
                     onChange={() => toggleSelection(repo.id)}
-                    className="mt-1 h-4 w-4 rounded border-[#D1D5DB] text-[#111318] focus:ring-[#111318]"
+                    className="mt-1 h-4 w-4 rounded border-borderStrong accent-[var(--color-accent)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                   />
                   <div className="min-w-0 flex-1 space-y-1">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="truncate text-sm font-semibold text-[#111318]">
+                      <span className="truncate text-sm font-semibold text-ink">
                         {repo.name}
                       </span>
                       <div className="flex flex-wrap items-center gap-1.5">
-                        {repo.language ? <Badge tone="neutral">{repo.language}</Badge> : null}
-                        <span className="inline-flex items-center gap-1 text-xs text-[#525866]">
+                        {repo.language ? <Badge tone="muted">{repo.language}</Badge> : null}
+                        <span className="inline-flex items-center gap-1 text-xs text-inkMuted">
                           <Star className="h-3 w-3" aria-hidden="true" />
                           {repo.stars}
                         </span>
                         {repo.alreadyImported ? (
-                          <Badge tone="lime" dot>
+                          <Badge tone="proof" dot>
                             Already Imported
                           </Badge>
                         ) : null}
                       </div>
                     </div>
                     {repo.description ? (
-                      <p className="line-clamp-2 text-xs text-[#525866]">{repo.description}</p>
+                      <p className="line-clamp-2 text-xs text-inkMuted">{repo.description}</p>
                     ) : null}
-                    <div className="flex flex-wrap items-center gap-3 text-[11px] text-[#6B7280]">
+                    <div className="flex flex-wrap items-center gap-3 text-[11px] text-inkMuted">
                       <span>{repo.fullName}</span>
                       {safeUrl ? (
                         <a
@@ -285,7 +246,7 @@ export function GithubImportModal({
                           target="_blank"
                           rel="noopener noreferrer nofollow"
                           onClick={(e) => e.stopPropagation()}
-                          className="inline-flex items-center gap-1 font-medium text-[#111318] hover:underline"
+                          className="inline-flex items-center gap-1 font-medium text-accentText hover:underline"
                         >
                           <span>Repo</span>
                           <ExternalLink className="h-3 w-3" aria-hidden="true" />
@@ -299,8 +260,8 @@ export function GithubImportModal({
           )}
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#E5E7EB] pt-3">
-          <span className="text-xs text-[#525866]">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3">
+          <span className="text-xs text-inkMuted">
             {selectedIds.length} {selectedIds.length === 1 ? 'repository' : 'repositories'} selected
           </span>
           <div className="flex items-center gap-2">
@@ -321,7 +282,7 @@ export function GithubImportModal({
             </Button>
           </div>
         </div>
-      </Card>
-    </div>
+      </div>
+    </Modal>
   );
 }

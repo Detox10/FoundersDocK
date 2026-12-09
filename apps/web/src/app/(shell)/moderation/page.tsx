@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState, type FormEvent } from 'react';
-import { Badge, Button, Card, StateNotice } from '@innovanta/ui';
+import { Badge, Button, Card, EmptyState, Input, PageHeader, StateNotice, Textarea } from '@innovanta/ui';
 import { CalmReveal } from '../../../components/motion/MotionSystem';
 import { ApiErrorBanner } from '../../../components/ApiErrorBanner';
 import { apiFetch, formatApiError, isAuthRequiredError, isNetworkOfflineError } from '../../../lib/api';
@@ -79,17 +79,11 @@ export default function ModerationPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
-            Trust, Safety & Moderation
-          </h1>
-          <p className="text-sm text-slate-600">
-            Report abusive accounts or content; admin review queue enforces server-side RBAC.
-          </p>
-        </div>
-        <Badge tone="warning">Moderation</Badge>
-      </div>
+      <PageHeader
+        title="Trust, Safety & Moderation"
+        description="Report abusive accounts or content; admin review queue enforces server-side RBAC."
+        badge={<Badge tone="warning">Moderation</Badge>}
+      />
 
       <StateNotice
         kind="info"
@@ -100,14 +94,14 @@ export default function ModerationPage() {
       {notice && <StateNotice kind="success" title="Report status" description={notice} />}
 
       <Card className="space-y-4">
-        <h2 className="text-base font-semibold text-slate-900">Submit a safety report</h2>
+        <h2 className="text-base font-semibold text-ink">Submit a safety report</h2>
         <form onSubmit={handleSubmitReport} className="space-y-3">
           <div className="grid gap-3 sm:grid-cols-3">
             <select
               aria-label="Target type"
               value={targetType}
               onChange={(e) => setTargetType(e.target.value as TargetType)}
-              className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              className="min-h-[40px] rounded-lg border border-border bg-surfaceRaised px-3 py-2 text-sm text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             >
               <option value="IDEA">IDEA</option>
               <option value="USER">USER</option>
@@ -115,30 +109,32 @@ export default function ModerationPage() {
               <option value="OPPORTUNITY">OPPORTUNITY</option>
               <option value="MESSAGE">MESSAGE</option>
             </select>
-            <input
-              type="text"
-              required
-              placeholder="Target UUID"
-              value={targetId}
-              onChange={(e) => setTargetId(e.target.value)}
-              className="sm:col-span-2 rounded-lg border border-slate-300 px-3 py-2 text-sm"
-            />
+            <div className="sm:col-span-2">
+              <Input
+                type="text"
+                required
+                placeholder="Target UUID"
+                aria-label="Target UUID"
+                value={targetId}
+                onChange={(e) => setTargetId(e.target.value)}
+              />
+            </div>
           </div>
-          <input
+          <Input
             type="text"
             required
             minLength={3}
             placeholder="Reason (e.g. Spam, Harassment, Misleading listing)"
+            aria-label="Report reason"
             value={reason}
             onChange={(e) => setReason(e.target.value)}
-            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
           />
-          <textarea
+          <Textarea
             rows={2}
             placeholder="Optional details..."
+            aria-label="Report details"
             value={details}
             onChange={(e) => setDetails(e.target.value)}
-            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
           />
           <Button type="submit" size="sm">
             Submit report
@@ -147,7 +143,7 @@ export default function ModerationPage() {
       </Card>
 
       <div className="space-y-3">
-        <h2 className="text-base font-semibold text-slate-900">Admin Moderation Queue</h2>
+        <h2 className="text-base font-semibold text-ink">Admin Moderation Queue</h2>
         {queueError ? (
           isAuthRequiredError(queueError) || isNetworkOfflineError(queueError) ? (
             <ApiErrorBanner error={queueError} title="Moderation queue" />
@@ -159,16 +155,20 @@ export default function ModerationPage() {
             />
           )
         ) : reports.length === 0 ? (
-          <StateNotice kind="empty" title="Queue is clear" description="No open moderation reports." />
+          <EmptyState
+            variant="default"
+            title="Queue is clear"
+            description="No open moderation reports require review right now."
+          />
         ) : (
           reports.map((rep, idx) => (
             <CalmReveal key={rep.id} delay={Math.min(idx * 0.02, 0.1)}>
               <Card className="flex flex-wrap items-center justify-between gap-3">
                 <div className="min-w-0 flex-1">
-                  <p className="break-words font-medium text-slate-900">
+                  <p className="break-words font-medium text-ink">
                     {rep.targetType} · {rep.reason}
                   </p>
-                  <p className="break-all font-mono text-xs text-slate-500">
+                  <p className="break-all font-mono text-xs text-inkMuted">
                     Target: {rep.targetId} · Status: {rep.status}
                   </p>
                 </div>
