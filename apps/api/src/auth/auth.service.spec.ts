@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  HttpException,
   NotFoundException,
   ServiceUnavailableException,
   UnauthorizedException,
@@ -11,7 +12,7 @@ import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { performance } from 'node:perf_hooks';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { deleteAccountSchema } from '@innovanta/validators';
+import { deleteAccountSchema, updateProfileSchema } from '@innovanta/validators';
 import type { CacheService } from '../cache/cache.service';
 import { loadEnvFiles } from '../config/load-env';
 import type { PrismaService } from '../prisma/prisma.service';
@@ -834,5 +835,140 @@ describe('AuthService (Argon2id, Session Lifecycle, Password Flows & Account Del
     expect(loginRes.user.email).toBe('roundtrip@example.com');
     expect(loginRes.hasProfile).toBe(true);
     expect(loginRes.token).toBeTruthy();
+  });
+
+  it('SEC-07 & SEC-08: enforces 10-attempt failed login cooldown (429) without account enumeration and blocks reserved usernames', async () => {
+    const prisma = {
+      user: {
+        findFirst: vi.fn().mockResolvedValue(null),
+      },
+      session: {
+        create: vi.fn(),
+      },
+    } as unknown as PrismaService;
+
+    const service = new AuthService(prisma);
+
+    for (let i = 0; i < 10; i += 1) {
+      await expect(
+        service.login({ email: 'BruteTarget@Example.com', password: 'WrongPassword1!' }),
+      ).rejects.toMatchObject({
+        status: 401,
+        response: expect.objectContaining({ message: 'Invalid email or password.' }),
+      });
+    }
+
+    await expect(
+      service.login({ email: 'brutetarget@example.com', password: 'WrongPassword1!' }),
+    ).rejects.toSatisfy((err: unknown) => err instanceof HttpException && err.getStatus() === 429);
+
+    expect(updateProfileSchema.safeParse({ username: 'admin' }).success).toBe(false);
+    expect(updateProfileSchema.safeParse({ username: 'Moderation' }).success).toBe(false);
+    expect(updateProfileSchema.safeParse({ username: 'foundersdock' }).success).toBe(false);
+    expect(updateProfileSchema.safeParse({ username: 'founder_one' }).success).toBe(true);
+  });
+
+  it('SEC-09 & SEC-10: exports sanitized DPDP data, supports OAuth confirmEmail deletion, and records AuditLog events', async () => {
+    const auditLogs: Array<{ action: string; targetType: string; targetId: string }> = [];
+    const userState = {
+      id: 'u-oauth-del',
+      email: 'oauth.builder@example.com',
+      passwordHash: null as string | null,
+      role: 'MEMBER',
+      creditBalance: 4,
+      emailDigestOptIn: true,
+      isActive: true,
+      deletedAt: null as Date | null,
+      createdAt: new Date('2026-12-01T00:00:00.000Z'),
+      profile: { username: 'oauth_builder', displayName: 'OAuth Builder' },
+    };
+
+    const prisma = {
+      user: {
+        findUnique: vi.fn().mockResolvedValue(userState),
+      },
+      profile: {
+        findUnique: vi.fn().mockResolvedValue({ username: 'oauth_builder', displayName: 'OAuth Builder' }),
+      },
+      oAuthAccount: {
+        findMany: vi.fn().mockResolvedValue([
+          { provider: 'github', providerUsername: 'octo', createdAt: new Date() },
+        ]),
+      },
+      projectMember: { findMany: vi.fn().mockResolvedValue([]) },
+      testCampaign: { findMany: vi.fn().mockResolvedValue([]) },
+      testSubmission: { findMany: vi.fn().mockResolvedValue([]) },
+      cohort: { findMany: vi.fn().mockResolvedValue([]) },
+      cohortProject: { findMany: vi.fn().mockResolvedValue([]) },
+      creditLedger: { findMany: vi.fn().mockResolvedValue([]) },
+      auditLog: {
+        create: vi.fn(async ({ data }: { data: { action: string; targetType: string; targetId: string } }) => {
+          auditLogs.push(data);
+          return data;
+        }),
+      },
+      session: {
+        deleteMany: vi.fn().mockResolvedValue({ count: 2 }),
+      },
+      $transaction: vi.fn(async (cb: (tx: unknown) => Promise<unknown>) =>
+        cb({
+          session: { deleteMany: vi.fn() },
+          oAuthAccount: { deleteMany: vi.fn() },
+          passwordResetToken: { deleteMany: vi.fn() },
+          notification: { deleteMany: vi.fn() },
+          connectionRequest: { deleteMany: vi.fn() },
+          user: {
+            update: vi.fn(async ({ data }: { data: { isActive: boolean; deletedAt: Date } }) => {
+              userState.isActive = data.isActive;
+              userState.deletedAt = data.deletedAt;
+            }),
+          },
+          profile: { updateMany: vi.fn() },
+          auditLog: {
+            create: vi.fn(async ({ data }: { data: { action: string; targetType: string; targetId: string } }) => {
+              auditLogs.push(data);
+              return data;
+            }),
+          },
+        }),
+      ),
+    } as unknown as PrismaService;
+
+    const service = new AuthService(prisma);
+
+    const exported = await service.exportAccountData(userState.id);
+    const serialized = JSON.stringify(exported);
+    expect(exported.user.email).toBe('oauth.builder@example.com');
+    expect(exported.linkedProviders).toHaveLength(1);
+    expect(serialized).not.toContain('passwordHash');
+    expect(serialized).not.toContain('accessTokenEnc');
+    expect(serialized).not.toContain('tokenHash');
+
+    await service.revokeOtherSessions(userState.id, 'sess-1');
+    expect(auditLogs).toContainEqual(
+      expect.objectContaining({ action: 'SESSIONS_REVOKED', targetType: 'USER', targetId: userState.id }),
+    );
+
+    const parsedOAuthDel = deleteAccountSchema.safeParse({
+      confirmEmail: 'oauth.builder@example.com',
+      confirmation: 'DELETE',
+    });
+    expect(parsedOAuthDel.success).toBe(true);
+
+    await expect(
+      service.deleteAccount(userState.id, {
+        confirmEmail: 'wrong@example.com',
+        confirmation: 'DELETE',
+      }),
+    ).rejects.toBeInstanceOf(UnauthorizedException);
+
+    const deleted = await service.deleteAccount(userState.id, {
+      confirmEmail: 'OAuth.Builder@Example.com',
+      confirmation: 'DELETE',
+    });
+    expect(deleted.ok).toBe(true);
+    expect(auditLogs).toContainEqual(
+      expect.objectContaining({ action: 'ACCOUNT_DELETED', targetType: 'USER', targetId: userState.id }),
+    );
   });
 });

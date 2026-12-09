@@ -1,5 +1,12 @@
 # FoundersDocK — Release Changelog (`innovanta-monorepo/`)
 
+## [Unreleased / Security Hardening Phases 0–6] - `security-hardening`
+
+### `FDK-SEC-HARDEN-001` — Defensive Security Audit, RSC Patch & Full-Stack Hardening (`SEC-01`–`SEC-10`)
+- **Phase 0 & Phase 1 (`f96b203`, `bb5b070`):** Patched React RSC vulnerabilities (`react`/`react-dom` `19.3.1`, `next@15.5.29`, `0` Critical advisories), added `.github/dependabot.yml`, and wrote `docs/THREAT_MODEL.md`.
+- **Phases 2–4 (`09a5be8`, `e2c3b3b`, `81a55c3`, `f05ebe7`):** Documented 30-category + app-specific audit in `docs/SECURITY_REMEDIATION_PLAN.md` and shipped 4 atomic remediation batches (`SEC-01`–`SEC-10`): Next.js CSP & security headers (`poweredByHeader: false`), Proof Seal production fail-closed check & oracle removal, private `Cache-Control: no-store, private` middleware, single-use Redis `GETDEL` OAuth state nonces + `10s` outbound `fetch` timeouts, `https://github.com/<owner>/<repo>` SSRF allowlist & `@Throttle`, atomic `$transaction` guards + `P2002` `409` handling on validation awards, blocked-user DM check + cohort/conversation throttles + 10-attempt email login cooldown (`429`), 36 reserved usernames + `BODY_LIMIT='256kb'`, `ModeratorOrAdminGuard` + security `AuditLog` entries, and `GET /api/v1/auth/export` + OAuth `confirmEmail` account deletion.
+- **Phases 5–6 (`SECURITY_REPORT.md`):** Added regression specs for `SEC-02`–`SEC-10`, verified `6/6` `tsc --noEmit`, `@innovanta/ui` (`9/9`), `@innovanta/worker` (`4/4`), `@innovanta/api` (`28/28` files, `103/103` tests), `nest build` + `next build` (`22/22` routes), and live `:4000`/`:3000` security headers & Playwright CSP (`0` console/page/CSP errors).
+
 ## [Unreleased / UI Redesign Steps 1–7] - `ui-redesign`
 
 ### `FDK-UI-REDESIGN` (Steps 1–7) — Linear/Vercel Design System, Motion Polish, Accessibility & Lighthouse Optimization

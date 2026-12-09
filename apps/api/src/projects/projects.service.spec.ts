@@ -1,4 +1,5 @@
 import { ForbiddenException } from '@nestjs/common';
+import { importGithubRepoItemSchema } from '@innovanta/validators';
 import { describe, expect, it, vi } from 'vitest';
 import type { PrismaService } from '../prisma/prisma.service';
 import { ProjectsService } from './projects.service';
@@ -83,5 +84,35 @@ describe('ProjectsService', () => {
     expect(createdData.status).toBe('ACTIVE');
     expect(createdData.description).toContain('Repository: https://github.com/owner/founders-cli');
     expect(createdData.description).not.toContain('localhost:3000');
+  });
+
+  it('SEC-05: importGithubRepoItemSchema allows strictly https://github.com/<owner>/<repo> URLs', () => {
+    expect(
+      importGithubRepoItemSchema.safeParse({
+        title: 'valid-repo',
+        summary: 'Valid public GitHub repo',
+        repoUrl: 'https://github.com/founders-dock/api_v2',
+        tags: [],
+      }).success,
+    ).toBe(true);
+
+    const badUrls = [
+      'http://github.com/owner/repo',
+      'https://evil.example.com/owner/repo',
+      'https://169.254.169.254/latest/meta-data',
+      'https://user:pass@github.com/owner/repo',
+      'https://github.com/only-owner',
+      'https://github.com/owner/repo/extra/path',
+    ];
+    for (const repoUrl of badUrls) {
+      expect(
+        importGithubRepoItemSchema.safeParse({
+          title: 'bad-repo',
+          summary: 'Invalid repo host or path',
+          repoUrl,
+          tags: [],
+        }).success,
+      ).toBe(false);
+    }
   });
 });
