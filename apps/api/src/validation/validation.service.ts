@@ -270,10 +270,11 @@ export class ValidationService {
   }
 
   async listCampaigns(query: ListValidationCampaignsQuery, viewerId?: string) {
-    const skip = (query.page - 1) * query.limit;
+    const limit = Math.min(50, Math.max(1, Math.trunc(query.limit ?? 20)));
+    const skip = (query.page - 1) * limit;
 
     if (query.mine && !viewerId) {
-      return { items: [], page: query.page, limit: query.limit, total: 0 };
+      return { items: [], page: query.page, limit, total: 0 };
     }
 
     const searchFilter = query.q
@@ -321,7 +322,7 @@ export class ValidationService {
         where,
         orderBy: [{ publishedAt: 'desc' }, { createdAt: 'desc' }],
         skip,
-        take: query.limit,
+        take: limit,
         include: {
           project: {
             select: {
@@ -345,7 +346,7 @@ export class ValidationService {
       this.prisma.testCampaign.count({ where }),
     ]);
 
-    return { items, page: query.page, limit: query.limit, total };
+    return { items, page: query.page, limit, total };
   }
 
   async getCampaignById(campaignId: string, viewerId?: string) {
@@ -618,6 +619,28 @@ export class ValidationService {
       });
     }
 
+    const normalizedFindings = this.normalizeFeedbackText(input.findings);
+    if (normalizedFindings && typeof this.prisma.testSubmission?.findMany === 'function') {
+      const recentCutoff = new Date(Date.now() - 24 * 60 * 60 * 1000);
+      const recentSubmissions = await this.prisma.testSubmission.findMany({
+        where: {
+          testerId,
+          OR: [{ campaignId }, { createdAt: { gte: recentCutoff } }],
+        },
+        select: { id: true, findings: true },
+        take: 50,
+      });
+      if (
+        Array.isArray(recentSubmissions) &&
+        recentSubmissions.some((s) => this.normalizeFeedbackText(s.findings) === normalizedFindings)
+      ) {
+        throw new ConflictException({
+          code: 'DUPLICATE_FEEDBACK_TEXT',
+          message: 'Duplicate feedback is blocked within the same campaign or a 24-hour window.',
+        });
+      }
+    }
+
     try {
       const submission = await this.prisma.testSubmission.create({
         data: {
@@ -756,6 +779,16 @@ export class ValidationService {
 
           if (!existingEvent) {
           awardedHelpfulCredit = true;
+          const { points: awardedPoints, antiSybilNote } = await this.resolveSafeReputationPoints(
+            tx,
+            {
+              recipientId: submission.testerId,
+              verifierId: actorId,
+              basePoints: 10,
+              referenceId: submissionId,
+              referenceType: 'TestSubmission',
+            },
+          );
           await tx.reputationEvent.create({
             data: {
               userId: submission.testerId,
@@ -763,11 +796,17 @@ export class ValidationService {
               campaignId: submission.campaignId,
               submissionId,
               type: 'VERIFIED_FEEDBACK',
-              points: 10,
-              reason: `Verified helpful finding on mission "${submission.mission.title}"`,
+              points: awardedPoints,
+              reason: antiSybilNote
+                ? `Verified helpful finding on mission "${submission.mission.title}" (${antiSybilNote})`
+                : `Verified helpful finding on mission "${submission.mission.title}"`,
               verifiedById: actorId,
             },
           });
+
+          if (antiSybilNote && updated && typeof updated === 'object') {
+            Object.assign(updated, { reputationAwarded: awardedPoints, antiSybilNote });
+          }
 
           await tx.user.update({
             where: { id: submission.testerId },
@@ -1003,6 +1042,16 @@ export class ValidationService {
       });
 
       if (!existingEvent) {
+        const { points: awardedPoints, antiSybilNote } = await this.resolveSafeReputationPoints(
+          tx,
+          {
+            recipientId: actorId,
+            verifierId: improvement.authorId,
+            basePoints: 5,
+            referenceId: improvementId,
+            referenceType: 'ImprovementRecord',
+          },
+        );
         await tx.reputationEvent.create({
           data: {
             userId: actorId,
@@ -1010,11 +1059,17 @@ export class ValidationService {
             campaignId: improvement.campaignId,
             improvementId,
             type: 'IMPROVEMENT_RETESTED',
-            points: 5,
-            reason: `Confirmed retest on shipped improvement "${improvement.title}"`,
+            points: awardedPoints,
+            reason: antiSybilNote
+              ? `Confirmed retest on shipped improvement "${improvement.title}" (${antiSybilNote})`
+              : `Confirmed retest on shipped improvement "${improvement.title}"`,
             verifiedById: improvement.authorId,
           },
         });
+
+        if (antiSybilNote && updated && typeof updated === 'object') {
+          Object.assign(updated, { reputationAwarded: awardedPoints, antiSybilNote });
+        }
 
         await tx.user.update({
           where: { id: actorId },
@@ -1120,6 +1175,8 @@ export class ValidationService {
           },
         },
       },
+      orderBy: { createdAt: 'desc' },
+      take: 2000,
       select: {
         userId: true,
         type: true,
@@ -2025,6 +2082,85 @@ export class ValidationService {
     } catch {
       // Non-blocking notification email must never fail primary validation mutation
     }
+  }
+
+  private normalizeFeedbackText(text: string): string {
+    return text.toLowerCase().replace(/\s+/g, ' ').trim();
+  }
+
+  private async resolveSafeReputationPoints(
+    tx: Parameters<Parameters<PrismaService['$transaction']>[0]>[0],
+    params: {
+      recipientId: string;
+      verifierId: string;
+      basePoints: number;
+      referenceId: string;
+      referenceType: string;
+    },
+  ): Promise<{ points: number; antiSybilNote?: string }> {
+    const { recipientId, verifierId, basePoints, referenceId, referenceType } = params;
+    let points = basePoints;
+    let antiSybilNote: string | undefined;
+
+    const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+    if (typeof tx.reputationEvent?.findFirst === 'function') {
+      const reciprocal = await tx.reputationEvent.findFirst({
+        where: {
+          userId: verifierId,
+          points: { gt: 0 },
+          createdAt: { gte: sevenDaysAgo },
+          OR: [
+            { verifiedById: recipientId },
+            { campaign: { creatorId: recipientId } },
+          ],
+        },
+        select: { id: true },
+      });
+      if (reciprocal) {
+        points = 0;
+        antiSybilNote =
+          'Reciprocal A<->B reputation ring dampening applied (7-day window): 0 bonus Rep awarded.';
+      }
+    }
+
+    if (points > 0 && typeof tx.reputationEvent?.aggregate === 'function') {
+      const dayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
+      const agg = await tx.reputationEvent.aggregate({
+        where: {
+          userId: recipientId,
+          createdAt: { gte: dayAgo },
+        },
+        _sum: { points: true },
+      });
+      const earned24h = agg?._sum?.points ?? 0;
+      const remaining = Math.max(0, 100 - earned24h);
+      if (remaining <= 0) {
+        points = 0;
+        antiSybilNote = 'Daily 24h reputation velocity cap (100 Rep) reached: 0 bonus Rep awarded.';
+      } else if (points > remaining) {
+        points = remaining;
+        antiSybilNote = `Partial Rep (${remaining}) awarded under the 24h velocity cap (100 Rep).`;
+      }
+    }
+
+    if (antiSybilNote && typeof tx.auditLog?.create === 'function') {
+      await tx.auditLog.create({
+        data: {
+          actorId: verifierId,
+          action: points === 0 ? 'REPUTATION_ANTI_SYBIL_ZEROED' : 'REPUTATION_VELOCITY_CAPPED',
+          targetType: referenceType,
+          targetId: referenceId,
+          metadata: {
+            recipientId,
+            basePoints,
+            awardedPoints: points,
+            note: antiSybilNote,
+          },
+        },
+      });
+    }
+
+    return { points, ...(antiSybilNote ? { antiSybilNote } : {}) };
   }
 
   private isUniqueConstraintError(err: unknown): boolean {

@@ -47,7 +47,8 @@ export class ProjectsService {
   ) {}
 
   async listProjects(query: DiscoveryQuery, viewerId?: string) {
-    const skip = (query.page - 1) * query.limit;
+    const limit = Math.min(50, Math.max(1, Math.trunc(query.limit ?? 20)));
+    const skip = (query.page - 1) * limit;
     const visibilityFilter = viewerId
       ? {
           OR: [{ isPrivate: false }, { members: { some: { userId: viewerId } } }],
@@ -73,7 +74,7 @@ export class ProjectsService {
         where,
         orderBy: { updatedAt: 'desc' },
         skip,
-        take: query.limit,
+        take: limit,
         include: {
           members: {
             take: 25,
@@ -90,7 +91,7 @@ export class ProjectsService {
       this.prisma.project.count({ where }),
     ]);
 
-    return { items, page: query.page, limit: query.limit, total };
+    return { items, page: query.page, limit, total };
   }
 
   async getProjectById(projectId: string, viewerId?: string) {

@@ -26,4 +26,9 @@ describe('ZodValidationPipe', () => {
       expect(response.details.length).toBeGreaterThanOrEqual(1);
     }
   });
+
+  it('SEC-14: caps paginationQuerySchema limit strictly at <= 50', () => {
+    expect(() => pipe.transform({ page: '1', limit: '51' })).toThrow(BadRequestException);
+    expect(pipe.transform({ page: '1', limit: '50' })).toEqual({ page: 1, limit: 50 });
+  });
 });

@@ -11,6 +11,7 @@
 - **Phases 2–3 (`docs/SECURITY_REMEDIATION_PLAN.md`)**: Audited 30 standard categories, Next.js browser security posture, and 10 FoundersDocK-specific abuse scenarios, identifying 10 concrete hardening items (`SEC-01` through `SEC-10`).
 - **Phase 4 (`09a5be8`, `e2c3b3b`, `81a55c3`, `f05ebe7`)**: Implemented all 10 remediations (`SEC-01`–`SEC-10`) cleanly in 4 focused commits with zero Prisma schema changes and zero UI/UX changes.
 - **Phase 5**: Added security regression tests across `apps/api/src/**/*.spec.ts`, passed all 6 workspace `tsc --noEmit` checks, passed `@innovanta/ui` (`9/9`), `@innovanta/worker` (`4/4`), `@innovanta/api` (`28/28` files, `103/103` tests), passed `nest build` + `next build` (`22/22` routes), and verified live HTTP security headers (`200`), `Cache-Control: no-store, private` (`200`/`401`), and `0` console/page/CSP errors on `/` & `/auth` via headless Chromium.
+- **v0.4.1 Deep Security Hardening Pass (`FDK-SEC-002` — `e73d099`, `e10a09e`, `cd7db09`, `07faba3` on `security-hardening-v2`)**: Upgraded CSP to per-request Edge cryptographic nonces (`SEC-11`, removing `'unsafe-inline'` from `script-src`), hardened numeric `TRUST_PROXY_HOPS` & verified anti-XFF spoofing protection (`SEC-12`), added anti-Sybil reputation controls & cross-account IDOR test coverage (`SEC-13`), enforced fail-closed production boot checks + server-side pagination caps (`<= 50`) + `60/60s` read throttles (`SEC-14`), passing `6/6` `tsc`, `ui` (`9/9`), `worker` (`4/4`), `api` (`29/29` files, `112/112` tests), `nest build` + `next build`, live rotating nonce CSP & theme toggle checks across `/`, `/validate`, `/discover`, `/auth`, and `e2e/ui-responsive.spec.ts` (`1/1`).
 
 ---
 
@@ -29,6 +30,10 @@
 | `SEC-08` | Reserved Usernames & Tighter Body Limit | **Low** | `packages/validators/src/index.ts` | **Fixed** | `81a55c3` — Added `RESERVED_USERNAMES` (`36` handles including `admin`, `api`, `auth`, `moderation`, `foundersdock`, `root`, `support`, `system`) to `updateProfileSchema.username`; lowered default `BODY_LIMIT` from `'1mb'` to `'256kb'`. Covered in `auth.service.spec.ts` & `env.spec.ts`. |
 | `SEC-09` | Declarative Moderation Guard & Security Audit Logs | **Medium** | `apps/api/src/auth/{session-auth.guard.ts,auth.module.ts}`, `apps/api/src/moderation/moderation.controller.ts`, `apps/api/src/auth/auth.service.ts` | **Fixed** | `f05ebe7` — Added `ModeratorOrAdminGuard` (`MODERATOR` \| `ADMIN`) on moderation queue/review/audit routes; recorded non-PII `AuditLog` entries for `PASSWORD_CHANGED`, `ACCOUNT_DELETED`, and `SESSIONS_REVOKED`. Covered in `session-auth.guard.spec.ts` & `auth.service.spec.ts`. |
 | `SEC-10` | DPDP Data Export & OAuth-Only Deletion | **Low** | `apps/api/src/auth/{auth.controller.ts,auth.service.ts}`, `packages/validators/src/index.ts` | **Fixed** | `f05ebe7` — Added `GET /api/v1/auth/export` (`SessionAuthGuard`, `@Throttle(3/300s)`, sanitized JSON export omitting all hashes/tokens) and `confirmEmail` verification path in `deleteAccount` for OAuth-only users (`passwordHash === null`). Covered in `auth.service.spec.ts`. |
+| `SEC-11` | Per-Request Nonce-Based Strict CSP | **High** | `apps/web/src/middleware.ts`, `apps/web/src/app/layout.tsx`, `apps/web/next.config.mjs` | **Fixed** | `e73d099` — Edge Web Crypto CSPRNG 16-byte `nonce` forwarded via `x-nonce` onto `<head>` theme script & Next.js SSR; removed `'unsafe-inline'` from `script-src` (`'self' 'nonce-...' 'strict-dynamic'`) and removed duplicate static CSP from `next.config.mjs`. Verified live distinct nonces & `0` CSP violations across `/`, `/validate`, `/discover`, `/auth`. |
+| `SEC-12` | Numeric Reverse-Proxy `trust proxy` & Anti-XFF Spoofing | **Medium** | `packages/validators/src/index.ts`, `apps/api/src/main.ts`, `apps/api/src/config/env.spec.ts`, `apps/api/src/security/http-security.spec.ts` | **Fixed** | `e10a09e` — Added validated integer `TRUST_PROXY_HOPS` (`0..5`, defaulting `1` in prod / `0` dev/test) passed numerically to `app.set('trust proxy', env.TRUST_PROXY_HOPS)` (never boolean `true`), with zero manual `X-Forwarded-For` parsing across `apps/api/src/`. Covered by `http-security.spec.ts` forged leftmost XFF throttle test. |
+| `SEC-13` | Anti-Sybil Reputation Controls & Cross-Account IDOR Suite | **Medium** | `apps/api/src/validation/validation.service.ts`, `apps/api/src/security/idor-and-sybil.spec.ts` | **Fixed** | `cd7db09` — Blocked normalized duplicate feedback (`409 DUPLICATE_FEEDBACK_TEXT` within campaign/24h), dampened reciprocal `A<->B` 7-day reputation farming rings (`0` bonus Rep + `AuditLog`), enforced 24h `100` Rep velocity cap, and added 6-test cross-account IDOR & Sybil suite (`idor-and-sybil.spec.ts`). |
+| `SEC-14` | Fail-Closed Prod Boot & Read-Endpoint DoS Caps | **Medium** | `packages/validators/src/index.ts`, `apps/api/src/main.ts`, `apps/api/src/{validation,users,projects,ideas,search}/*` | **Fixed** | `07faba3` — Rejected prod dev-placeholder `SESSION_SECRET` and wildcard `*` in `WEB_ORIGIN`/`CORS_ORIGIN`; capped `paginationQuerySchema.limit` (`<= 50`), clamped list service `take <= 50` and `getLeaderboard` `take: 2000`, and added `@Throttle(60/60s)` on heavy/public GET routes. Covered in `env.spec.ts`, `zod-validation.pipe.spec.ts`, `validation.service.spec.ts`. |
 
 ---
 
@@ -56,15 +61,14 @@
 - **Unit & Security Regression Suites**:
   - `@innovanta/ui test`: `1` file, `9/9` passed
   - `@innovanta/worker test`: `1` file, `4/4` passed
-  - `@innovanta/api test` (`--maxWorkers=1 --pool=forks --no-file-parallelism`): `28` files, `103/103` passed
+  - `@innovanta/api test` (`--maxWorkers=1 --pool=forks --no-file-parallelism`): `29` files, `112/112` passed
 - **Production Builds**:
   - `@innovanta/api build` (`nest build`): PASS
-  - `@innovanta/web build` (`next build`, `NEXT_PUBLIC_API_URL=/api/v1`, `API_INTERNAL_URL=http://localhost:4000`, `NEXT_PUBLIC_REALTIME_URL=http://localhost:4000`): PASS (`22/22` routes)
-- **Live `:4000` + `:3000` HTTP Header & Playwright CSP Check**:
-  - `GET http://localhost:3000/` (`200`): `content-security-policy`, `x-frame-options: DENY`, `x-content-type-options: nosniff`, `referrer-policy: strict-origin-when-cross-origin`, `permissions-policy`, `x-powered-by: <ABSENT>`
-  - `GET http://localhost:3000/api/v1/auth/csrf` (`200`): `cache-control: no-store, private`, `pragma: no-cache`
-  - `GET http://localhost:3000/api/v1/auth/me` (`401`): `cache-control: no-store, private`, `pragma: no-cache`
-  - Playwright headless Chromium across `/` and `/auth`: `consoleErrors=0`, `pageErrors=0`, `cspViolations=0`
+  - `@innovanta/web build` (`next build`, `NEXT_PUBLIC_API_URL=/api/v1`, `API_INTERNAL_URL=http://localhost:4000`, `NEXT_PUBLIC_REALTIME_URL=http://localhost:4000`): PASS (`22/22` routes + `34.7 kB` Edge `middleware`)
+- **Live `:4000` + `:3000` Nonce CSP, Security Header & Playwright Check (`FDK-SEC-002`)**:
+  - Consecutive `GET http://localhost:3000/` checks returned distinct nonces (`Tns97sVSAXQbNPb43vVbLQ==` vs `onGsOvnmcMmqR/GmvN6mkQ==`) with `script-src 'self' 'nonce-...' 'strict-dynamic'` (zero `'unsafe-inline'` / `'unsafe-eval'`).
+  - Playwright headless Chromium across `/`, `/validate`, `/discover`, `/auth`: verified `dark->light` theme toggle, `consoleErrors=0`, `pageErrors=0`, `cspViolations=0`.
+  - `e2e/ui-responsive.spec.ts`: `1/1` passed (`13.2s`).
 
 ---
 

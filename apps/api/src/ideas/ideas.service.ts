@@ -32,14 +32,15 @@ export class IdeasService {
           : {}),
       };
 
-      const skip = query.cursor ? 1 : (query.page - 1) * query.limit;
+      const limit = Math.min(50, Math.max(1, Math.trunc(query.limit ?? 20)));
+      const skip = query.cursor ? 1 : (query.page - 1) * limit;
       const [rows, total] = await Promise.all([
         this.prisma.idea.findMany({
           where,
           orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
           ...(query.cursor ? { cursor: { id: query.cursor } } : {}),
           skip,
-          take: query.limit + 1,
+          take: limit + 1,
           select: {
             id: true,
             authorId: true,
@@ -62,21 +63,22 @@ export class IdeasService {
         this.prisma.idea.count({ where }),
       ]);
 
-      const hasMore = rows.length > query.limit;
-      const items = hasMore ? rows.slice(0, query.limit) : rows;
+      const hasMore = rows.length > limit;
+      const items = hasMore ? rows.slice(0, limit) : rows;
       const nextCursor = hasMore ? (items[items.length - 1]?.id ?? null) : null;
 
       return {
         items,
         page: query.page,
-        limit: query.limit,
+        limit,
         total,
         nextCursor,
       };
     };
 
     if (this.cache && !query.q && !query.cursor) {
-      const cacheKey = `p${query.page}:l${query.limit}:s${query.stage ?? 'all'}`;
+      const safeLimit = Math.min(50, Math.max(1, Math.trunc(query.limit ?? 20)));
+      const cacheKey = `p${query.page}:l${safeLimit}:s${query.stage ?? 'all'}`;
       return this.cache.getOrSet('ideas-feed', cacheKey, 45, fetchPage);
     }
     return fetchPage();

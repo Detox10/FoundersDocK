@@ -77,7 +77,7 @@ export const projectMemberRoleSchema = z.enum(['MAINTAINER', 'CONTRIBUTOR']);
  */
 export const paginationQuerySchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
-  limit: z.coerce.number().int().min(1).max(100).default(20),
+  limit: z.coerce.number().int().min(1).max(50).default(20),
   cursor: z.string().uuid().optional(),
 });
 
@@ -418,6 +418,7 @@ export const apiEnvSchema = z
     NODE_ENV: nodeEnvSchema,
     PORT: z.coerce.number().int().min(1).max(65535).default(4000),
     WEB_ORIGIN: z.string().trim().min(1).default('http://localhost:3000'),
+    CORS_ORIGIN: optionalNonEmptyEnvString,
     DATABASE_URL: z.string().trim().min(1).optional(),
     SESSION_SECRET: z.string().trim().min(16).optional(),
     BODY_LIMIT: z.string().trim().min(2).max(20).default('256kb'),
@@ -443,6 +444,10 @@ export const apiEnvSchema = z
       .trim()
       .optional()
       .transform((v) => (v && v.length > 0 ? v.replace(/\/+$/, '') : undefined)),
+    TRUST_PROXY_HOPS: z.preprocess(
+      (v) => (v === undefined || v === '' ? undefined : v),
+      z.coerce.number().int().min(0).max(5).optional(),
+    ),
   })
   .superRefine((env, ctx) => {
     if (env.NODE_ENV === 'production') {
@@ -459,9 +464,51 @@ export const apiEnvSchema = z
           path: ['SESSION_SECRET'],
           message: 'SESSION_SECRET (>= 32 chars) is required in production',
         });
+      } else {
+        const lowerSecret = env.SESSION_SECRET.toLowerCase();
+        const placeholderMarkers = [
+          'changeme',
+          'change-me',
+          'replace-me',
+          'replace-with',
+          'dev-secret',
+          'dev-local-fallback',
+          'test-secret',
+          'placeholder',
+          'your-secret',
+          'example-secret',
+          'foundersdock-dev',
+          'innovanta-dev',
+        ];
+        if (
+          placeholderMarkers.some((marker) => lowerSecret.includes(marker)) ||
+          /^(.)\1{15,}$/.test(lowerSecret)
+        ) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ['SESSION_SECRET'],
+            message: 'SESSION_SECRET must not use a development placeholder value in production',
+          });
+        }
+      }
+      const originValues = [env.WEB_ORIGIN, env.CORS_ORIGIN].filter(
+        (v): v is string => typeof v === 'string' && v.trim().length > 0,
+      );
+      for (const originRaw of originValues) {
+        if (originRaw.includes('*')) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: [originRaw === env.CORS_ORIGIN ? 'CORS_ORIGIN' : 'WEB_ORIGIN'],
+            message: 'Wildcard (*) CORS/WEB origin is forbidden in production when credentials are enabled',
+          });
+        }
       }
     }
-  });
+  })
+  .transform((env) => ({
+    ...env,
+    TRUST_PROXY_HOPS: env.TRUST_PROXY_HOPS ?? (env.NODE_ENV === 'production' ? 1 : 0),
+  }));
 
 export type ApiEnv = z.infer<typeof apiEnvSchema>;
 

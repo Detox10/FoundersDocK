@@ -48,6 +48,7 @@ export class ValidationController {
 
   @Get('campaigns')
   @UseGuards(OptionalAuthGuard)
+  @Throttle({ default: { limit: 60, ttl: 60000 } })
   listCampaigns(
     @CurrentUser() user: AuthenticatedUser | undefined,
     @Query(new ZodValidationPipe(listValidationCampaignsQuerySchema))
@@ -67,6 +68,7 @@ export class ValidationController {
 
   @Get('campaigns/:id/report')
   @UseGuards(OptionalAuthGuard)
+  @Throttle({ default: { limit: 60, ttl: 60000 } })
   getCampaignReport(
     @Param('id', ParseUUIDPipe) id: string,
     @CurrentUser() user: AuthenticatedUser | undefined,
@@ -182,6 +184,7 @@ export class ValidationController {
 
   @Get('leaderboard')
   @UseGuards(OptionalAuthGuard)
+  @Throttle({ default: { limit: 60, ttl: 60000 } })
   getLeaderboard(@Query('limit') limitRaw?: string) {
     const parsed = limitRaw !== undefined ? Number(limitRaw) : undefined;
     return this.validationService.getLeaderboard(parsed);

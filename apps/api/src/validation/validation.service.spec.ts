@@ -1198,4 +1198,22 @@ describe('ValidationService (Validation Lab & Proof-of-Impact Anti-Abuse)', () =
       p2002Service.reviewSubmission(SUBMISSION_ID, OWNER_ID, { status: 'HELPFUL' }),
     ).rejects.toBeInstanceOf(ConflictException);
   });
+
+  it('SEC-14: clamps listCampaigns take and getLeaderboard take bounds server-side', async () => {
+    const campaignFindMany = vi.fn().mockResolvedValue([]);
+    const campaignCount = vi.fn().mockResolvedValue(0);
+    const repFindMany = vi.fn().mockResolvedValue([]);
+    const prisma = {
+      testCampaign: { findMany: campaignFindMany, count: campaignCount },
+      reputationEvent: { findMany: repFindMany },
+    } as unknown as PrismaService;
+
+    const service = new ValidationService(prisma, new UsersService(prisma));
+    const listRes = await service.listCampaigns({ page: 1, limit: 250, mine: false });
+    expect(listRes.limit).toBe(50);
+    expect(campaignFindMany).toHaveBeenCalledWith(expect.objectContaining({ take: 50 }));
+
+    await service.getLeaderboard(999);
+    expect(repFindMany).toHaveBeenCalledWith(expect.objectContaining({ take: 2000 }));
+  });
 });
