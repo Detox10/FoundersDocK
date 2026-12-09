@@ -5,6 +5,7 @@ import {
   ForbiddenException,
   Inject,
   Injectable,
+  InternalServerErrorException,
   NotFoundException,
   Optional,
 } from '@nestjs/common';
@@ -131,7 +132,11 @@ function computeProofFingerprint(input: {
   verifiedRetests: number;
   uniqueTesters: number;
 }): string {
-  const secret = process.env.SESSION_SECRET?.trim() || 'dev-local-fallback-proof-secret';
+  const configuredSecret = process.env.SESSION_SECRET?.trim();
+  if (!configuredSecret && process.env.NODE_ENV === 'production') {
+    throw new InternalServerErrorException('SESSION_SECRET is not configured.');
+  }
+  const secret = configuredSecret || 'dev-local-fallback-proof-secret';
   const canonical = [
     input.campaignId,
     input.projectId,
@@ -1348,7 +1353,7 @@ export class ValidationService {
 
     return {
       valid,
-      fingerprint: expected,
+      ...(valid ? { fingerprint: expected } : {}),
       readinessScore: report.readinessScore,
       verifiedRetests: report.stats.verifiedRetests,
       uniqueTesters: report.trustProof.uniqueTesters,

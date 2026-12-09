@@ -313,7 +313,7 @@ export interface ValidationCampaignReportResponse {
 
 export interface VerifyCampaignProofResponse {
   valid: boolean;
-  fingerprint: string;
+  fingerprint?: string;
   readinessScore: number;
   verifiedRetests: number;
   uniqueTesters: number;
