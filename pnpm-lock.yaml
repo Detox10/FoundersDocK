@@ -96,7 +96,7 @@ importers:
         version: link:../../packages/config
       '@nestjs/cli':
         specifier: 10.4.9
-        version: 10.4.9(esbuild@0.21.5)(postcss@8.5.33)
+        version: 10.4.9(esbuild@0.21.5)(postcss@8.5.34)
       '@types/node':
         specifier: 22.10.5
         version: 22.10.5
@@ -160,10 +160,10 @@ importers:
         version: 19.0.2(@types/react@19.0.4)
       autoprefixer:
         specifier: 10.4.20
-        version: 10.4.20(postcss@8.5.33)
+        version: 10.4.20(postcss@8.5.34)
       postcss:
         specifier: '>=8.5.18 <9.0.0'
-        version: 8.5.33
+        version: 8.5.34
       tailwindcss:
         specifier: 3.4.17
         version: 3.4.17
@@ -2304,8 +2304,8 @@ packages:
   postcss-value-parser@4.2.0:
     resolution: {integrity: sha512-1NNCs6uurfkVbeXG4S8JFT9t19m45ICnif8zWLd5oPSZ50QnwMfK+H3jv408d4jw/7Bttv5axS5IiHoLaVNHeQ==}
 
-  postcss@8.5.33:
-    resolution: {integrity: sha512-RVHEU9/Pp1Fnjr/MpAJsZoADukCKhfIi15OunEYiGktIkYLkPVvC1sioWolGDS7XByMTx9m/IGbro0Js13zhnQ==}
+  postcss@8.5.34:
+    resolution: {integrity: sha512-P1Qzj0XXZjMda74C7qiVnBG90UKNbyNUAOeQRBW8X63RsIMV57gevRqjnkELdwtZ/S2/uQFksJhmwuN8xShLPw==}
     engines: {node: ^10 || ^12 || >=14}
 
   prisma@5.22.0:
@@ -3288,7 +3288,7 @@ snapshots:
   '@msgpackr-extract/msgpackr-extract-win32-x64@3.0.7':
     optional: true
 
-  '@nestjs/cli@10.4.9(esbuild@0.21.5)(postcss@8.5.33)':
+  '@nestjs/cli@10.4.9(esbuild@0.21.5)(postcss@8.5.34)':
     dependencies:
       '@angular-devkit/core': 17.3.11(chokidar@3.6.0)
       '@angular-devkit/schematics': 17.3.11(chokidar@3.6.0)
@@ -3298,7 +3298,7 @@ snapshots:
       chokidar: 3.6.0
       cli-table3: 0.6.5
       commander: 4.1.1
-      fork-ts-checker-webpack-plugin: 9.0.2(typescript@5.7.2)(webpack@5.97.1(esbuild@0.21.5)(postcss@8.5.33))
+      fork-ts-checker-webpack-plugin: 9.0.2(typescript@5.7.2)(webpack@5.97.1(esbuild@0.21.5)(postcss@8.5.34))
       glob: 10.4.5
       inquirer: 8.2.6
       node-emoji: 1.11.0
@@ -3307,7 +3307,7 @@ snapshots:
       tsconfig-paths: 4.2.0
       tsconfig-paths-webpack-plugin: 4.2.0
       typescript: 5.7.2
-      webpack: 5.97.1(esbuild@0.21.5)(postcss@8.5.33)
+      webpack: 5.97.1(esbuild@0.21.5)(postcss@8.5.34)
       webpack-node-externals: 3.0.0
     transitivePeerDependencies:
       - '@minify-html/node'
@@ -3846,14 +3846,14 @@ snapshots:
 
   assertion-error@2.0.1: {}
 
-  autoprefixer@10.4.20(postcss@8.5.33):
+  autoprefixer@10.4.20(postcss@8.5.34):
     dependencies:
       browserslist: 4.29.6
       caniuse-lite: 1.0.30001828
       fraction.js: 4.3.7
       normalize-range: 0.1.2
       picocolors: 1.1.1
-      postcss: 8.5.33
+      postcss: 8.5.34
       postcss-value-parser: 4.2.0
 
   balanced-match@1.0.2: {}
@@ -4346,7 +4346,7 @@ snapshots:
       cross-spawn: 7.1.2
       signal-exit: 4.1.0
 
-  fork-ts-checker-webpack-plugin@9.0.2(typescript@5.7.2)(webpack@5.97.1(esbuild@0.21.5)(postcss@8.5.33)):
+  fork-ts-checker-webpack-plugin@9.0.2(typescript@5.7.2)(webpack@5.97.1(esbuild@0.21.5)(postcss@8.5.34)):
     dependencies:
       '@babel/code-frame': 7.29.7
       chalk: 4.1.2
@@ -4361,7 +4361,7 @@ snapshots:
       semver: 7.8.6
       tapable: 2.3.4
       typescript: 5.7.2
-      webpack: 5.97.1(esbuild@0.21.5)(postcss@8.5.33)
+      webpack: 5.97.1(esbuild@0.21.5)(postcss@8.5.34)
 
   forwarded@0.2.0: {}
 
@@ -4741,7 +4741,7 @@ snapshots:
       '@next/env': 15.5.29
       '@swc/helpers': 0.5.15
       caniuse-lite: 1.0.30001828
-      postcss: 8.5.33
+      postcss: 8.5.34
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
       styled-jsx: 5.1.6(react@19.3.1)
@@ -4870,28 +4870,28 @@ snapshots:
 
   pluralize@8.0.0: {}
 
-  postcss-import@15.1.0(postcss@8.5.33):
+  postcss-import@15.1.0(postcss@8.5.34):
     dependencies:
-      postcss: 8.5.33
+      postcss: 8.5.34
       postcss-value-parser: 4.2.0
       read-cache: 1.0.2
       resolve: 1.22.14
 
-  postcss-js@4.1.0(postcss@8.5.33):
+  postcss-js@4.1.0(postcss@8.5.34):
     dependencies:
       camelcase-css: 2.0.1
-      postcss: 8.5.33
+      postcss: 8.5.34
 
-  postcss-load-config@4.0.2(postcss@8.5.33):
+  postcss-load-config@4.0.2(postcss@8.5.34):
     dependencies:
       lilconfig: 3.1.5
       yaml: 2.9.1
     optionalDependencies:
-      postcss: 8.5.33
+      postcss: 8.5.34
 
-  postcss-nested@6.2.0(postcss@8.5.33):
+  postcss-nested@6.2.0(postcss@8.5.34):
     dependencies:
-      postcss: 8.5.33
+      postcss: 8.5.34
       postcss-selector-parser: 6.1.6
 
   postcss-selector-parser@6.1.6:
@@ -4900,7 +4900,7 @@ snapshots:
 
   postcss-value-parser@4.2.0: {}
 
-  postcss@8.5.33:
+  postcss@8.5.34:
     dependencies:
       nanoid: 3.3.20
       picocolors: 1.1.1
@@ -5056,14 +5056,14 @@ snapshots:
       ajv: 6.15.0
       ajv-keywords: 3.5.2(ajv@6.15.0)
 
-  schema-utils@4.8.5(webpack@5.97.1(esbuild@0.21.5)(postcss@8.5.33)):
+  schema-utils@4.8.5(webpack@5.97.1(esbuild@0.21.5)(postcss@8.5.34)):
     dependencies:
       '@types/json-schema': 7.0.15
       ajv: 8.20.0
       ajv-formats: 3.0.1(ajv@8.20.0)
       ajv-keywords: 5.1.0(ajv@8.20.0)
     optionalDependencies:
-      webpack: 5.97.1(esbuild@0.21.5)(postcss@8.5.33)
+      webpack: 5.97.1(esbuild@0.21.5)(postcss@8.5.34)
 
   semver@7.8.6: {}
 
@@ -5331,11 +5331,11 @@ snapshots:
       normalize-path: 3.0.0
       object-hash: 3.0.0
       picocolors: 1.1.1
-      postcss: 8.5.33
-      postcss-import: 15.1.0(postcss@8.5.33)
-      postcss-js: 4.1.0(postcss@8.5.33)
-      postcss-load-config: 4.0.2(postcss@8.5.33)
-      postcss-nested: 6.2.0(postcss@8.5.33)
+      postcss: 8.5.34
+      postcss-import: 15.1.0(postcss@8.5.34)
+      postcss-js: 4.1.0(postcss@8.5.34)
+      postcss-load-config: 4.0.2(postcss@8.5.34)
+      postcss-nested: 6.2.0(postcss@8.5.34)
       postcss-selector-parser: 6.1.6
       resolve: 1.22.14
       sucrase: 3.35.1
@@ -5344,16 +5344,16 @@ snapshots:
 
   tapable@2.3.4: {}
 
-  terser-webpack-plugin@5.6.1(esbuild@0.21.5)(postcss@8.5.33)(webpack@5.97.1(esbuild@0.21.5)(postcss@8.5.33)):
+  terser-webpack-plugin@5.6.1(esbuild@0.21.5)(postcss@8.5.34)(webpack@5.97.1(esbuild@0.21.5)(postcss@8.5.34)):
     dependencies:
       '@jridgewell/trace-mapping': 0.3.31
       jest-worker: 27.5.1
-      schema-utils: 4.8.5(webpack@5.97.1(esbuild@0.21.5)(postcss@8.5.33))
+      schema-utils: 4.8.5(webpack@5.97.1(esbuild@0.21.5)(postcss@8.5.34))
       terser: 5.51.4
-      webpack: 5.97.1(esbuild@0.21.5)(postcss@8.5.33)
+      webpack: 5.97.1(esbuild@0.21.5)(postcss@8.5.34)
     optionalDependencies:
       esbuild: 0.21.5
-      postcss: 8.5.33
+      postcss: 8.5.34
 
   terser@5.51.4:
     dependencies:
@@ -5509,7 +5509,7 @@ snapshots:
   vite@5.4.21(@types/node@22.10.5)(terser@5.51.4):
     dependencies:
       esbuild: 0.21.5
-      postcss: 8.5.33
+      postcss: 8.5.34
       rollup: 4.68.8
     optionalDependencies:
       '@types/node': 22.10.5
@@ -5568,7 +5568,7 @@ snapshots:
 
   webpack-sources@3.7.1: {}
 
-  webpack@5.97.1(esbuild@0.21.5)(postcss@8.5.33):
+  webpack@5.97.1(esbuild@0.21.5)(postcss@8.5.34):
     dependencies:
       '@types/eslint-scope': 3.7.7
       '@types/estree': 1.0.11
@@ -5590,7 +5590,7 @@ snapshots:
       neo-async: 2.6.2
       schema-utils: 3.3.0
       tapable: 2.3.4
-      terser-webpack-plugin: 5.6.1(esbuild@0.21.5)(postcss@8.5.33)(webpack@5.97.1(esbuild@0.21.5)(postcss@8.5.33))
+      terser-webpack-plugin: 5.6.1(esbuild@0.21.5)(postcss@8.5.34)(webpack@5.97.1(esbuild@0.21.5)(postcss@8.5.34))
       watchpack: 2.6.4
       webpack-sources: 3.7.1
     transitivePeerDependencies:
