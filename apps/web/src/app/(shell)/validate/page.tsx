@@ -1,9 +1,6 @@
 'use client';
 
-import Link from 'next/link';
-import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
-import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from 'react';
-import { useSearchParams } from 'next/navigation';
+import { motion, useReducedMotion } from 'framer-motion';
 import {
   ArrowRight,
   ArrowUpRight,
@@ -19,6 +16,9 @@ import {
   ShieldCheck,
   Trash2,
 } from 'lucide-react';
+import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import type {
   FeedbackSeverity,
   SubmissionStatus,
@@ -37,18 +37,23 @@ import {
   Card,
   FeedCardSkeleton,
   FilterToolbar,
+  Input,
+  MOTION_CURVE,
+  MOTION_DURATIONS,
   PageHeader,
   SkeletonBlock,
   StateNotice,
+  Textarea,
 } from '@innovanta/ui';
-import { InfoTooltip } from '../../../components/InfoTooltip';
-import { AnimatedCounter } from '../../../components/motion/AnimatedCounter';
 import { ApiErrorBanner } from '../../../components/ApiErrorBanner';
 import { CreditsPill } from '../../../components/CreditsPill';
 import { EmptyStateCard } from '../../../components/EmptyStateCard';
+import { InfoTooltip } from '../../../components/InfoTooltip';
 import { InteractiveTabs } from '../../../components/InteractiveTabs';
-import { SmartTriageCard } from '../../../components/validation/SmartTriageCard';
 import { useToast } from '../../../components/ToastProvider';
+import { AnimatedCounter } from '../../../components/motion/AnimatedCounter';
+import { MissionFlipCard, ProofRepPulse } from '../../../components/validation/MissionFlipCard';
+import { SmartTriageCard } from '../../../components/validation/SmartTriageCard';
 import { ApiClientError, apiFetch, buildQueryPath } from '../../../lib/api';
 import { safeExternalUrl } from '../../../lib/url';
 
@@ -147,16 +152,16 @@ const SEVERITIES: FeedbackSeverity[] = ['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'];
 
 function statusBadgeTone(
   status: SubmissionStatus,
-): 'neutral' | 'success' | 'warning' | 'error' {
+): 'default' | 'proof' | 'warning' | 'danger' {
   switch (status) {
     case 'HELPFUL':
-      return 'success';
+      return 'proof';
     case 'NEEDS_CLARIFICATION':
       return 'warning';
     case 'REJECTED':
-      return 'error';
+      return 'danger';
     default:
-      return 'neutral';
+      return 'default';
   }
 }
 
@@ -228,7 +233,7 @@ export default function ValidatePage() {
     repPopTimerRef.current = setTimeout(() => {
       setRepPop(null);
       repPopTimerRef.current = null;
-    }, 1100);
+    }, 1400);
   }, []);
 
   useEffect(() => {
@@ -275,9 +280,9 @@ export default function ValidatePage() {
     try {
       const [detail, triageRes] = await Promise.all([
         apiFetch<ValidationCampaignDetail>(`/validation/campaigns/${id}`),
-        apiFetch<ValidationCampaignTriageResponse>(
-          `/validation/campaigns/${id}/triage`,
-        ).catch(() => null),
+        apiFetch<ValidationCampaignTriageResponse>(`/validation/campaigns/${id}/triage`).catch(
+          () => null,
+        ),
       ]);
       setSelected(detail);
       setSelectedTriage(triageRes);
@@ -315,7 +320,7 @@ export default function ValidatePage() {
     pushToast({
       title: `Preset added: ${preset.label}`,
       description: 'Editable task details ready in your sprint form.',
-      tone: 'obsidian',
+      tone: 'accent',
     });
   }
 
@@ -414,14 +419,14 @@ export default function ValidatePage() {
         pushToast({
           title: 'Campaign published',
           description: 'Testers can now submit findings for your missions.',
-          tone: 'lime',
+          tone: 'proof',
         });
       } else {
         setSuccessMessage('Validation campaign saved as draft.');
         pushToast({
           title: 'Draft saved',
           description: 'Publish anytime when missions are finalized.',
-          tone: 'obsidian',
+          tone: 'default',
         });
       }
 
@@ -506,6 +511,7 @@ export default function ValidatePage() {
   async function handleSubmitFinding(e: FormEvent) {
     e.preventDefault();
     if (!selected || !activeMissionId || submittingFinding) return;
+    const submittedMission = activeMissionId;
     setSubmittingFinding(true);
     setError(null);
     setSuccessMessage(null);
@@ -524,11 +530,12 @@ export default function ValidatePage() {
       setActiveMissionId(null);
       setSuccessMessage('Findings submitted. Reputation is awarded once verified as helpful.');
       pushToast({
-        title: 'Findings submitted',
+        title: 'Findings submitted — +10 Rep queued',
         description: 'Founder review unlocks +10 Proof-of-Impact Rep.',
-        tone: 'obsidian',
+        tone: 'proof',
       });
       await openCampaign(selected.id);
+      triggerRepPop(submittedMission, '+10 Rep on verify');
       void loadCredits();
     } catch (err) {
       setError(err);
@@ -556,15 +563,12 @@ export default function ValidatePage() {
           : `Submission marked as ${status}.`,
       );
       pushToast({
-        title:
-          status === 'HELPFUL'
-            ? 'Marked helpful — +10 Rep awarded'
-            : `Marked ${status}`,
+        title: status === 'HELPFUL' ? 'Marked helpful — +10 Rep awarded' : `Marked ${status}`,
         description:
           status === 'HELPFUL'
             ? 'Atomic Proof-of-Impact points awarded to the tester.'
             : 'Feedback status updated.',
-        tone: status === 'HELPFUL' ? 'lime' : 'obsidian',
+        tone: status === 'HELPFUL' ? 'proof' : 'default',
       });
       if (status === 'HELPFUL') {
         triggerRepPop(submissionId, '+10 Rep');
@@ -605,7 +609,7 @@ export default function ValidatePage() {
       pushToast({
         title: 'Improvement logged',
         description: 'Ready for independent tester retest (+5 Rep).',
-        tone: 'obsidian',
+        tone: 'accent',
       });
       await openCampaign(selected.id);
       void loadCredits();
@@ -633,7 +637,7 @@ export default function ValidatePage() {
       pushToast({
         title: 'Retest confirmed — +5 Rep awarded',
         description: 'Added to your public Proof-of-Impact graph & leaderboard.',
-        tone: 'lime',
+        tone: 'proof',
       });
       triggerRepPop(improvementId, '+5 Rep');
       await openCampaign(selected.id);
@@ -667,28 +671,31 @@ export default function ValidatePage() {
       <Suspense fallback={null}>
         <ValidateParamWatcher onLaunch={openLaunchComposer} onCampaignId={handleDeepLinkCampaign} />
       </Suspense>
+
       <PageHeader
         title="Validation Lab"
         description="Plain-English product testing hub: invite real users to try 3 simple tasks, spot what confuses them, and build shareable proof."
         badge={
           <div className="flex flex-wrap items-center gap-1.5">
             {campaigns.length > 0 ? (
-              <Badge tone="obsidian" dot>
+              <Badge tone="accent" dot>
                 {campaigns.length} {campaigns.length === 1 ? 'Campaign' : 'Campaigns'}
               </Badge>
             ) : null}
             {totalStats.missions > 0 ? (
-              <Badge tone="neutral" dot>
+              <Badge tone="default" dot>
                 {totalStats.missions} {totalStats.missions === 1 ? 'Task' : 'Tasks'}
               </Badge>
             ) : null}
             {totalStats.improvements > 0 ? (
-              <Badge tone="lime" dot>
+              <Badge tone="proof" dot>
                 {totalStats.improvements} {totalStats.improvements === 1 ? 'Fix' : 'Fixes'}
               </Badge>
             ) : null}
-            {campaigns.length === 0 && totalStats.missions === 0 && totalStats.improvements === 0 ? (
-              <Badge tone="obsidian" dot>
+            {campaigns.length === 0 &&
+            totalStats.missions === 0 &&
+            totalStats.improvements === 0 ? (
+              <Badge tone="accent" dot>
                 Validation Lab
               </Badge>
             ) : null}
@@ -735,9 +742,9 @@ export default function ValidatePage() {
       ) : null}
 
       {showNewGuide ? (
-        <Card className="fdk-card-surface space-y-2.5 border-[#111318]/15 p-4">
+        <Card className="space-y-2.5 p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-sm font-semibold text-[#111318]">
+            <p className="text-sm font-semibold text-ink">
               New here? How FoundersDocK works in 3 simple steps
             </p>
             <button
@@ -750,31 +757,33 @@ export default function ValidatePage() {
                   // Ignore storage errors
                 }
               }}
-              className="text-xs font-medium text-[#525866] hover:text-[#111318] hover:underline"
+              className="text-xs font-medium text-inkMuted transition-colors hover:text-ink hover:underline"
             >
               Got it, hide
             </button>
           </div>
           <div className="grid gap-2 text-xs sm:grid-cols-3">
-            <div className="rounded-2xl border border-[#E5E7EB] bg-[#F6F7F8] px-3 py-2 text-[#111318]">
+            <div className="rounded-tokenMd border border-border bg-surfaceRaised px-3 py-2 text-ink">
               <span className="font-semibold">1. Pick a product &amp; share feedback</span>{' '}
-              <span className="font-semibold text-[#4B5563]">(+1 Credit)</span>
+              <span className="font-semibold text-accentText">(+1 Credit)</span>
             </div>
-            <div className="rounded-2xl border border-[#E5E7EB] bg-[#F6F7F8] px-3 py-2 text-[#111318]">
+            <div className="rounded-tokenMd border border-border bg-surfaceRaised px-3 py-2 text-ink">
               <span className="font-semibold">2. Launch your own test link</span>
             </div>
-            <div className="rounded-2xl border border-[#B6E13D] bg-[#EBFAC2]/65 px-3 py-2 text-[#111318]">
-              <span className="font-semibold">3. Fix issues &amp; share verified proof</span>
+            <div className="rounded-tokenMd border border-proof/35 bg-proofSoft/60 px-3 py-2 text-ink">
+              <span className="font-semibold text-proofText">
+                3. Fix issues &amp; share verified proof
+              </span>
             </div>
           </div>
         </Card>
       ) : null}
 
-      {momentum ? (
-        <Card tone="obsidian" className="flex flex-wrap items-center justify-between gap-4 p-4">
+      {momentum && momentum.nextBestAction ? (
+        <Card tone="raised" className="flex flex-wrap items-center justify-between gap-4 border-borderStrong p-4">
           <div className="min-w-0 flex-1 space-y-1">
             <div className="flex flex-wrap items-center gap-2">
-              <Badge tone="lime" dot>
+              <Badge tone="accent" dot>
                 <span className="inline-flex items-center gap-1">
                   <Flame className="h-3 w-3" aria-hidden="true" />
                   <AnimatedCounter value={momentum.activeWeeksStreak} suffix="-Week Streak" />
@@ -786,18 +795,18 @@ export default function ValidatePage() {
                 tip="Tip: Just one helpful action each week keeps your streak alive."
               />
               {momentum.pendingRetestsCount > 0 ? (
-                <Badge tone="neutral">{momentum.pendingRetestsCount} Retest Waiting</Badge>
+                <Badge tone="proof">{momentum.pendingRetestsCount} Retest Waiting</Badge>
               ) : null}
               {momentum.pendingReviewsCount > 0 ? (
-                <Badge tone="neutral">{momentum.pendingReviewsCount} Pending Review</Badge>
+                <Badge tone="default">{momentum.pendingReviewsCount} Pending Review</Badge>
               ) : null}
-              <Badge tone="neutral">{momentum.nextBestAction.rewardBadge}</Badge>
+              <Badge tone="default">{momentum.nextBestAction.rewardBadge}</Badge>
             </div>
-            <p className="text-sm font-semibold text-white">{momentum.nextBestAction.title}</p>
-            <p className="text-xs text-zinc-300">{momentum.nextBestAction.description}</p>
+            <p className="text-sm font-semibold text-ink">{momentum.nextBestAction.title}</p>
+            <p className="text-xs text-inkMuted">{momentum.nextBestAction.description}</p>
           </div>
           <Link href={momentum.nextBestAction.href} className="shrink-0">
-            <Button size="sm" variant="accent">
+            <Button size="sm" variant="primary">
               <span>{momentum.nextBestAction.ctaLabel}</span>
               <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
             </Button>
@@ -809,8 +818,8 @@ export default function ValidatePage() {
         <Card id="launch-campaign-panel" className="space-y-4">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <FlaskConical className="h-4 w-4 text-[#111318]" aria-hidden="true" />
-              <h2 className="text-base font-semibold text-[#111318]">Launch Validation Sprint</h2>
+              <FlaskConical className="h-4 w-4 text-accentText" aria-hidden="true" />
+              <h2 className="text-base font-semibold text-ink">Launch Validation Sprint</h2>
             </div>
             <Button size="sm" variant="ghost" onClick={() => setComposerOpen(false)}>
               Close
@@ -832,7 +841,7 @@ export default function ValidatePage() {
                 <Button
                   type="button"
                   size="sm"
-                  variant="accent"
+                  variant="primary"
                   onClick={() => {
                     setComposerOpen(false);
                     setInsufficientCreditsNotice(false);
@@ -852,8 +861,8 @@ export default function ValidatePage() {
               className="space-y-4"
             >
               <div className="grid gap-3 sm:grid-cols-2">
-                <div>
-                  <label htmlFor="val-project" className="block text-xs font-medium text-[#111318]">
+                <div className="space-y-1.5">
+                  <label htmlFor="val-project" className="block text-xs font-medium text-ink">
                     Workspace project
                   </label>
                   <select
@@ -862,7 +871,7 @@ export default function ValidatePage() {
                     disabled={submittingCampaign}
                     value={projectId}
                     onChange={(e) => setProjectId(e.target.value)}
-                    className="mt-1 min-h-[38px] w-full rounded-full border border-[#E2E5EB] bg-[#F5F6F8] px-4 py-2 text-sm"
+                    className="min-h-[40px] w-full rounded-tokenMd border border-border bg-surface px-3 py-2 text-sm text-ink focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent"
                   >
                     {myProjects.map((p) => (
                       <option key={p.id} value={p.id}>
@@ -871,47 +880,43 @@ export default function ValidatePage() {
                     ))}
                   </select>
                 </div>
-                <div>
-                  <label htmlFor="val-target" className="block text-xs font-medium text-[#111318]">
-                    Target App / Staging URL (optional)
-                  </label>
-                  <input
-                    id="val-target"
-                    type="url"
-                    disabled={submittingCampaign}
-                    placeholder="https://staging.yourapp.dev"
-                    value={targetUrl}
-                    onChange={(e) => setTargetUrl(e.target.value)}
-                    className="mt-1 w-full rounded-full border border-[#E2E5EB] bg-[#F5F6F8]/60 px-4 py-2 text-sm"
-                  />
-                </div>
+
+                <Input
+                  id="val-target"
+                  type="url"
+                  label="Target App / Staging URL (optional)"
+                  disabled={submittingCampaign}
+                  placeholder="https://staging.yourapp.dev"
+                  value={targetUrl}
+                  onChange={(e) => setTargetUrl(e.target.value)}
+                />
               </div>
 
-              <input
+              <Input
                 type="text"
                 required
                 minLength={3}
+                label="Campaign title"
                 disabled={submittingCampaign}
                 placeholder="Campaign title (e.g., Mobile Checkout & Accessibility Stress Test)"
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
-                className="w-full rounded-2xl border border-[#E2E5EB] bg-[#F5F6F8]/60 px-4 py-2 text-sm"
               />
 
-              <textarea
+              <Textarea
                 required
                 minLength={10}
                 rows={2}
+                label="Testing scope & environment notes"
                 disabled={submittingCampaign}
                 placeholder="What should testers stress-test, and what scope/environment notes matter?"
                 value={summary}
                 onChange={(e) => setSummary(e.target.value)}
-                className="w-full rounded-2xl border border-[#E2E5EB] bg-[#F5F6F8]/60 px-4 py-2 text-sm"
               />
 
-              <div className="space-y-3 rounded-2xl border border-[#E5E7EB] bg-[#F5F6F8] p-3.5">
+              <div className="space-y-3 rounded-tokenLg border border-border bg-surfaceRaised p-3.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-xs font-semibold text-[#111318]">
+                  <span className="text-xs font-semibold text-ink">
                     Structured Test Tasks ({missionDrafts.length})
                   </span>
                   <Button
@@ -931,7 +936,7 @@ export default function ValidatePage() {
 
                 <div className="space-y-1.5">
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <p className="text-xs font-medium text-[#525866]">
+                    <p className="text-xs font-medium text-inkMuted">
                       One-click testing presets (prefills structured tasks):
                     </p>
                     <InfoTooltip
@@ -949,10 +954,10 @@ export default function ValidatePage() {
                           key={preset.id}
                           type="button"
                           onClick={() => applyMissionPreset(preset)}
-                          className={`fdk-btn-tactile min-h-[34px] rounded-full border px-3 py-1 text-xs font-medium ${
+                          className={`min-h-[34px] rounded-tokenFull border px-3 py-1 text-xs font-medium transition-colors duration-fast ease-expo focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
                             added
-                              ? 'border-[#111318] bg-[#C8F352] text-[#111318]'
-                              : 'border-[#E5E7EB] bg-white text-[#111318] hover:border-[#111318]/40'
+                              ? 'border-accent/40 bg-accentSoft text-ink'
+                              : 'border-border bg-surface text-inkMuted hover:border-borderStrong hover:text-ink'
                           }`}
                         >
                           + {preset.label}
@@ -963,9 +968,14 @@ export default function ValidatePage() {
                 </div>
 
                 {missionDrafts.map((m, idx) => (
-                  <div key={idx} className="space-y-2 rounded-2xl border border-[#E6E8EC] bg-white p-3.5">
+                  <div
+                    key={idx}
+                    className="space-y-2 rounded-tokenMd border border-border bg-surface p-3.5"
+                  >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-medium text-[#4B5563]">Task #{idx + 1}</span>
+                      <span className="font-mono text-xs font-medium text-inkMuted">
+                        Task #{idx + 1}
+                      </span>
                       {missionDrafts.length > 1 ? (
                         <button
                           type="button"
@@ -973,13 +983,13 @@ export default function ValidatePage() {
                           onClick={() =>
                             setMissionDrafts((prev) => prev.filter((_, i) => i !== idx))
                           }
-                          className="inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-full text-[#4B5563] hover:bg-red-50 hover:text-red-600"
+                          className="inline-flex min-h-[34px] min-w-[34px] items-center justify-center rounded-tokenFull text-inkMuted hover:bg-[var(--color-danger-soft)] hover:text-dangerText"
                         >
                           <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                         </button>
                       ) : null}
                     </div>
-                    <input
+                    <Input
                       type="text"
                       required
                       minLength={3}
@@ -990,9 +1000,8 @@ export default function ValidatePage() {
                           prev.map((row, i) => (i === idx ? { ...row, title: e.target.value } : row)),
                         )
                       }
-                      className="w-full rounded-2xl border border-[#E2E5EB] bg-[#F5F6F8]/60 px-3.5 py-2 text-sm"
                     />
-                    <textarea
+                    <Textarea
                       required
                       minLength={10}
                       rows={2}
@@ -1005,9 +1014,8 @@ export default function ValidatePage() {
                           ),
                         )
                       }
-                      className="w-full rounded-2xl border border-[#E2E5EB] bg-[#F5F6F8]/60 px-3.5 py-2 text-sm"
                     />
-                    <input
+                    <Input
                       type="text"
                       required
                       minLength={5}
@@ -1020,7 +1028,6 @@ export default function ValidatePage() {
                           ),
                         )
                       }
-                      className="w-full rounded-2xl border border-[#E2E5EB] bg-[#F5F6F8]/60 px-3.5 py-2 text-sm"
                     />
                   </div>
                 ))}
@@ -1046,7 +1053,562 @@ export default function ValidatePage() {
       ) : null}
 
       <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_312px]">
-        <div className="min-w-0 space-y-4">
+        <div className="min-w-0 space-y-5">
+          {/* Selected Campaign Inspection & Mission Cards Lead */}
+          {selected ? (
+            <div className="space-y-5">
+              {/* Featured Token Campaign Header */}
+              <Card tone="raised" className="space-y-4 border-accent/35 p-5 shadow-tokenLift">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="min-w-0 space-y-1.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Badge
+                        tone={selected.status === 'PUBLISHED' ? 'proof' : 'accent'}
+                        dot
+                      >
+                        {selected.status}
+                      </Badge>
+                      <Badge tone="default">{selected.project.name}</Badge>
+                    </div>
+                    <h2 className="break-words text-xl font-semibold text-ink">{selected.title}</h2>
+                    <p className="break-words text-sm text-inkMuted">{selected.summary}</p>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    {selectedSafeTarget ? (
+                      <a
+                        href={selectedSafeTarget}
+                        target="_blank"
+                        rel="noopener noreferrer nofollow"
+                        aria-label="Open campaign target URL"
+                        className="inline-flex h-10 w-10 items-center justify-center rounded-tokenFull border border-border bg-surface text-ink transition-colors duration-fast ease-expo hover:border-accent"
+                      >
+                        <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
+                      </a>
+                    ) : null}
+                    {selected.viewerCanManage && selected.status === 'DRAFT' ? (
+                      <Button size="sm" variant="primary" onClick={() => void handlePublishSelected()}>
+                        Publish Campaign
+                      </Button>
+                    ) : null}
+                    {selected.viewerCanManage && selected.status === 'PUBLISHED' ? (
+                      <Button size="sm" variant="secondary" onClick={() => void handleCloseSelected()}>
+                        Close Campaign
+                      </Button>
+                    ) : null}
+                    <Link href={`/report/${encodeURIComponent(selected.id)}`}>
+                      <Button size="sm" variant="secondary">
+                        View Validation Report
+                      </Button>
+                    </Link>
+                    <div className="relative">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="secondary"
+                        aria-expanded={shareOpen}
+                        onClick={() => setShareOpen((prev) => !prev)}
+                      >
+                        <Share2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Share Sprint &amp; Earn Credits</span>
+                      </Button>
+
+                      {shareOpen
+                        ? (() => {
+                            const origin =
+                              typeof window !== 'undefined' ? window.location.origin : '';
+                            const shareUrl = `${origin}/validate?campaignId=${encodeURIComponent(selected.id)}${viewerHandle ? `&ref=${encodeURIComponent(viewerHandle)}` : ''}`;
+                            const shareText = `Test my product "${selected.title}" in 3 minutes on FoundersDocK and earn verified Proof-of-Impact Rep + sprint credits: ${shareUrl}`;
+                            const whatsappHref = `https://wa.me/?text=${encodeURIComponent(shareText)}`;
+                            const twitterHref = `https://twitter.com/intent/tweet?text=${encodeURIComponent(shareText)}`;
+                            return (
+                              <div
+                                role="dialog"
+                                aria-label="Share Sprint and Earn Credits"
+                                className="absolute right-0 z-30 mt-2 w-80 max-w-[calc(100vw-2rem)] space-y-3 rounded-tokenLg border border-borderStrong bg-surfaceGlass p-4 text-left text-xs text-ink shadow-tokenGlass backdrop-blur-xl"
+                              >
+                                <div className="space-y-1">
+                                  <p className="font-semibold text-proofText">
+                                    Invite Testers · Earn +1 Credit Each
+                                  </p>
+                                  <p className="text-inkMuted">
+                                    Share this direct sprint link. You unlock +1 Sprint Credit when
+                                    an invited tester submits their first helpful finding.
+                                  </p>
+                                </div>
+                                <input
+                                  type="text"
+                                  readOnly
+                                  aria-label="Direct sprint invite URL"
+                                  value={shareUrl}
+                                  className="w-full rounded-tokenMd border border-border bg-surfaceRaised px-2.5 py-1.5 font-mono text-[11px] text-ink"
+                                />
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="primary"
+                                    onClick={() => {
+                                      void navigator.clipboard.writeText(shareUrl).then(() => {
+                                        pushToast({
+                                          title: 'Sprint invite link copied',
+                                          description: viewerHandle
+                                            ? 'Includes your verified @handle referral attribution.'
+                                            : 'Set a @username in Profile to unlock +1 referral credit.',
+                                          tone: 'proof',
+                                        });
+                                      });
+                                    }}
+                                  >
+                                    <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                                    <span>Copy Link</span>
+                                  </Button>
+                                  <a
+                                    href={whatsappHref}
+                                    target="_blank"
+                                    rel="noopener noreferrer nofollow"
+                                    className="inline-flex min-h-[34px] items-center gap-1 rounded-tokenFull border border-border bg-surface px-3 text-xs font-medium text-ink hover:bg-surfaceRaised"
+                                  >
+                                    <span>WhatsApp</span>
+                                    <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                                  </a>
+                                  <a
+                                    href={twitterHref}
+                                    target="_blank"
+                                    rel="noopener noreferrer nofollow"
+                                    className="inline-flex min-h-[34px] items-center gap-1 rounded-tokenFull border border-border bg-surface px-3 text-xs font-medium text-ink hover:bg-surfaceRaised"
+                                  >
+                                    <span>X / Twitter</span>
+                                    <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                                  </a>
+                                </div>
+                              </div>
+                            );
+                          })()
+                        : null}
+                    </div>
+                    <Button size="sm" variant="ghost" onClick={() => setSelected(null)}>
+                      Close Panel
+                    </Button>
+                  </div>
+                </div>
+
+                {/* Mission Progress Bar ("X of Y done") */}
+                {selected.missions.length > 0
+                  ? (() => {
+                      const totalMissions = selected.missions.length;
+                      const submittedMissionIds = new Set(
+                        selected.submissions.map((s) => s.missionId),
+                      );
+                      const verifiedMissionIds = new Set(
+                        selected.submissions
+                          .filter((s) => s.status === 'HELPFUL')
+                          .map((s) => s.missionId),
+                      );
+                      const submittedCount = submittedMissionIds.size;
+                      const verifiedCount = verifiedMissionIds.size;
+                      const pct = Math.round((submittedCount / totalMissions) * 100);
+                      return (
+                        <div className="space-y-2 rounded-tokenLg border border-border bg-surface p-3.5">
+                          <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-semibold text-ink">
+                            <span>
+                              {submittedCount} of {totalMissions}{' '}
+                              {totalMissions === 1 ? 'task' : 'tasks'} done
+                            </span>
+                            <span className="font-mono tabular-nums text-proofText">
+                              {verifiedCount} verified · {pct}%
+                            </span>
+                          </div>
+                          <div
+                            role="progressbar"
+                            aria-label="Campaign task completion"
+                            aria-valuemin={0}
+                            aria-valuemax={100}
+                            aria-valuenow={pct}
+                            className="h-2 w-full overflow-hidden rounded-tokenFull bg-surfaceRaised"
+                          >
+                            <motion.div
+                              className={`h-full rounded-tokenFull ${
+                                verifiedCount === totalMissions ? 'bg-proof' : 'bg-accent'
+                              }`}
+                              initial={{ width: prefersReduced ? `${pct}%` : 0 }}
+                              animate={{ width: `${pct}%` }}
+                              transition={
+                                prefersReduced
+                                  ? { duration: 0 }
+                                  : { duration: MOTION_DURATIONS.base, ease: MOTION_CURVE }
+                              }
+                            />
+                          </div>
+                        </div>
+                      );
+                    })()
+                  : null}
+              </Card>
+
+              {/* Interactive Flippable Mission Cards */}
+              <Card className="space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-base font-semibold text-ink">
+                      Test Tasks ({selected.missions.length})
+                    </h3>
+                    <p className="text-xs text-inkMuted">
+                      Flip any task card to log findings cleanly in place.
+                    </p>
+                  </div>
+                  <Badge tone="accent" className="font-mono">
+                    {selected.missions.length} missions
+                  </Badge>
+                </div>
+
+                <div className="space-y-3">
+                  {selected.missions.map((mission, idx) => {
+                    const subsForMission = selected.submissions.filter(
+                      (s) => s.missionId === mission.id,
+                    );
+                    const verifiedForMission = subsForMission.filter(
+                      (s) => s.status === 'HELPFUL',
+                    ).length;
+
+                    return (
+                      <MissionFlipCard
+                        key={mission.id}
+                        index={idx}
+                        title={mission.title}
+                        instructions={mission.instructions}
+                        expectedOutcome={mission.expectedOutcome}
+                        submittedCountForMission={subsForMission.length}
+                        verifiedCountForMission={verifiedForMission}
+                        canTest={!selected.viewerCanManage && selected.status === 'PUBLISHED'}
+                        flipped={activeMissionId === mission.id}
+                        celebrating={repPop?.id === mission.id}
+                        onToggleFlip={() =>
+                          setActiveMissionId(activeMissionId === mission.id ? null : mission.id)
+                        }
+                        severity={severity}
+                        onSeverityChange={setSeverity}
+                        evidenceUrl={evidenceUrl}
+                        onEvidenceUrlChange={setEvidenceUrl}
+                        findings={findings}
+                        onFindingsChange={setFindings}
+                        submitting={submittingFinding}
+                        onSubmit={handleSubmitFinding}
+                        severities={SEVERITIES}
+                      />
+                    );
+                  })}
+                </div>
+
+                {selected.viewerCanManage && selected.status !== 'CLOSED' ? (
+                  <form
+                    onSubmit={handleAddMission}
+                    className="space-y-2.5 rounded-tokenMd border border-dashed border-borderStrong bg-surfaceRaised p-3.5"
+                  >
+                    <p className="text-xs font-semibold text-ink">Add another task</p>
+                    <div className="grid gap-2 sm:grid-cols-2">
+                      <Input
+                        type="text"
+                        required
+                        minLength={3}
+                        disabled={submittingMission}
+                        placeholder="Task title..."
+                        value={newMissionTitle}
+                        onChange={(e) => setNewMissionTitle(e.target.value)}
+                      />
+                      <Input
+                        type="text"
+                        required
+                        minLength={5}
+                        disabled={submittingMission}
+                        placeholder="Expected outcome..."
+                        value={newMissionExpected}
+                        onChange={(e) => setNewMissionExpected(e.target.value)}
+                      />
+                    </div>
+                    <div className="flex flex-col gap-2 sm:flex-row">
+                      <Input
+                        type="text"
+                        required
+                        minLength={10}
+                        containerClassName="w-full min-w-0 sm:flex-1"
+                        disabled={submittingMission}
+                        placeholder="Instructions for testers..."
+                        value={newMissionInstructions}
+                        onChange={(e) => setNewMissionInstructions(e.target.value)}
+                      />
+                      <Button type="submit" size="sm" disabled={submittingMission}>
+                        {submittingMission ? 'Adding...' : 'Add Task'}
+                      </Button>
+                    </div>
+                  </form>
+                ) : null}
+              </Card>
+
+              {/* Tester Submissions & Review */}
+              <Card className="space-y-3.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-base font-semibold text-ink">
+                    Tester Findings ({selected.submissions.length})
+                  </h3>
+                  {selected.viewerCanManage ? (
+                    <span className="text-xs text-inkMuted">
+                      Verify helpful findings to award +10 Proof-of-Impact points (no self-review).
+                    </span>
+                  ) : null}
+                </div>
+
+                {selected.submissions.length === 0 ? (
+                  <p className="text-sm text-inkMuted">No findings submitted yet.</p>
+                ) : (
+                  <div className="space-y-2.5">
+                    {selected.submissions.map((sub) => {
+                      const safeEvidence = safeExternalUrl(sub.evidenceUrl);
+                      return (
+                        <div
+                          key={sub.id}
+                          className="space-y-2.5 rounded-tokenMd border border-border bg-surfaceRaised p-4"
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex items-center gap-2.5">
+                              <Avatar name={sub.tester.profile?.displayName ?? 'Tester'} size="sm" />
+                              <div>
+                                <p className="text-xs font-semibold text-ink">
+                                  {sub.tester.profile?.displayName ?? 'Tester'}
+                                  {sub.mission ? ` · ${sub.mission.title}` : ''}
+                                </p>
+                                <p className="font-mono text-[11px] tabular-nums text-inkMuted">
+                                  {new Date(sub.createdAt).toLocaleString()}
+                                </p>
+                              </div>
+                            </div>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <Badge tone="default">{sub.severity}</Badge>
+                              <Badge tone={statusBadgeTone(sub.status)} dot>
+                                {sub.status}
+                              </Badge>
+                            </div>
+                          </div>
+
+                          <p className="break-words text-sm text-ink">{sub.findings}</p>
+
+                          {safeEvidence ? (
+                            <a
+                              href={safeEvidence}
+                              target="_blank"
+                              rel="noopener noreferrer nofollow"
+                              className="inline-flex min-h-[36px] items-center gap-1 text-xs font-medium text-accentText hover:underline"
+                            >
+                              <span>View Evidence</span>
+                              <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                            </a>
+                          ) : null}
+
+                          {selected.viewerCanManage ? (
+                            <div className="relative flex flex-wrap items-center gap-2 border-t border-border pt-2.5">
+                              <Button
+                                size="sm"
+                                variant={sub.status === 'HELPFUL' ? 'secondary' : 'primary'}
+                                disabled={reviewingId === sub.id || sub.status === 'HELPFUL'}
+                                onClick={() => void handleReview(sub.id, 'HELPFUL')}
+                              >
+                                <Award className="h-3.5 w-3.5" aria-hidden="true" />
+                                <span>
+                                  {sub.status === 'HELPFUL'
+                                    ? 'Helpful (+10 Verified)'
+                                    : 'Mark Helpful (+10 Rep)'}
+                                </span>
+                              </Button>
+                              <ProofRepPulse active={repPop?.id === sub.id} label={repPop?.text} />
+                              <Button
+                                size="sm"
+                                variant="secondary"
+                                disabled={reviewingId === sub.id}
+                                onClick={() => void handleReview(sub.id, 'NEEDS_CLARIFICATION')}
+                              >
+                                Needs Clarification
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                disabled={reviewingId === sub.id}
+                                onClick={() => void handleReview(sub.id, 'REJECTED')}
+                              >
+                                Reject
+                              </Button>
+                            </div>
+                          ) : null}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </Card>
+
+              {/* Shipped Improvements & Retests */}
+              <Card className="space-y-3.5">
+                <h3 className="text-base font-semibold text-ink">
+                  Shipped Improvements ({selected.improvements.length})
+                </h3>
+
+                {selected.viewerCanManage ? (
+                  <form
+                    onSubmit={handleLogImprovement}
+                    className="space-y-3 rounded-tokenMd border border-border bg-surfaceRaised p-4"
+                  >
+                    <p className="text-xs font-semibold text-ink">
+                      Log shipped improvement from verified feedback
+                    </p>
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <Input
+                        type="text"
+                        required
+                        minLength={3}
+                        disabled={loggingImprovement}
+                        placeholder="Improvement title..."
+                        value={impTitle}
+                        onChange={(e) => setImpTitle(e.target.value)}
+                      />
+                      <select
+                        aria-label="Link helpful submission"
+                        disabled={loggingImprovement}
+                        value={impSubmissionId}
+                        onChange={(e) => setImpSubmissionId(e.target.value)}
+                        className="min-h-[40px] rounded-tokenMd border border-border bg-surface px-3 py-1.5 text-xs text-ink focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent"
+                      >
+                        <option value="">Optional: link verified submission</option>
+                        {helpfulSubmissions.map((s) => (
+                          <option key={s.id} value={s.id}>
+                            {s.tester.profile?.displayName ?? 'Tester'}: {s.findings.slice(0, 48)}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <Textarea
+                      required
+                      minLength={10}
+                      rows={2}
+                      disabled={loggingImprovement}
+                      placeholder="Describe what shipped or changed..."
+                      value={impDescription}
+                      onChange={(e) => setImpDescription(e.target.value)}
+                    />
+                    <div className="flex flex-col gap-2 sm:flex-row">
+                      <Input
+                        type="url"
+                        containerClassName="w-full min-w-0 sm:flex-1"
+                        disabled={loggingImprovement}
+                        placeholder="Release / PR URL (https://..., optional)"
+                        value={impReleaseUrl}
+                        onChange={(e) => setImpReleaseUrl(e.target.value)}
+                      />
+                      <Button type="submit" size="sm" disabled={loggingImprovement}>
+                        {loggingImprovement ? 'Saving...' : 'Log Improvement'}
+                      </Button>
+                    </div>
+                  </form>
+                ) : null}
+
+                {selected.improvements.length === 0 ? (
+                  <p className="text-sm text-inkMuted">No shipped improvements logged yet.</p>
+                ) : (
+                  <div className="space-y-2.5">
+                    {selected.improvements.map((imp) => {
+                      const safeRelease = safeExternalUrl(imp.releaseUrl);
+                      return (
+                        <div
+                          key={imp.id}
+                          className="space-y-2.5 rounded-tokenMd border border-border bg-surfaceRaised p-4"
+                        >
+                          <div className="flex flex-wrap items-start justify-between gap-2">
+                            <div>
+                              <p className="text-sm font-semibold text-ink">{imp.title}</p>
+                              <p className="text-xs text-inkMuted">
+                                Shipped {new Date(imp.shippedAt).toLocaleDateString()}
+                                {imp.submission
+                                  ? ` · Linked to ${imp.submission.tester.profile?.displayName ?? 'tester'}'s helpful finding`
+                                  : ''}
+                              </p>
+                            </div>
+                            {imp.retestedAt ? (
+                              <div className="flex items-center gap-1.5">
+                                <Badge tone="proof" dot>
+                                  <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
+                                  Retested (+5 Rep)
+                                </Badge>
+                                <ProofRepPulse active={repPop?.id === imp.id} label={repPop?.text} />
+                              </div>
+                            ) : (
+                              <Badge tone="accent" dot>
+                                Awaiting Retest
+                              </Badge>
+                            )}
+                          </div>
+
+                          <p className="break-words text-sm text-ink">{imp.description}</p>
+
+                          {safeRelease ? (
+                            <a
+                              href={safeRelease}
+                              target="_blank"
+                              rel="noopener noreferrer nofollow"
+                              className="inline-flex min-h-[36px] items-center gap-1 text-xs font-medium text-accentText hover:underline"
+                            >
+                              <span>Release / PR Evidence</span>
+                              <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                            </a>
+                          ) : null}
+
+                          {imp.retestedAt ? (
+                            <div className="rounded-tokenMd border border-proof/35 bg-proofSoft/60 p-3 text-xs text-ink">
+                              <span className="font-semibold text-proofText">
+                                Confirmed by {imp.retestedBy?.profile?.displayName ?? 'Tester'}:
+                              </span>{' '}
+                              {imp.retestNote}
+                            </div>
+                          ) : !selected.viewerCanManage ? (
+                            activeRetestId === imp.id ? (
+                              <form
+                                onSubmit={(e) => void handleConfirmRetest(e, imp.id)}
+                                className="flex flex-col gap-2 border-t border-border pt-2.5 sm:flex-row"
+                              >
+                                <Input
+                                  type="text"
+                                  required
+                                  minLength={3}
+                                  containerClassName="w-full min-w-0 sm:flex-1"
+                                  disabled={retestingId === imp.id}
+                                  placeholder="Verify the fix works (e.g., Tested on Chrome 390px)..."
+                                  value={retestNote}
+                                  onChange={(e) => setRetestNote(e.target.value)}
+                                />
+                                <Button type="submit" size="sm" disabled={retestingId === imp.id}>
+                                  <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                                  <span>Confirm Retest (+5 Rep)</span>
+                                </Button>
+                              </form>
+                            ) : (
+                              <Button
+                                size="sm"
+                                variant="secondary"
+                                onClick={() => setActiveRetestId(imp.id)}
+                              >
+                                <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                                <span>Confirm Retest (+5 Rep)</span>
+                              </Button>
+                            )
+                          ) : null}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </Card>
+
+              {selectedTriage ? <SmartTriageCard triage={selectedTriage} /> : null}
+            </div>
+          ) : null}
+
           <FilterToolbar>
             <InteractiveTabs
               layoutId="validate-campaign-tabs"
@@ -1066,12 +1628,12 @@ export default function ValidatePage() {
               }}
               className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row"
             >
-              <input
+              <Input
                 type="search"
+                containerClassName="w-full min-w-0 sm:w-60"
                 placeholder="Search campaigns..."
                 value={q}
                 onChange={(e) => setQ(e.target.value)}
-                className="w-full min-w-0 rounded-full border border-[#E2E5EB] bg-[#F5F6F8]/70 px-4 py-1.5 text-sm sm:w-60"
               />
               <Button type="submit" size="sm" variant="secondary">
                 Search
@@ -1111,26 +1673,27 @@ export default function ValidatePage() {
             />
           ) : (
             <div className="grid gap-4 md:grid-cols-2">
-              {campaigns.map((c, idx) => {
+              {campaigns.map((c) => {
                 const safeTarget = safeExternalUrl(c.targetUrl);
                 const isSelected = selected?.id === c.id;
+                const progressPct =
+                  c._count.missions > 0
+                    ? Math.min(100, Math.round((c._count.submissions / c._count.missions) * 100))
+                    : 0;
                 return (
                   <Card
                     key={c.id}
-                    style={{ '--stagger-index': idx } as CSSProperties}
-                    className={`fdk-card-surface fdk-card-interactive fdk-stagger-item flex h-full flex-col justify-between gap-4 ${
-                      isSelected
-                        ? 'border-[#111318] ring-1 ring-[#111318]/20'
-                        : ''
+                    interactive
+                    spotlight
+                    className={`flex h-full flex-col justify-between gap-4 ${
+                      isSelected ? 'border-accent ring-1 ring-accent/30' : ''
                     }`}
                   >
                     <div className="space-y-3">
                       <div className="flex flex-wrap items-start justify-between gap-2">
                         <div className="min-w-0">
-                          <h2 className="break-words text-base font-semibold text-[#111318]">
-                            {c.title}
-                          </h2>
-                          <p className="text-xs text-[#4B5563]">
+                          <h2 className="break-words text-base font-semibold text-ink">{c.title}</h2>
+                          <p className="text-xs text-inkMuted">
                             {c.project.name} · By {c.creator.profile?.displayName ?? 'Builder'}
                           </p>
                         </div>
@@ -1138,44 +1701,62 @@ export default function ValidatePage() {
                           dot
                           tone={
                             c.status === 'PUBLISHED'
-                              ? 'lime'
+                              ? 'proof'
                               : c.status === 'DRAFT'
                                 ? 'warning'
-                                : 'neutral'
+                                : 'default'
                           }
                         >
                           {c.status}
                         </Badge>
                       </div>
 
-                      <p className="line-clamp-3 break-words text-sm leading-relaxed text-[#4B5563]">
+                      <p className="line-clamp-3 break-words text-sm leading-relaxed text-inkMuted">
                         {c.summary}
                       </p>
 
+                      {c._count.missions > 0 ? (
+                        <div className="space-y-1">
+                          <div className="flex items-center justify-between text-[11px] font-medium text-inkMuted">
+                            <span>
+                              {Math.min(c._count.submissions, c._count.missions)} of{' '}
+                              {c._count.missions} done
+                            </span>
+                            <span className="font-mono tabular-nums">{progressPct}%</span>
+                          </div>
+                          <div className="h-1.5 w-full overflow-hidden rounded-tokenFull bg-surfaceRaised">
+                            <div
+                              className="h-full rounded-tokenFull bg-accent transition-all duration-base ease-expo"
+                              style={{ width: `${progressPct}%` }}
+                            />
+                          </div>
+                        </div>
+                      ) : null}
+
                       <div className="flex flex-wrap items-center gap-1.5 text-xs">
-                        <Badge tone="neutral">{c._count.missions} tasks</Badge>
+                        <Badge tone="default">{c._count.missions} tasks</Badge>
                         {c._count.submissions > 0 ? (
-                          <Badge tone="neutral">{c._count.submissions} findings</Badge>
+                          <Badge tone="accent">{c._count.submissions} findings</Badge>
                         ) : null}
                         {c._count.improvements > 0 ? (
-                          <Badge tone="lime">{c._count.improvements} fixes</Badge>
+                          <Badge tone="proof">{c._count.improvements} fixes</Badge>
                         ) : null}
                       </div>
                     </div>
 
-                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#E5E7EB] pt-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
                       {safeTarget ? (
                         <a
                           href={safeTarget}
                           target="_blank"
                           rel="noopener noreferrer nofollow"
-                          className="inline-flex min-h-[38px] items-center gap-1 rounded-full px-3 text-xs font-medium text-[#111318] hover:bg-[#F5F6F8]"
+                          className="inline-flex min-h-[38px] items-center gap-1 rounded-tokenFull px-3 text-xs font-medium text-ink transition-colors hover:bg-surfaceRaised"
                         >
                           <span>Open Target</span>
                           <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
                         </a>
                       ) : (
-                        <span className="inline-flex items-center gap-1 text-xs text-[#4B5563]">
+                        <span className="inline-flex items-center gap-1 text-xs text-inkMuted">
                           <FolderKanban className="h-3.5 w-3.5" aria-hidden="true" />
                           /{c.project.slug}
                         </span>
@@ -1183,7 +1764,7 @@ export default function ValidatePage() {
 
                       <Button
                         size="sm"
-                        variant={isSelected ? 'accent' : 'primary'}
+                        variant={isSelected ? 'secondary' : 'primary'}
                         onClick={() => void openCampaign(c.id)}
                       >
                         {loadingDetail && isSelected ? 'Loading...' : 'Inspect & Test'}
@@ -1194,657 +1775,19 @@ export default function ValidatePage() {
               })}
             </div>
           )}
-
-          {selected ? (
-            <div className="space-y-5">
-              {/* Featured Electric Lime Campaign Bento Header */}
-              <Card tone="lime" className="space-y-4">
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div className="min-w-0 space-y-1.5">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Badge tone="obsidian" dot>
-                        {selected.status}
-                      </Badge>
-                      <Badge tone="neutral">{selected.project.name}</Badge>
-                    </div>
-                    <h2 className="break-words text-xl font-semibold text-[#111318]">
-                      {selected.title}
-                    </h2>
-                    <p className="break-words text-sm text-[#111318]/90">{selected.summary}</p>
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-2">
-                    {selectedSafeTarget ? (
-                      <a
-                        href={selectedSafeTarget}
-                        target="_blank"
-                        rel="noopener noreferrer nofollow"
-                        aria-label="Open campaign target URL"
-                        className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-[#111318] text-white transition-transform hover:scale-105"
-                      >
-                        <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
-                      </a>
-                    ) : null}
-                    {selected.viewerCanManage && selected.status === 'DRAFT' ? (
-                      <Button size="sm" variant="primary" onClick={() => void handlePublishSelected()}>
-                        Publish Campaign
-                      </Button>
-                    ) : null}
-                    {selected.viewerCanManage && selected.status === 'PUBLISHED' ? (
-                      <Button size="sm" variant="secondary" onClick={() => void handleCloseSelected()}>
-                        Close Campaign
-                      </Button>
-                    ) : null}
-                    <Link href={`/report/${encodeURIComponent(selected.id)}`}>
-                      <Button size="sm" variant="secondary">
-                        View Validation Report
-                      </Button>
-                    </Link>
-                    <div className="relative">
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="secondary"
-                        aria-expanded={shareOpen}
-                        onClick={() => setShareOpen((prev) => !prev)}
-                      >
-                        <Share2 className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span>Share Sprint &amp; Earn Credits</span>
-                      </Button>
-
-                      {shareOpen ? (() => {
-                        const origin =
-                          typeof window !== 'undefined' ? window.location.origin : '';
-                        const shareUrl = `${origin}/validate?campaignId=${encodeURIComponent(selected.id)}${viewerHandle ? `&ref=${encodeURIComponent(viewerHandle)}` : ''}`;
-                        const shareText = `Test my product "${selected.title}" in 3 minutes on FoundersDocK and earn verified Proof-of-Impact Rep + sprint credits: ${shareUrl}`;
-                        const whatsappHref = `https://wa.me/?text=${encodeURIComponent(shareText)}`;
-                        const twitterHref = `https://twitter.com/intent/tweet?text=${encodeURIComponent(shareText)}`;
-                        return (
-                          <div
-                            role="dialog"
-                            aria-label="Share Sprint and Earn Credits"
-                            className="absolute right-0 z-30 mt-2 w-80 max-w-[calc(100vw-2rem)] space-y-3 rounded-2xl border border-[#1B1F27] bg-[#111318] p-4 text-left text-xs text-white shadow-[0_14px_34px_rgba(17,19,24,0.28)]"
-                          >
-                            <div className="space-y-1">
-                              <p className="font-semibold text-[#C8F352]">
-                                Invite Testers · Earn +1 Credit Each
-                              </p>
-                              <p className="text-zinc-300">
-                                Share this direct sprint link. You unlock +1 Sprint Credit when an
-                                invited tester submits their first helpful finding.
-                              </p>
-                            </div>
-                            <input
-                              type="text"
-                              readOnly
-                              aria-label="Direct sprint invite URL"
-                              value={shareUrl}
-                              className="w-full rounded-xl border border-white/15 bg-[#1B1F27] px-2.5 py-1.5 font-mono text-[11px] text-zinc-200"
-                            />
-                            <div className="flex flex-wrap items-center gap-2">
-                              <Button
-                                type="button"
-                                size="sm"
-                                variant="accent"
-                                onClick={() => {
-                                  void navigator.clipboard.writeText(shareUrl).then(() => {
-                                    pushToast({
-                                      title: 'Sprint invite link copied',
-                                      description: viewerHandle
-                                        ? 'Includes your verified @handle referral attribution.'
-                                        : 'Set a @username in Profile to unlock +1 referral credit.',
-                                      tone: 'lime',
-                                    });
-                                  });
-                                }}
-                              >
-                                <Copy className="h-3.5 w-3.5" aria-hidden="true" />
-                                <span>Copy Link</span>
-                              </Button>
-                              <a
-                                href={whatsappHref}
-                                target="_blank"
-                                rel="noopener noreferrer nofollow"
-                                className="inline-flex min-h-[34px] items-center gap-1 rounded-full border border-white/20 bg-white/10 px-3 text-xs font-medium text-white hover:bg-white/20"
-                              >
-                                <span>WhatsApp</span>
-                                <ExternalLink className="h-3 w-3" aria-hidden="true" />
-                              </a>
-                              <a
-                                href={twitterHref}
-                                target="_blank"
-                                rel="noopener noreferrer nofollow"
-                                className="inline-flex min-h-[34px] items-center gap-1 rounded-full border border-white/20 bg-white/10 px-3 text-xs font-medium text-white hover:bg-white/20"
-                              >
-                                <span>X / Twitter</span>
-                                <ExternalLink className="h-3 w-3" aria-hidden="true" />
-                              </a>
-                            </div>
-                          </div>
-                        );
-                      })() : null}
-                    </div>
-                    <Button size="sm" variant="secondary" onClick={() => setSelected(null)}>
-                      Close Panel
-                    </Button>
-                  </div>
-                </div>
-
-                {/* Interactive Mission Completion Stepper Bar */}
-                {selected.missions.length > 0 ? (() => {
-                  const totalMissions = selected.missions.length;
-                  const submittedMissionIds = new Set(selected.submissions.map((s) => s.missionId));
-                  const verifiedMissionIds = new Set(
-                    selected.submissions.filter((s) => s.status === 'HELPFUL').map((s) => s.missionId),
-                  );
-                  const submittedCount = submittedMissionIds.size;
-                  const verifiedCount = verifiedMissionIds.size;
-                  const pct = Math.round((submittedCount / totalMissions) * 100);
-                  return (
-                    <div className="space-y-2 rounded-2xl bg-[#111318]/10 p-3">
-                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-semibold text-[#111318]">
-                        <span>
-                          Task Completion Progress: {submittedCount} of {totalMissions} tasks
-                          submitted
-                        </span>
-                        <span className="tabular-nums">
-                          {verifiedCount} verified · {pct}%
-                        </span>
-                      </div>
-                      <div
-                        role="progressbar"
-                        aria-label="Campaign task completion"
-                        aria-valuemin={0}
-                        aria-valuemax={100}
-                        aria-valuenow={pct}
-                        className="h-2.5 w-full overflow-hidden rounded-full bg-white/70"
-                      >
-                        <div
-                          className="h-full rounded-full bg-[#111318] transition-all duration-300 motion-reduce:transition-none"
-                          style={{ width: `${pct}%` }}
-                        />
-                      </div>
-                    </div>
-                  );
-                })() : null}
-              </Card>
-
-              {/* Structured Task Cards */}
-              <Card className="space-y-3.5">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h3 className="text-base font-semibold text-[#111318]">
-                    Test Tasks ({selected.missions.length})
-                  </h3>
-                  {selected.missions.length > 0 ? (() => {
-                    const submittedCount = new Set(selected.submissions.map((s) => s.missionId)).size;
-                    const verifiedCount = new Set(
-                      selected.submissions.filter((s) => s.status === 'HELPFUL').map((s) => s.missionId),
-                    ).size;
-                    const pct = Math.round((submittedCount / selected.missions.length) * 100);
-                    return (
-                      <div className="flex w-full flex-col gap-1.5 rounded-2xl border border-[#E5E7EB] bg-[#F6F7F8] p-3">
-                        <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-semibold text-[#111318]">
-                          <span>
-                            {submittedCount} of {selected.missions.length}{' '}
-                            {selected.missions.length === 1 ? 'task' : 'tasks'} submitted
-                            {verifiedCount > 0 ? ` · ${verifiedCount} verified helpful` : ''}
-                          </span>
-                          <span className="tabular-nums">{pct}%</span>
-                        </div>
-                        <div className="h-2 w-full overflow-hidden rounded-full bg-white">
-                          <motion.div
-                            className="h-full rounded-full bg-[#111318]"
-                            initial={{ width: prefersReduced ? `${pct}%` : 0 }}
-                            animate={{ width: `${pct}%` }}
-                            transition={
-                              prefersReduced ? { duration: 0 } : { duration: 0.28, ease: 'easeOut' }
-                            }
-                          />
-                        </div>
-                      </div>
-                    );
-                  })() : null}
-                </div>
-                {selected.missions.map((mission, idx) => (
-                  <div
-                    key={mission.id}
-                    className="space-y-2.5 rounded-2xl border border-[#E5E7EB] bg-[#F5F6F8]/70 p-4"
-                  >
-                    <div className="flex flex-wrap items-start justify-between gap-2">
-                      <div className="min-w-0">
-                        <p className="text-sm font-semibold text-[#111318]">
-                          #{idx + 1} · {mission.title}
-                        </p>
-                        <p className="mt-1 line-clamp-3 break-words text-sm leading-relaxed text-[#4B5563]">
-                          {mission.instructions}
-                        </p>
-                        <p className="mt-1.5 text-xs font-medium text-emerald-800">
-                          Expected: {mission.expectedOutcome}
-                        </p>
-                      </div>
-
-                      {!selected.viewerCanManage && selected.status === 'PUBLISHED' ? (
-                        <Button
-                          size="sm"
-                          variant={activeMissionId === mission.id ? 'secondary' : 'primary'}
-                          onClick={() =>
-                            setActiveMissionId(activeMissionId === mission.id ? null : mission.id)
-                          }
-                        >
-                          {activeMissionId === mission.id ? 'Close' : 'Start Task · Submit Findings'}
-                        </Button>
-                      ) : null}
-                    </div>
-
-                    <AnimatePresence initial={false}>
-                      {activeMissionId === mission.id ? (
-                        <motion.form
-                          key="task-feedback-form"
-                          onSubmit={handleSubmitFinding}
-                          initial={prefersReduced ? { opacity: 1 } : { opacity: 0, height: 0 }}
-                          animate={{ opacity: 1, height: 'auto' }}
-                          exit={prefersReduced ? { opacity: 0 } : { opacity: 0, height: 0 }}
-                          transition={
-                            prefersReduced ? { duration: 0 } : { duration: 0.24, ease: 'easeOut' }
-                          }
-                          className="space-y-3 overflow-hidden border-t border-[#E5E7EB] pt-3"
-                        >
-                          <div className="grid gap-3 sm:grid-cols-2">
-                            <select
-                              aria-label="Finding severity"
-                              value={severity}
-                              disabled={submittingFinding}
-                              onChange={(e) => setSeverity(e.target.value as FeedbackSeverity)}
-                              className="min-h-[38px] rounded-full border border-[#E2E5EB] bg-white px-4 py-1.5 text-xs font-medium"
-                            >
-                              {SEVERITIES.map((sev) => (
-                                <option key={sev} value={sev}>
-                                  Severity: {sev}
-                                </option>
-                              ))}
-                            </select>
-                            <input
-                              type="url"
-                              disabled={submittingFinding}
-                              placeholder="Evidence URL (screenshot/PR/issue https://..., optional)"
-                              value={evidenceUrl}
-                              onChange={(e) => setEvidenceUrl(e.target.value)}
-                              className="min-w-0 rounded-full border border-[#E2E5EB] bg-white px-4 py-1.5 text-xs"
-                            />
-                          </div>
-                          <textarea
-                            required
-                            minLength={10}
-                            rows={3}
-                            disabled={submittingFinding}
-                            placeholder="Describe exact steps, observed behavior, and reproduction details..."
-                            value={findings}
-                            onChange={(e) => setFindings(e.target.value)}
-                            className="w-full rounded-2xl border border-[#E2E5EB] bg-white px-4 py-2 text-sm"
-                          />
-                          <Button type="submit" size="sm" disabled={submittingFinding}>
-                            {submittingFinding ? 'Submitting...' : 'Submit Test Findings'}
-                          </Button>
-                        </motion.form>
-                      ) : null}
-                    </AnimatePresence>
-                  </div>
-                ))}
-
-                {selected.viewerCanManage && selected.status !== 'CLOSED' ? (
-                  <form
-                    onSubmit={handleAddMission}
-                    className="space-y-2.5 rounded-2xl border border-dashed border-[#D1D5DB] bg-white p-3.5"
-                  >
-                    <p className="text-xs font-semibold text-[#111318]">Add another task</p>
-                    <div className="grid gap-2 sm:grid-cols-2">
-                      <input
-                        type="text"
-                        required
-                        minLength={3}
-                        disabled={submittingMission}
-                        placeholder="Task title..."
-                        value={newMissionTitle}
-                        onChange={(e) => setNewMissionTitle(e.target.value)}
-                        className="rounded-full border border-[#E2E5EB] px-4 py-1.5 text-sm"
-                      />
-                      <input
-                        type="text"
-                        required
-                        minLength={5}
-                        disabled={submittingMission}
-                        placeholder="Expected outcome..."
-                        value={newMissionExpected}
-                        onChange={(e) => setNewMissionExpected(e.target.value)}
-                        className="rounded-full border border-[#E2E5EB] px-4 py-1.5 text-sm"
-                      />
-                    </div>
-                    <div className="flex flex-col gap-2 sm:flex-row">
-                      <input
-                        type="text"
-                        required
-                        minLength={10}
-                        disabled={submittingMission}
-                        placeholder="Instructions for testers..."
-                        value={newMissionInstructions}
-                        onChange={(e) => setNewMissionInstructions(e.target.value)}
-                        className="w-full min-w-0 rounded-full border border-[#E2E5EB] px-4 py-1.5 text-sm sm:flex-1"
-                      />
-                      <Button type="submit" size="sm" disabled={submittingMission}>
-                        {submittingMission ? 'Adding...' : 'Add Task'}
-                      </Button>
-                    </div>
-                  </form>
-                ) : null}
-              </Card>
-
-              {/* Tester Submissions & Review */}
-              <Card className="space-y-3.5">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h3 className="text-base font-semibold text-[#111318]">
-                    Tester Findings ({selected.submissions.length})
-                  </h3>
-                  {selected.viewerCanManage ? (
-                    <span className="text-xs text-[#4B5563]">
-                      Verify helpful findings to award +10 Proof-of-Impact points (no self-review).
-                    </span>
-                  ) : null}
-                </div>
-
-                {selected.submissions.length === 0 ? (
-                  <p className="text-sm text-[#4B5563]">No findings submitted yet.</p>
-                ) : (
-                  <div className="space-y-2.5">
-                    {selected.submissions.map((sub) => {
-                      const safeEvidence = safeExternalUrl(sub.evidenceUrl);
-                      return (
-                        <div
-                          key={sub.id}
-                          className="space-y-2.5 rounded-2xl border border-[#E6E8EC] bg-[#F5F6F8]/60 p-4"
-                        >
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <div className="flex items-center gap-2.5">
-                              <Avatar name={sub.tester.profile?.displayName ?? 'Tester'} size="sm" />
-                              <div>
-                                <p className="text-xs font-semibold text-[#111318]">
-                                  {sub.tester.profile?.displayName ?? 'Tester'}
-                                  {sub.mission ? ` · ${sub.mission.title}` : ''}
-                                </p>
-                                <p className="text-[11px] tabular-nums text-[#4B5563]">
-                                  {new Date(sub.createdAt).toLocaleString()}
-                                </p>
-                              </div>
-                            </div>
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              <Badge tone="neutral">{sub.severity}</Badge>
-                              <Badge tone={statusBadgeTone(sub.status)} dot>
-                                {sub.status}
-                              </Badge>
-                            </div>
-                          </div>
-
-                          <p className="break-words text-sm text-[#111318]">{sub.findings}</p>
-
-                          {safeEvidence ? (
-                            <a
-                              href={safeEvidence}
-                              target="_blank"
-                              rel="noopener noreferrer nofollow"
-                              className="inline-flex min-h-[36px] items-center gap-1 text-xs font-medium text-[#111318] hover:underline"
-                            >
-                              <span>View Evidence</span>
-                              <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-                            </a>
-                          ) : null}
-
-                          {selected.viewerCanManage ? (
-                            <div className="relative flex flex-wrap items-center gap-2 border-t border-[#E5E7EB] pt-2.5">
-                              <Button
-                                size="sm"
-                                variant={sub.status === 'HELPFUL' ? 'accent' : 'primary'}
-                                disabled={reviewingId === sub.id || sub.status === 'HELPFUL'}
-                                onClick={() => void handleReview(sub.id, 'HELPFUL')}
-                              >
-                                <Award className="h-3.5 w-3.5" aria-hidden="true" />
-                                <span>
-                                  {sub.status === 'HELPFUL'
-                                    ? 'Helpful (+10 Verified)'
-                                    : 'Mark Helpful (+10 Rep)'}
-                                </span>
-                              </Button>
-                              <AnimatePresence>
-                                {repPop?.id === sub.id && !prefersReduced ? (
-                                  <motion.span
-                                    initial={{ opacity: 0, y: 6, scale: 0.9 }}
-                                    animate={{ opacity: 1, y: -12, scale: 1 }}
-                                    exit={{ opacity: 0, y: -20 }}
-                                    transition={{ duration: 0.5, ease: 'easeOut' }}
-                                    className="pointer-events-none inline-flex items-center rounded-full bg-[#C8F352] px-2.5 py-0.5 text-[11px] font-bold text-[#111318] shadow-sm"
-                                  >
-                                    {repPop.text}
-                                  </motion.span>
-                                ) : null}
-                              </AnimatePresence>
-                              <Button
-                                size="sm"
-                                variant="secondary"
-                                disabled={reviewingId === sub.id}
-                                onClick={() => void handleReview(sub.id, 'NEEDS_CLARIFICATION')}
-                              >
-                                Needs Clarification
-                              </Button>
-                              <Button
-                                size="sm"
-                                variant="ghost"
-                                disabled={reviewingId === sub.id}
-                                onClick={() => void handleReview(sub.id, 'REJECTED')}
-                              >
-                                Reject
-                              </Button>
-                            </div>
-                          ) : null}
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </Card>
-
-              {/* Shipped Improvements & Retests */}
-              <Card className="space-y-3.5">
-                <h3 className="text-base font-semibold text-[#111318]">
-                  Shipped Improvements ({selected.improvements.length})
-                </h3>
-
-                {selected.viewerCanManage ? (
-                  <form
-                    onSubmit={handleLogImprovement}
-                    className="space-y-3 rounded-2xl border border-[#E5E7EB] bg-[#F5F6F8] p-4"
-                  >
-                    <p className="text-xs font-semibold text-[#111318]">
-                      Log shipped improvement from verified feedback
-                    </p>
-                    <div className="grid gap-3 sm:grid-cols-2">
-                      <input
-                        type="text"
-                        required
-                        minLength={3}
-                        disabled={loggingImprovement}
-                        placeholder="Improvement title..."
-                        value={impTitle}
-                        onChange={(e) => setImpTitle(e.target.value)}
-                        className="rounded-full border border-[#E2E5EB] bg-white px-4 py-1.5 text-sm"
-                      />
-                      <select
-                        aria-label="Link helpful submission"
-                        disabled={loggingImprovement}
-                        value={impSubmissionId}
-                        onChange={(e) => setImpSubmissionId(e.target.value)}
-                        className="min-h-[38px] rounded-full border border-[#E2E5EB] bg-white px-4 py-1.5 text-xs"
-                      >
-                        <option value="">Optional: link verified submission</option>
-                        {helpfulSubmissions.map((s) => (
-                          <option key={s.id} value={s.id}>
-                            {s.tester.profile?.displayName ?? 'Tester'}: {s.findings.slice(0, 48)}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                    <textarea
-                      required
-                      minLength={10}
-                      rows={2}
-                      disabled={loggingImprovement}
-                      placeholder="Describe what shipped or changed..."
-                      value={impDescription}
-                      onChange={(e) => setImpDescription(e.target.value)}
-                      className="w-full rounded-2xl border border-[#E2E5EB] bg-white px-4 py-2 text-sm"
-                    />
-                    <div className="flex flex-col gap-2 sm:flex-row">
-                      <input
-                        type="url"
-                        disabled={loggingImprovement}
-                        placeholder="Release / PR URL (https://..., optional)"
-                        value={impReleaseUrl}
-                        onChange={(e) => setImpReleaseUrl(e.target.value)}
-                        className="w-full min-w-0 rounded-full border border-[#E2E5EB] bg-white px-4 py-1.5 text-sm sm:flex-1"
-                      />
-                      <Button type="submit" size="sm" disabled={loggingImprovement}>
-                        {loggingImprovement ? 'Saving...' : 'Log Improvement'}
-                      </Button>
-                    </div>
-                  </form>
-                ) : null}
-
-                {selected.improvements.length === 0 ? (
-                  <p className="text-sm text-[#4B5563]">No shipped improvements logged yet.</p>
-                ) : (
-                  <div className="space-y-2.5">
-                    {selected.improvements.map((imp) => {
-                      const safeRelease = safeExternalUrl(imp.releaseUrl);
-                      return (
-                        <div
-                          key={imp.id}
-                          className="space-y-2.5 rounded-2xl border border-[#E6E8EC] bg-[#F5F6F8]/60 p-4"
-                        >
-                          <div className="flex flex-wrap items-start justify-between gap-2">
-                            <div>
-                              <p className="text-sm font-semibold text-[#111318]">{imp.title}</p>
-                              <p className="text-xs text-[#4B5563]">
-                                Shipped {new Date(imp.shippedAt).toLocaleDateString()}
-                                {imp.submission
-                                  ? ` · Linked to ${imp.submission.tester.profile?.displayName ?? 'tester'}'s helpful finding`
-                                  : ''}
-                              </p>
-                            </div>
-                            {imp.retestedAt ? (
-                              <div className="flex items-center gap-1.5">
-                                <Badge tone="lime" dot>
-                                  <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
-                                  Retested (+5 Rep)
-                                </Badge>
-                                <AnimatePresence>
-                                  {repPop?.id === imp.id && !prefersReduced ? (
-                                    <motion.span
-                                      initial={{ opacity: 0, y: 6, scale: 0.9 }}
-                                      animate={{ opacity: 1, y: -12, scale: 1 }}
-                                      exit={{ opacity: 0, y: -20 }}
-                                      transition={{ duration: 0.5, ease: 'easeOut' }}
-                                      className="pointer-events-none inline-flex items-center rounded-full bg-[#111318] px-2.5 py-0.5 text-[11px] font-bold text-[#C8F352] shadow-sm"
-                                    >
-                                      {repPop.text}
-                                    </motion.span>
-                                  ) : null}
-                                </AnimatePresence>
-                              </div>
-                            ) : (
-                              <Badge tone="blue" dot>
-                                Awaiting Retest
-                              </Badge>
-                            )}
-                          </div>
-
-                          <p className="break-words text-sm text-[#111318]">{imp.description}</p>
-
-                          {safeRelease ? (
-                            <a
-                              href={safeRelease}
-                              target="_blank"
-                              rel="noopener noreferrer nofollow"
-                              className="inline-flex min-h-[36px] items-center gap-1 text-xs font-medium text-[#111318] hover:underline"
-                            >
-                              <span>Release / PR Evidence</span>
-                              <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-                            </a>
-                          ) : null}
-
-                          {imp.retestedAt ? (
-                            <div className="rounded-2xl border border-[#B6E13D] bg-[#C8F352]/40 p-3 text-xs text-[#111318]">
-                              <span className="font-semibold">
-                                Confirmed by {imp.retestedBy?.profile?.displayName ?? 'Tester'}:
-                              </span>{' '}
-                              {imp.retestNote}
-                            </div>
-                          ) : !selected.viewerCanManage ? (
-                            activeRetestId === imp.id ? (
-                              <form
-                                onSubmit={(e) => void handleConfirmRetest(e, imp.id)}
-                                className="flex flex-col gap-2 border-t border-[#E5E7EB] pt-2.5 sm:flex-row"
-                              >
-                                <input
-                                  type="text"
-                                  required
-                                  minLength={3}
-                                  disabled={retestingId === imp.id}
-                                  placeholder="Verify the fix works (e.g., Tested on Chrome 390px)..."
-                                  value={retestNote}
-                                  onChange={(e) => setRetestNote(e.target.value)}
-                                  className="w-full min-w-0 rounded-full border border-[#E2E5EB] bg-white px-4 py-1.5 text-xs sm:flex-1"
-                                />
-                                <Button
-                                  type="submit"
-                                  size="sm"
-                                  variant="accent"
-                                  disabled={retestingId === imp.id}
-                                >
-                                  <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
-                                  <span>Confirm Retest (+5 Rep)</span>
-                                </Button>
-                              </form>
-                            ) : (
-                              <Button
-                                size="sm"
-                                variant="secondary"
-                                onClick={() => setActiveRetestId(imp.id)}
-                              >
-                                <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-                                <span>Confirm Retest (+5 Rep)</span>
-                              </Button>
-                            )
-                          ) : null}
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </Card>
-
-              {selectedTriage ? <SmartTriageCard triage={selectedTriage} /> : null}
-            </div>
-          ) : null}
         </div>
 
         {/* Right Rail: Live Verified Testers Leaderboard + Proof-of-Impact Protocol */}
         <aside aria-label="Verified Testers Leaderboard and Protocol" className="min-w-0 space-y-5">
-          <Card tone="obsidian" className="space-y-4">
+          <Card tone="raised" className="space-y-4 border-borderStrong">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <Award className="h-4 w-4 text-[#C8F352]" aria-hidden="true" />
-                <h2 className="text-base font-semibold text-white">
+                <Award className="h-4 w-4 text-accentText" aria-hidden="true" />
+                <h2 className="text-base font-semibold text-ink">
                   Verified Testers Leaderboard
                 </h2>
               </div>
-              <Badge tone="lime" dot>
+              <Badge tone="proof" dot>
                 Live
               </Badge>
             </div>
@@ -1854,40 +1797,35 @@ export default function ValidatePage() {
                 {[0, 1, 2].map((row) => (
                   <div
                     key={row}
-                    className="flex items-center justify-between gap-2 rounded-2xl border border-white/10 bg-[#1B1F27] px-3 py-2.5"
+                    className="flex items-center justify-between gap-2 rounded-tokenMd border border-border bg-surface px-3 py-2.5"
                   >
                     <div className="flex min-w-0 items-center gap-2.5">
-                      <SkeletonBlock className="h-6 w-6 shrink-0 rounded-full bg-white/15" />
+                      <SkeletonBlock rounded="full" className="h-6 w-6 shrink-0" />
                       <div className="space-y-1.5">
-                        <SkeletonBlock className="h-3 w-24 rounded-full bg-white/15" />
-                        <SkeletonBlock className="h-2.5 w-16 rounded-full bg-white/10" />
+                        <SkeletonBlock className="h-3 w-24" />
+                        <SkeletonBlock className="h-2.5 w-16" />
                       </div>
                     </div>
-                    <SkeletonBlock className="h-5 w-14 rounded-full bg-white/15" />
+                    <SkeletonBlock rounded="full" className="h-5 w-14" />
                   </div>
                 ))}
               </div>
             ) : leaderboardError ? (
-              <div className="space-y-2 rounded-2xl border border-white/10 bg-[#1B1F27] p-3 text-sm text-zinc-200">
+              <div className="space-y-2 rounded-tokenMd border border-border bg-surface p-3 text-sm text-inkMuted">
                 <p>Could not load leaderboard right now.</p>
-                <button
-                  type="button"
-                  onClick={() => void loadLeaderboard()}
-                  className="inline-flex min-h-[32px] items-center gap-1.5 rounded-full bg-white/10 px-3 text-xs font-medium text-white hover:bg-white/20"
-                >
+                <Button size="sm" variant="secondary" onClick={() => void loadLeaderboard()}>
                   <RefreshCw className="h-3 w-3" aria-hidden="true" />
-                  Retry
-                </button>
+                  <span>Retry</span>
+                </Button>
               </div>
             ) : leaderboard.length === 0 ? (
-              <div className="space-y-2.5 rounded-2xl border border-white/10 bg-[#1B1F27] p-3 text-sm leading-relaxed text-zinc-200">
+              <div className="space-y-2.5 rounded-tokenMd border border-border bg-surface p-3 text-sm leading-relaxed text-inkMuted">
                 <p>No verified reputation yet — complete a 5-minute task to claim #1.</p>
-                <Link
-                  href="/leaderboard"
-                  className="inline-flex min-h-[32px] items-center gap-1 rounded-full bg-[#C8F352] px-3 text-xs font-semibold text-[#111318] hover:bg-[#b8e442]"
-                >
-                  View Leaderboard
-                  <ArrowRight className="h-3 w-3" aria-hidden="true" />
+                <Link href="/leaderboard">
+                  <Button size="sm" variant="primary">
+                    <span>View Leaderboard</span>
+                    <ArrowRight className="h-3 w-3" aria-hidden="true" />
+                  </Button>
                 </Link>
               </div>
             ) : (
@@ -1896,14 +1834,14 @@ export default function ValidatePage() {
                   {leaderboard.map((entry, idx) => (
                     <li
                       key={entry.userId}
-                      className="flex items-center justify-between gap-2 rounded-2xl border border-white/10 bg-[#1B1F27] px-3 py-2.5"
+                      className="flex items-center justify-between gap-2 rounded-tokenMd border border-border bg-surface px-3 py-2.5"
                     >
                       <div className="flex min-w-0 items-center gap-2.5">
                         <span
-                          className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] font-bold tabular-nums ${
+                          className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-tokenFull font-mono text-[11px] font-bold tabular-nums ${
                             idx === 0
-                              ? 'bg-[#C8F352] text-[#111318]'
-                              : 'bg-white/10 text-white'
+                              ? 'bg-accentSolid text-accentFg'
+                              : 'border border-border bg-surfaceRaised text-ink'
                           }`}
                         >
                           #{idx + 1}
@@ -1912,22 +1850,22 @@ export default function ValidatePage() {
                           {entry.username ? (
                             <Link
                               href={`/u/${encodeURIComponent(entry.username)}`}
-                              className="block truncate text-sm font-semibold text-white hover:text-[#C8F352] hover:underline"
+                              className="block truncate text-sm font-semibold text-ink hover:text-accentText hover:underline"
                             >
                               {entry.displayName}
                             </Link>
                           ) : (
-                            <p className="truncate text-sm font-semibold text-white">
+                            <p className="truncate text-sm font-semibold text-ink">
                               {entry.displayName}
                             </p>
                           )}
-                          <p className="truncate text-xs text-zinc-300">
+                          <p className="truncate text-xs text-inkMuted">
                             {entry.verifiedFeedbackCount} helpful · {entry.retestedImprovementsCount}{' '}
                             retests
                           </p>
                         </div>
                       </div>
-                      <Badge tone="lime" className="shrink-0 tabular-nums">
+                      <Badge tone="proof" className="shrink-0 font-mono tabular-nums">
                         {entry.totalReputationPoints} Rep
                       </Badge>
                     </li>
@@ -1935,7 +1873,7 @@ export default function ValidatePage() {
                 </ol>
                 <Link
                   href="/leaderboard"
-                  className="inline-flex items-center gap-1 text-xs font-semibold text-[#C8F352] hover:underline"
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-accentText hover:underline"
                 >
                   Full Leaderboard
                   <ArrowRight className="h-3 w-3" aria-hidden="true" />
@@ -1944,49 +1882,49 @@ export default function ValidatePage() {
             )}
           </Card>
 
-          <Card tone="obsidian" className="space-y-4">
+          <Card tone="raised" className="space-y-4 border-borderStrong">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <ShieldCheck className="h-4 w-4 text-[#C8F352]" aria-hidden="true" />
-                <h2 className="text-base font-semibold text-white">Proof-of-Impact Protocol</h2>
+                <ShieldCheck className="h-4 w-4 text-proofText" aria-hidden="true" />
+                <h2 className="text-base font-semibold text-ink">Proof-of-Impact Protocol</h2>
               </div>
-              <Badge tone="lime" dot>
+              <Badge tone="proof" dot>
                 Verified
               </Badge>
             </div>
 
             <div className="space-y-2.5 text-sm">
-              <div className="rounded-2xl border border-white/10 bg-[#1B1F27] p-3">
-                <div className="flex items-center justify-between font-semibold text-white">
+              <div className="rounded-tokenMd border border-border bg-surface p-3">
+                <div className="flex items-center justify-between font-semibold text-ink">
                   <span>Founder-Verified Finding</span>
-                  <span className="text-[#C8F352]">+10 Rep</span>
+                  <span className="font-mono text-proofText">+10 Rep</span>
                 </div>
-                <p className="mt-1 leading-relaxed text-zinc-200">
+                <p className="mt-1 leading-relaxed text-inkMuted">
                   Awarded atomically once a project maintainer marks a submission HELPFUL.
                 </p>
               </div>
-              <div className="rounded-2xl border border-white/10 bg-[#1B1F27] p-3">
-                <div className="flex items-center justify-between font-semibold text-white">
+              <div className="rounded-tokenMd border border-border bg-surface p-3">
+                <div className="flex items-center justify-between font-semibold text-ink">
                   <span>Independent Fix Retest</span>
-                  <span className="text-[#C8F352]">+5 Rep</span>
+                  <span className="font-mono text-proofText">+5 Rep</span>
                 </div>
-                <p className="mt-1 leading-relaxed text-zinc-200">
+                <p className="mt-1 leading-relaxed text-inkMuted">
                   Earned when an outside tester confirms a shipped improvement works as intended.
                 </p>
               </div>
-              <div className="rounded-2xl border border-white/10 bg-[#1B1F27] p-3">
-                <div className="flex items-center justify-between font-semibold text-white">
+              <div className="rounded-tokenMd border border-border bg-surface p-3">
+                <div className="flex items-center justify-between font-semibold text-ink">
                   <span>Anti-Abuse Guardrails</span>
-                  <span className="text-zinc-300">0 Self-Rep</span>
+                  <span className="font-mono text-inkMuted">0 Self-Rep</span>
                 </div>
-                <p className="mt-1 leading-relaxed text-zinc-200">
+                <p className="mt-1 leading-relaxed text-inkMuted">
                   Self-testing, self-review, and duplicate mission submissions are server-blocked.
                 </p>
               </div>
             </div>
 
             <Link href="/profile" className="block">
-              <Button size="sm" variant="accent" className="w-full justify-between">
+              <Button size="sm" variant="primary" className="w-full justify-between">
                 <span>View Your Impact Profile</span>
                 <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
               </Button>

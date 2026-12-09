@@ -729,19 +729,19 @@ export function ProjectLassoCanvas({ projects, viewerId }: ProjectLassoCanvasPro
   if (projects.length === 0) {
     return (
       <div
-        className="relative flex min-h-[540px] w-full items-center justify-center overflow-hidden rounded-[24px] border border-[#E5E7EB] bg-[#F6F7F8] p-6"
+        className="relative flex min-h-[540px] w-full items-center justify-center overflow-hidden rounded-xl border border-border bg-surfaceRaised p-6"
         style={{
-          backgroundImage: 'radial-gradient(#D1D5DB 1px, transparent 1px)',
+          backgroundImage: 'radial-gradient(var(--color-border-strong) 1px, transparent 1px)',
           backgroundSize: '20px 20px',
         }}
       >
         <Card className="max-w-md space-y-4 text-center">
-          <div className="mx-auto inline-flex h-11 w-11 items-center justify-center rounded-2xl border border-[#E5E7EB] bg-[#F6F7F8] text-[#111318]">
+          <div className="mx-auto inline-flex h-11 w-11 items-center justify-center rounded-xl border border-border bg-surfaceRaised text-ink">
             <PenTool className="h-5 w-5" aria-hidden="true" />
           </div>
           <div className="space-y-1.5">
-            <h2 className="text-base font-semibold text-[#111318]">No public projects on canvas yet</h2>
-            <p className="text-xs leading-relaxed text-[#525866]">
+            <h2 className="text-base font-semibold text-ink">No public projects on canvas yet</h2>
+            <p className="text-xs leading-relaxed text-inkMuted">
               Create a project in your workspace or clear active filters to explore projects on the
               interactive canvas.
             </p>
@@ -773,16 +773,16 @@ export function ProjectLassoCanvas({ projects, viewerId }: ProjectLassoCanvasPro
       </div>
 
       {/* Top Single-Row Lasso Filter & Clear Control Bar */}
-      <div className="flex flex-col gap-2 rounded-[20px] border border-[#E5E7EB] bg-white p-2.5 sm:flex-row sm:items-center">
-        <div className="flex min-w-0 flex-1 items-center gap-2 rounded-full border border-[#E5E7EB] bg-[#F6F7F8] px-3.5 py-2 focus-within:border-[#111318] focus-within:bg-white">
-          <Search className="h-3.5 w-3.5 shrink-0 text-[#525866]" aria-hidden="true" />
+      <div className="flex flex-col gap-2 rounded-xl border border-border bg-surface p-2.5 sm:flex-row sm:items-center">
+        <div className="flex min-w-0 flex-1 items-center gap-2 rounded-full border border-border bg-surfaceRaised px-3.5 py-2 focus-within:border-accent focus-within:bg-surface">
+          <Search className="h-3.5 w-3.5 shrink-0 text-inkMuted" aria-hidden="true" />
           <input
             type="search"
             value={textQuery}
             onChange={(e) => handleTextFilterChange(e.target.value)}
             placeholder="Filter by name, stage, role, or city (e.g. MVP, Frontend)..."
             aria-label="Filter projects in lasso canvas by name, stage, role, or city"
-            className="w-full min-w-0 bg-transparent text-xs text-[#111318] placeholder:text-[#525866] focus:outline-none"
+            className="w-full min-w-0 bg-transparent text-xs text-ink placeholder:text-inkMuted focus:outline-none"
           />
         </div>
 
@@ -803,14 +803,14 @@ export function ProjectLassoCanvas({ projects, viewerId }: ProjectLassoCanvasPro
 
       {/* Summary Bar & Interactive Shared Tag Chips */}
       {baseSelectedProjects.length > 0 ? (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-[20px] border border-[#E5E7EB] bg-white px-4 py-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-surface px-4 py-2.5">
           <div className="flex items-center gap-2">
             <span
               className="h-2 w-2 shrink-0 rounded-full"
               style={{ backgroundColor: siteConfig.lasso.strokeAccentColor }}
               aria-hidden="true"
             />
-            <p className="text-xs font-semibold text-[#111318]">
+            <p className="text-xs font-semibold text-ink">
               {selectionSource === 'text'
                 ? `${visibleSelectedCount} ${visibleSelectedCount === 1 ? 'matching project' : 'matching projects'}`
                 : `${visibleSelectedCount} ${visibleSelectedCount === 1 ? 'project' : 'projects'} in your loop`}
@@ -828,16 +828,16 @@ export function ProjectLassoCanvas({ projects, viewerId }: ProjectLassoCanvasPro
                     aria-pressed={isActive}
                     aria-label={`${chip.label}, ${chip.count} ${chip.count === 1 ? 'project' : 'projects'}${isActive ? ', active filter' : ''}`}
                     onClick={() => setActiveChipKey(isActive ? null : chip.key)}
-                    className={`inline-flex min-h-[32px] items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#111318] ${
+                    className={`inline-flex min-h-[32px] items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-bg ${
                       isActive
-                        ? 'border-[#111318] bg-[#111318] text-white'
-                        : 'border-[#E5E7EB] bg-[#F6F7F8] text-[#111318] hover:border-[#111318]/30'
+                        ? 'border-accent bg-accentSolid text-accentFg'
+                        : 'border-border bg-surfaceRaised text-ink hover:border-borderStrong'
                     }`}
                   >
                     <span>{chip.label}</span>
                     <span
                       className={`rounded-full px-1.5 py-0.5 text-[10px] font-semibold tabular-nums ${
-                        isActive ? 'bg-[#C8F352] text-[#111318]' : 'bg-white text-[#525866]'
+                        isActive ? 'bg-surface/20 text-accentFg' : 'bg-surface text-inkMuted'
                       }`}
                     >
                       {chip.count}
@@ -859,16 +859,16 @@ export function ProjectLassoCanvas({ projects, viewerId }: ProjectLassoCanvasPro
         onPointerMove={handleCanvasPointerMove}
         onPointerUp={finishCanvasStroke}
         onPointerCancel={finishCanvasStroke}
-        className="relative min-h-[540px] w-full cursor-crosshair select-none touch-none overflow-hidden rounded-[24px] border border-[#E5E7EB] bg-[#F6F7F8]"
+        className="relative min-h-[540px] w-full cursor-crosshair select-none touch-none overflow-hidden rounded-xl border border-border bg-surfaceRaised"
         style={{
           touchAction: 'none',
-          backgroundImage: 'radial-gradient(#D1D5DB 1px, transparent 1px)',
+          backgroundImage: 'radial-gradient(var(--color-border-strong) 1px, transparent 1px)',
           backgroundSize: '20px 20px',
         }}
       >
         {/* Top Helper Caption & Clear Loop Control */}
         <div className="pointer-events-none relative z-20 flex flex-wrap items-center justify-between gap-2 p-4">
-          <div className="pointer-events-auto inline-flex items-center gap-2 rounded-full border border-[#E5E7EB] bg-white/95 px-3.5 py-1.5 text-xs font-medium text-[#111318] shadow-[0_2px_8px_rgba(17,19,24,0.04)]">
+          <div className="pointer-events-auto inline-flex items-center gap-2 rounded-full border border-border bg-surfaceGlass px-3.5 py-1.5 text-xs font-medium text-ink shadow-card backdrop-blur-md">
             <span
               className="h-2 w-2 rounded-full"
               style={{ backgroundColor: siteConfig.lasso.strokeAccentColor }}
@@ -931,10 +931,10 @@ export function ProjectLassoCanvas({ projects, viewerId }: ProjectLassoCanvasPro
                 top: pos.y,
                 width: CARD_WIDTH,
                 zIndex: isDraggingThis ? 40 : isSelected ? 25 : 10,
-                backgroundColor: isSelected ? siteConfig.lasso.selectedBgColor : '#FFFFFF',
+                backgroundColor: isSelected ? siteConfig.lasso.selectedBgColor : 'var(--color-surface)',
                 boxShadow: isSelected
-                  ? `0 0 0 2px ${siteConfig.lasso.selectedRingColor}, 0 12px 24px rgba(17,19,24,0.10)`
-                  : '0 4px 14px rgba(17,19,24,0.05)',
+                  ? `0 0 0 2px ${siteConfig.lasso.selectedRingColor}, var(--shadow-card-hover)`
+                  : 'var(--shadow-card)',
               }}
               animate={
                 pauseDrift
@@ -973,28 +973,28 @@ export function ProjectLassoCanvas({ projects, viewerId }: ProjectLassoCanvasPro
                         opacity: { duration: 0.2 },
                       }
               }
-              className={`absolute rounded-[20px] border border-[#E5E7EB] p-3.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#111318] ${
+              className={`absolute rounded-xl border border-border p-3.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-bg ${
                 isSelected ? 'cursor-grab active:cursor-grabbing' : 'cursor-crosshair'
               }`}
             >
               <div className="flex items-start justify-between gap-1.5">
                 <div className="flex min-w-0 items-center gap-2">
-                  <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-xl border border-[#E5E7EB] bg-white text-[#111318]">
+                  <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-border bg-surfaceRaised text-ink">
                     <FolderKanban className="h-3.5 w-3.5" aria-hidden="true" />
                   </span>
-                  <h3 className="truncate text-xs font-semibold text-[#111318]">{proj.name}</h3>
+                  <h3 className="truncate text-xs font-semibold text-ink">{proj.name}</h3>
                 </div>
                 <div className="flex shrink-0 items-center gap-1">
-                  <Badge tone="obsidian" className="shrink-0">
+                  <Badge tone="default" className="shrink-0">
                     {proj.stage}
                   </Badge>
-                  <ArrowUpRight className="h-3 w-3 text-[#525866]" aria-hidden="true" />
+                  <ArrowUpRight className="h-3 w-3 text-inkMuted" aria-hidden="true" />
                 </div>
               </div>
 
-              <div className="mt-2.5 flex flex-wrap items-center gap-1.5 text-[11px] text-[#525866]">
+              <div className="mt-2.5 flex flex-wrap items-center gap-1.5 text-[11px] text-inkMuted">
                 {topRole ? (
-                  <span className="max-w-full truncate rounded-full border border-[#E5E7EB] bg-white/80 px-2 py-0.5 font-medium text-[#111318]">
+                  <span className="max-w-full truncate rounded-full border border-border bg-surfaceRaised px-2 py-0.5 font-medium text-ink">
                     {topRole}
                   </span>
                 ) : (
