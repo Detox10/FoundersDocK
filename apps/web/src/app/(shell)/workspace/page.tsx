@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useSearchParams } from 'next/navigation';
+import { LayoutGroup, motion, useReducedMotion } from 'framer-motion';
 import {
   ArrowRight,
   CheckCircle2,
@@ -10,6 +11,7 @@ import {
   FlaskConical,
   FolderGit2,
   FolderKanban,
+  GripVertical,
   History,
   Lock,
   Plus,
@@ -25,14 +27,18 @@ import {
   Badge,
   Button,
   Card,
+  EmptyState,
+  Input,
+  MOTION_SPRING,
   PageHeader,
   StateNotice,
+  Tabs,
+  Textarea,
   WorkspaceCardSkeleton,
 } from '@innovanta/ui';
 import type { JourneyStage } from '@innovanta/types';
-import { CalmReveal, InteractiveBentoCard } from '../../../components/motion/MotionSystem';
+import { CalmReveal } from '../../../components/motion/MotionSystem';
 import { ApiErrorBanner } from '../../../components/ApiErrorBanner';
-import { EmptyStateCard } from '../../../components/EmptyStateCard';
 import { InfoTooltip } from '../../../components/InfoTooltip';
 import { useToast } from '../../../components/ToastProvider';
 import { UserPicker, type PickerUser } from '../../../components/UserPicker';
@@ -102,18 +108,24 @@ interface ContributionEvent {
   timestamp: string;
 }
 
-const TASK_COLUMNS: { status: TaskStatus; label: string; tone: 'neutral' | 'lime' | 'obsidian' | 'success' }[] = [
-  { status: 'TODO', label: 'To Do', tone: 'neutral' },
-  { status: 'IN_PROGRESS', label: 'In Progress', tone: 'lime' },
-  { status: 'IN_REVIEW', label: 'In Review', tone: 'obsidian' },
-  { status: 'DONE', label: 'Done', tone: 'success' },
+const TASK_COLUMNS: {
+  status: TaskStatus;
+  label: string;
+  tone: 'muted' | 'accent' | 'default' | 'proof';
+}[] = [
+  { status: 'TODO', label: 'To Do', tone: 'muted' },
+  { status: 'IN_PROGRESS', label: 'In Progress', tone: 'accent' },
+  { status: 'IN_REVIEW', label: 'In Review', tone: 'default' },
+  { status: 'DONE', label: 'Done', tone: 'proof' },
 ];
 
 function WorkspaceParamWatcher({
   onNew,
+  onImportGithub,
   onProjectId,
 }: {
   onNew: () => void;
+  onImportGithub: () => void;
   onProjectId: (projectId: string) => void;
 }) {
   const searchParams = useSearchParams();
@@ -121,11 +133,14 @@ function WorkspaceParamWatcher({
     if (searchParams.get('new') === '1') {
       onNew();
     }
+    if (searchParams.get('importGithub') === '1') {
+      onImportGithub();
+    }
     const targetProjectId = searchParams.get('projectId')?.trim();
     if (targetProjectId) {
       onProjectId(targetProjectId);
     }
-  }, [searchParams, onNew, onProjectId]);
+  }, [searchParams, onNew, onImportGithub, onProjectId]);
   return null;
 }
 
@@ -138,12 +153,17 @@ const NEXT_TASK_STATUS: Record<TaskStatus, { next: TaskStatus; label: string } |
 
 export default function WorkspacePage() {
   const { pushToast } = useToast();
+  const prefersReduced = useReducedMotion();
+
   const [projects, setProjects] = useState<ProjectSummary[]>([]);
   const [selected, setSelected] = useState<ProjectDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [createOpen, setCreateOpen] = useState(false);
   const [githubImportOpen, setGithubImportOpen] = useState(false);
   const [mobileTaskTab, setMobileTaskTab] = useState<TaskStatus>('TODO');
+
+  const [draggedTaskId, setDraggedTaskId] = useState<string | null>(null);
+  const [dragOverColumn, setDragOverColumn] = useState<TaskStatus | null>(null);
 
   const [creatingProject, setCreatingProject] = useState(false);
   const [addingMember, setAddingMember] = useState(false);
@@ -159,6 +179,10 @@ export default function WorkspacePage() {
 
   const openNewProjectForm = useCallback(() => {
     setCreateOpen(true);
+  }, []);
+
+  const openGithubImportModal = useCallback(() => {
+    setGithubImportOpen(true);
   }, []);
 
   const handleRequestedProjectId = useCallback((projectId: string) => {
@@ -207,6 +231,7 @@ export default function WorkspacePage() {
 
   useEffect(() => {
     void loadProjects();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
@@ -298,7 +323,7 @@ export default function WorkspacePage() {
       pushToast({
         title: `Project "${created.name}" created`,
         description: 'Workspace ready for tasks, milestones, and team members.',
-        tone: 'lime',
+        tone: 'proof',
       });
       await loadProjects(created.id);
     } catch (err) {
@@ -324,7 +349,7 @@ export default function WorkspacePage() {
       pushToast({
         title: 'Task added',
         description: 'Added to the TODO board column.',
-        tone: 'obsidian',
+        tone: 'default',
       });
       await openProject(selected.id);
     } catch (err) {
@@ -336,6 +361,8 @@ export default function WorkspacePage() {
 
   async function handleTaskStatus(taskId: string, status: TaskStatus) {
     if (!selected) return;
+    const existing = selected.tasks.find((t) => t.id === taskId);
+    if (existing?.status === status) return;
     setError(null);
     try {
       await apiFetch(`/projects/${selected.id}/tasks/${taskId}`, {
@@ -344,7 +371,7 @@ export default function WorkspacePage() {
       });
       pushToast({
         title: `Task moved to ${status.replace('_', ' ')}`,
-        tone: status === 'DONE' ? 'lime' : 'obsidian',
+        tone: status === 'DONE' ? 'proof' : 'default',
       });
       await openProject(selected.id);
     } catch (err) {
@@ -368,7 +395,7 @@ export default function WorkspacePage() {
       pushToast({
         title: 'Milestone added',
         description: 'Tracked on your Workspace progress bar.',
-        tone: 'obsidian',
+        tone: 'default',
       });
       await openProject(selected.id);
     } catch (err) {
@@ -388,7 +415,7 @@ export default function WorkspacePage() {
       });
       pushToast({
         title: completed ? 'Milestone completed!' : 'Milestone reopened',
-        tone: completed ? 'lime' : 'obsidian',
+        tone: completed ? 'proof' : 'default',
       });
       await openProject(selected.id);
     } catch (err) {
@@ -480,26 +507,53 @@ export default function WorkspacePage() {
   function renderTaskCard(task: ProjectTaskItem) {
     const nextAction = NEXT_TASK_STATUS[task.status];
     const isActiveProgress = task.status === 'IN_PROGRESS';
+    const isDone = task.status === 'DONE';
+    const isDragging = draggedTaskId === task.id;
+
     return (
-      <div
+      <motion.div
         key={task.id}
-        className={`space-y-2.5 rounded-[20px] border p-3.5 shadow-[0_2px_8px_rgba(17,19,24,0.03)] ${
-          isActiveProgress
-            ? 'border-[#B6E13D] bg-[#C8F352] text-[#111318]'
-            : 'border-[#E6E8EC] bg-white text-[#111318]'
-        }`}
+        layout
+        transition={prefersReduced ? { duration: 0 } : MOTION_SPRING}
       >
-        <div className="space-y-1">
-          <p className="break-words text-sm font-semibold">{task.title}</p>
-          {task.description ? (
-            <p className="line-clamp-2 break-words text-sm text-[#111318]/85">{task.description}</p>
-          ) : null}
-          {task.dueAt ? (
-            <p className="inline-flex items-center gap-1 text-[11px] tabular-nums text-[#111318]/75">
-              <Clock className="h-3 w-3 shrink-0" aria-hidden="true" />
-              Due {new Date(task.dueAt).toLocaleDateString()}
-            </p>
-          ) : null}
+        <div
+          draggable
+          onDragStart={(e) => {
+            setDraggedTaskId(task.id);
+            e.dataTransfer.setData('text/plain', task.id);
+            e.dataTransfer.effectAllowed = 'move';
+          }}
+          onDragEnd={() => {
+            setDraggedTaskId(null);
+            setDragOverColumn(null);
+          }}
+          className={`space-y-2.5 rounded-xl border p-3.5 transition-colors cursor-grab active:cursor-grabbing ${
+            isDragging ? 'opacity-50' : ''
+          } ${
+            isActiveProgress
+              ? 'border-accent/50 bg-accentSoft/40 text-ink'
+              : isDone
+                ? 'border-proof/35 bg-proofSoft/30 text-ink'
+                : 'border-border bg-surface text-ink shadow-card'
+          }`}
+        >
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0 space-y-1">
+            <p className="break-words text-sm font-semibold text-ink">{task.title}</p>
+            {task.description ? (
+              <p className="line-clamp-2 break-words text-xs text-inkMuted">{task.description}</p>
+            ) : null}
+            {task.dueAt ? (
+              <p className="inline-flex items-center gap-1 text-[11px] tabular-nums text-inkMuted">
+                <Clock className="h-3 w-3 shrink-0" aria-hidden="true" />
+                Due {new Date(task.dueAt).toLocaleDateString()}
+              </p>
+            ) : null}
+          </div>
+          <GripVertical
+            className="hidden h-4 w-4 shrink-0 text-inkMuted lg:inline-block"
+            aria-hidden="true"
+          />
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
@@ -507,7 +561,7 @@ export default function WorkspacePage() {
             aria-label={`Status for ${task.title}`}
             value={task.status}
             onChange={(e) => void handleTaskStatus(task.id, e.target.value as TaskStatus)}
-            className="min-h-[36px] rounded-full border border-[#E2E5EB] bg-white px-2.5 py-1 text-xs font-medium text-[#111318]"
+            className="min-h-[34px] rounded-full border border-border bg-surface px-2.5 py-1 text-xs font-medium text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
           >
             <option value="TODO">TODO</option>
             <option value="IN_PROGRESS">IN_PROGRESS</option>
@@ -525,20 +579,26 @@ export default function WorkspacePage() {
               <ArrowRight className="h-3 w-3" aria-hidden="true" />
             </Button>
           ) : (
-            <Badge tone="success" dot>
+            <Badge tone="proof" dot>
               Done
             </Badge>
           )}
         </div>
-      </div>
+        </div>
+      </motion.div>
     );
   }
 
   return (
     <div className="space-y-4">
       <Suspense fallback={null}>
-        <WorkspaceParamWatcher onNew={openNewProjectForm} onProjectId={handleRequestedProjectId} />
+        <WorkspaceParamWatcher
+          onNew={openNewProjectForm}
+          onImportGithub={openGithubImportModal}
+          onProjectId={handleRequestedProjectId}
+        />
       </Suspense>
+
       <PageHeader
         title="Project Workspace"
         description="Coordinate builders, manage tasks on a 4-stage board, monitor milestones, and audit live project history."
@@ -546,30 +606,31 @@ export default function WorkspacePage() {
           selected ? (
             <div className="flex flex-wrap items-center gap-1.5">
               {selected.members.length > 0 ? (
-                <Badge tone="obsidian" dot>
+                <Badge tone="default" dot>
                   {selected.members.length} {selected.members.length === 1 ? 'Member' : 'Members'}
                 </Badge>
               ) : null}
               {selected.tasks.length > 0 ? (
-                <Badge tone="neutral" dot>
+                <Badge tone="muted" dot>
                   {selected.tasks.length} {selected.tasks.length === 1 ? 'Task' : 'Tasks'}
                 </Badge>
               ) : null}
               {selected.milestones.length > 0 ? (
-                <Badge tone="lime" dot>
-                  {selected.milestones.length} {selected.milestones.length === 1 ? 'Milestone' : 'Milestones'}
+                <Badge tone="accent" dot>
+                  {selected.milestones.length}{' '}
+                  {selected.milestones.length === 1 ? 'Milestone' : 'Milestones'}
                 </Badge>
               ) : null}
               {selected.members.length === 0 &&
               selected.tasks.length === 0 &&
               selected.milestones.length === 0 ? (
-                <Badge tone="obsidian" dot>
+                <Badge tone="default" dot>
                   {selected.stage}
                 </Badge>
               ) : null}
             </div>
           ) : (
-            <Badge tone="obsidian" dot>
+            <Badge tone="default" dot>
               BUILD
             </Badge>
           )
@@ -615,7 +676,7 @@ export default function WorkspacePage() {
       {showCreatePanel ? (
         <Card id="create-project-panel" className="space-y-4">
           <div className="flex items-center justify-between gap-2">
-            <h2 className="text-base font-semibold text-[#111318]">Create a project</h2>
+            <h2 className="text-base font-semibold text-ink">Create a project</h2>
             {projects.length > 0 ? (
               <Button size="sm" variant="ghost" onClick={() => setCreateOpen(false)}>
                 Close
@@ -624,44 +685,45 @@ export default function WorkspacePage() {
           </div>
           <form onSubmit={handleCreateProject} className="space-y-3">
             <div className="grid gap-3 sm:grid-cols-2">
-              <input
+              <Input
                 type="text"
                 required
                 minLength={2}
                 disabled={creatingProject}
                 placeholder="Project name"
+                aria-label="Project name"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                className="min-w-0 rounded-2xl border border-[#E2E5EB] bg-[#F5F6F8]/60 px-3.5 py-2 text-sm disabled:opacity-60"
               />
-              <input
+              <Input
                 type="text"
                 required
                 disabled={creatingProject}
                 pattern="^[a-z0-9-]+$"
                 placeholder="slug-lowercase-hyphens"
+                aria-label="Project slug"
                 value={slug}
                 onChange={(e) => setSlug(e.target.value)}
-                className="min-w-0 rounded-2xl border border-[#E2E5EB] bg-[#F5F6F8]/60 px-3.5 py-2 text-sm disabled:opacity-60"
               />
             </div>
-            <textarea
+            <Textarea
               required
               minLength={10}
               rows={2}
               disabled={creatingProject}
               placeholder="Project description and goals..."
+              aria-label="Project description"
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              className="w-full rounded-2xl border border-[#E2E5EB] bg-[#F5F6F8]/60 px-3.5 py-2 text-sm disabled:opacity-60"
             />
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <label className="flex min-h-[38px] items-center gap-2 text-sm text-[#111318]">
+              <label className="flex min-h-[38px] items-center gap-2 text-sm text-ink">
                 <input
                   type="checkbox"
                   checked={isPrivate}
                   disabled={creatingProject}
                   onChange={(e) => setIsPrivate(e.target.checked)}
+                  className="h-4 w-4 rounded border-borderStrong accent-[var(--color-accent)]"
                 />
                 Private project (visible only to members)
               </label>
@@ -681,10 +743,10 @@ export default function WorkspacePage() {
           <WorkspaceCardSkeleton />
         </div>
       ) : projects.length === 0 ? (
-        <EmptyStateCard
+        <EmptyState
           variant="workspace"
           title="No projects yet"
-          description="Create your first project workspace above to invite collaborators, track tasks, and ship verified updates."
+          description="Create your first project workspace above or import a GitHub repository to invite collaborators, track tasks, and ship verified updates."
           action={
             <Button size="sm" variant="primary" onClick={() => setCreateOpen(true)}>
               Create Project
@@ -696,8 +758,8 @@ export default function WorkspacePage() {
           <Card className="space-y-3 p-4">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div className="flex items-center gap-2">
-                <FolderKanban className="h-4 w-4 text-[#111318]" aria-hidden="true" />
-                <span className="text-sm font-semibold text-[#111318]">
+                <FolderKanban className="h-4 w-4 text-accentText" aria-hidden="true" />
+                <span className="text-sm font-semibold text-ink">
                   Workspaces ({projects.length})
                 </span>
               </div>
@@ -707,7 +769,7 @@ export default function WorkspacePage() {
                 onChange={(e) => {
                   if (e.target.value) void openProject(e.target.value);
                 }}
-                className="min-h-[38px] w-full rounded-full border border-[#E2E5EB] bg-[#F5F6F8] px-4 py-1.5 text-sm sm:w-72"
+                className="min-h-[38px] w-full rounded-lg border border-border bg-surfaceRaised px-3.5 py-1.5 text-sm text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:w-72"
               >
                 {projects.map((p) => (
                   <option key={p.id} value={p.id}>
@@ -722,19 +784,17 @@ export default function WorkspacePage() {
                 const isSelected = selected?.id === p.id;
                 return (
                   <CalmReveal key={p.id} delay={Math.min(idx * 0.02, 0.1)}>
-                    <InteractiveBentoCard>
-                    <div
-                      className={`flex items-center justify-between gap-3 rounded-2xl border p-3 transition-colors ${
-                        isSelected
-                          ? 'border-[#111318] bg-[#111318] text-white'
-                          : 'border-[#E6E8EC] bg-[#F5F6F8]/70 text-[#111318] hover:border-[#111318]/25'
-                      }`}
+                    <Card
+                      interactive
+                      spotlight
+                      tone={isSelected ? 'accent' : 'raised'}
+                      className="flex items-center justify-between gap-3 p-3"
                     >
                       <div className="min-w-0 flex-1">
-                        <h3 className="truncate text-sm font-semibold">{p.name}</h3>
+                        <h3 className="truncate text-sm font-semibold text-ink">{p.name}</h3>
                         <p
                           className={`truncate font-mono text-[11px] ${
-                            isSelected ? 'text-[#C8F352]' : 'text-[#4B5563]'
+                            isSelected ? 'text-accentText' : 'text-inkMuted'
                           }`}
                         >
                           /{p.slug}
@@ -742,13 +802,12 @@ export default function WorkspacePage() {
                       </div>
                       <Button
                         size="sm"
-                        variant={isSelected ? 'accent' : 'secondary'}
+                        variant={isSelected ? 'primary' : 'secondary'}
                         onClick={() => void openProject(p.id)}
                       >
                         {isSelected ? 'Active' : 'Open'}
                       </Button>
-                    </div>
-                    </InteractiveBentoCard>
+                    </Card>
                   </CalmReveal>
                 );
               })}
@@ -759,17 +818,17 @@ export default function WorkspacePage() {
             <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
               {/* Main Column */}
               <div className="min-w-0 space-y-6">
-                {/* Executive Project Overview Card */}
+                {/* Project Overview & Milestones */}
                 <Card className="space-y-5">
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div className="min-w-0 space-y-1.5">
                       <div className="flex flex-wrap items-center gap-2">
-                        <h2 className="break-words text-xl font-semibold tracking-tight text-[#111318]">
+                        <h2 className="break-words text-xl font-semibold tracking-tight text-ink">
                           {selected.name}
                         </h2>
-                        <Badge tone="obsidian">{selected.stage}</Badge>
-                        <Badge tone="neutral">{selected.status}</Badge>
-                        <Badge tone={selected.isPrivate ? 'warning' : 'blue'}>
+                        <Badge tone="default">{selected.stage}</Badge>
+                        <Badge tone="muted">{selected.status}</Badge>
+                        <Badge tone={selected.isPrivate ? 'warning' : 'accent'}>
                           {selected.isPrivate ? (
                             <>
                               <Lock className="h-3 w-3" aria-hidden="true" />
@@ -783,22 +842,24 @@ export default function WorkspacePage() {
                           )}
                         </Badge>
                       </div>
-                      <p className="break-words text-sm leading-relaxed text-[#4B5563]">
+                      <p className="break-words text-sm leading-relaxed text-inkMuted">
                         {selected.description}
                       </p>
                     </div>
                   </div>
 
-                  {/* Segmented Lime / Obsidian Milestone Progress Bar */}
-                  <div className="space-y-3 rounded-2xl border border-[#E5E7EB] bg-[#F5F6F8]/80 p-4">
+                  {/* Milestone Progress Bar */}
+                  <div className="space-y-3 rounded-xl border border-border bg-surfaceRaised p-4">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex items-center gap-2">
-                        <CheckCircle2 className="h-4 w-4 text-[#111318]" aria-hidden="true" />
-                        <h3 className="text-sm font-semibold text-[#111318]">
-                          Milestone Progress
-                        </h3>
+                        <CheckCircle2 className="h-4 w-4 text-proofText" aria-hidden="true" />
+                        <h3 className="text-sm font-semibold text-ink">Milestone Progress</h3>
                       </div>
-                      <Badge tone="lime" dot className="tabular-nums">
+                      <Badge
+                        tone={milestoneStats.percent === 100 ? 'proof' : 'accent'}
+                        dot
+                        className="tabular-nums"
+                      >
                         {milestoneStats.percent}% complete
                       </Badge>
                     </div>
@@ -809,29 +870,33 @@ export default function WorkspacePage() {
                       aria-valuemin={0}
                       aria-valuemax={100}
                       aria-valuenow={milestoneStats.percent}
-                      className="h-3 w-full overflow-hidden rounded-full bg-[#111318]/10 p-0.5"
+                      className="h-2.5 w-full overflow-hidden rounded-full bg-surface p-0.5 ring-1 ring-border"
                     >
                       <div
-                        className="h-full rounded-full bg-[#111318] transition-all duration-300"
+                        className={`h-full rounded-full transition-all duration-300 ${
+                          milestoneStats.percent === 100 ? 'bg-proof' : 'bg-accentSolid'
+                        }`}
                         style={{ width: `${milestoneStats.percent}%` }}
                       />
                     </div>
-                    <p className="text-xs tabular-nums text-[#4B5563]">
+                    <p className="text-xs tabular-nums text-inkMuted">
                       {milestoneStats.total === 0
                         ? '0% — Add your first milestone below to track project delivery.'
                         : `${milestoneStats.completed} of ${milestoneStats.total} milestones completed`}
                     </p>
 
                     <form onSubmit={handleCreateMilestone} className="flex flex-col gap-2 pt-1 sm:flex-row">
-                      <input
-                        type="text"
-                        required
-                        disabled={addingMilestone}
-                        placeholder="New milestone..."
-                        value={milestoneTitle}
-                        onChange={(e) => setMilestoneTitle(e.target.value)}
-                        className="w-full min-w-0 rounded-full border border-[#E2E5EB] bg-white px-4 py-1.5 text-sm disabled:opacity-60 sm:flex-1"
-                      />
+                      <div className="min-w-0 sm:flex-1">
+                        <Input
+                          type="text"
+                          required
+                          disabled={addingMilestone}
+                          placeholder="New milestone..."
+                          aria-label="New milestone title"
+                          value={milestoneTitle}
+                          onChange={(e) => setMilestoneTitle(e.target.value)}
+                        />
+                      </div>
                       <Button type="submit" size="sm" disabled={addingMilestone}>
                         {addingMilestone ? 'Adding...' : 'Add milestone'}
                       </Button>
@@ -842,24 +907,24 @@ export default function WorkspacePage() {
                         {selected.milestones.map((m) => (
                           <li
                             key={m.id}
-                            className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#E6E8EC] bg-white px-3.5 py-2 text-sm"
+                            className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-surface px-3.5 py-2 text-sm"
                           >
                             <div className="min-w-0 flex-1">
                               <span
                                 className={`block break-words font-medium ${
                                   m.completedAt
-                                    ? 'text-[#6B7280] line-through'
-                                    : 'text-[#111318]'
+                                    ? 'text-inkMuted line-through'
+                                    : 'text-ink'
                                 }`}
                               >
                                 {m.title}
                               </span>
                               {m.completedAt ? (
-                                <span className="text-[11px] font-medium text-emerald-700">
+                                <span className="text-[11px] font-medium text-proofText">
                                   Completed {new Date(m.completedAt).toLocaleDateString()}
                                 </span>
                               ) : m.dueAt ? (
-                                <span className="text-[11px] text-[#4B5563]">
+                                <span className="text-[11px] text-inkMuted">
                                   Due {new Date(m.dueAt).toLocaleDateString()}
                                 </span>
                               ) : null}
@@ -878,28 +943,30 @@ export default function WorkspacePage() {
                   </div>
                 </Card>
 
-                {/* Bento 4-Column Task Board */}
+                {/* 4-Column Task Board with HTML5 Drag & Drop + Framer Motion layout */}
                 <Card className="space-y-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
-                      <h3 className="text-base font-semibold text-[#111318]">Task Board</h3>
-                      <p className="text-xs text-[#4B5563]">
-                        Active In Progress items highlight cleanly in lime; progress items with one click.
+                      <h3 className="text-base font-semibold text-ink">Task Board</h3>
+                      <p className="text-xs text-inkMuted">
+                        Drag cards between columns, or use the status selector for keyboard/touch moves.
                       </p>
                     </div>
-                    <Badge tone="obsidian">{selected.tasks.length} tasks</Badge>
+                    <Badge tone="default">{selected.tasks.length} tasks</Badge>
                   </div>
 
                   <form onSubmit={handleCreateTask} className="flex flex-col gap-2 sm:flex-row">
-                    <input
-                      type="text"
-                      required
-                      disabled={addingTask}
-                      placeholder="New task title..."
-                      value={taskTitle}
-                      onChange={(e) => setTaskTitle(e.target.value)}
-                      className="w-full min-w-0 rounded-full border border-[#E2E5EB] bg-[#F5F6F8]/70 px-4 py-2 text-sm disabled:opacity-60 sm:flex-1"
-                    />
+                    <div className="min-w-0 sm:flex-1">
+                      <Input
+                        type="text"
+                        required
+                        disabled={addingTask}
+                        placeholder="New task title..."
+                        aria-label="New task title"
+                        value={taskTitle}
+                        onChange={(e) => setTaskTitle(e.target.value)}
+                      />
+                    </div>
                     <Button type="submit" size="sm" disabled={addingTask}>
                       {addingTask ? 'Adding...' : 'Add task'}
                     </Button>
@@ -907,37 +974,23 @@ export default function WorkspacePage() {
 
                   {/* Mobile status tabs */}
                   <div className="space-y-3 lg:hidden">
-                    <div
-                      role="tablist"
-                      aria-label="Task status columns"
-                      className="grid grid-cols-2 gap-1.5 rounded-2xl border border-[#E5E7EB] bg-[#F5F6F8] p-1"
-                    >
-                      {TASK_COLUMNS.map(({ status, label }) => {
-                        const active = mobileTaskTab === status;
-                        const count = tasksByStatus[status].length;
-                        return (
-                          <button
-                            key={status}
-                            type="button"
-                            role="tab"
-                            aria-selected={active}
-                            onClick={() => setMobileTaskTab(status)}
-                            className={`min-h-[38px] rounded-full px-2 py-1.5 text-xs font-medium transition-colors ${
-                              active
-                                ? 'bg-[#111318] text-white shadow-sm'
-                                : 'text-[#4B5563] hover:text-[#111318]'
-                            }`}
-                          >
-                            {label} ({count})
-                          </button>
-                        );
-                      })}
-                    </div>
+                    <Tabs
+                      layoutId="workspace-mobile-task-tabs"
+                      ariaLabel="Task status columns"
+                      activeId={mobileTaskTab}
+                      onChange={(id) => setMobileTaskTab(id as TaskStatus)}
+                      tabs={TASK_COLUMNS.map(({ status, label }) => ({
+                        id: status,
+                        label: `${label} (${tasksByStatus[status].length})`,
+                      }))}
+                    />
                     <div className="space-y-2.5">
                       {tasksByStatus[mobileTaskTab].length === 0 ? (
-                        <p className="rounded-2xl border border-dashed border-[#E5E7EB] p-4 text-center text-xs text-[#4B5563]">
-                          No tasks in {mobileTaskTab}.
-                        </p>
+                        <EmptyState
+                          variant="workspace"
+                          title={`No tasks in ${mobileTaskTab.replace('_', ' ')}`}
+                          description="Add a task above or move an item from another column."
+                        />
                       ) : (
                         tasksByStatus[mobileTaskTab].map((task) => renderTaskCard(task))
                       )}
@@ -945,42 +998,69 @@ export default function WorkspacePage() {
                   </div>
 
                   {/* Desktop 4-column Task Board */}
-                  <div className="hidden gap-3.5 lg:grid lg:grid-cols-4">
-                    {TASK_COLUMNS.map(({ status, label, tone }) => (
-                      <div
-                        key={status}
-                        className="flex min-w-0 flex-col gap-2.5 rounded-[22px] border border-[#E5E7EB] bg-[#F5F6F8] p-3"
-                      >
-                        <div className="flex items-center justify-between gap-2 px-1">
-                          <span className="text-xs font-semibold tracking-wide text-[#111318] uppercase">
-                            {label}
-                          </span>
-                          <Badge tone={tone}>{tasksByStatus[status].length}</Badge>
-                        </div>
-                        {tasksByStatus[status].length === 0 ? (
-                          <p className="rounded-2xl border border-dashed border-[#D1D5DB] bg-white/70 p-3 text-center text-xs text-[#6B7280]">
-                            Empty
-                          </p>
-                        ) : (
-                          <div className="space-y-2.5">
-                            {tasksByStatus[status].map((task) => renderTaskCard(task))}
+                  <LayoutGroup id="workspace-task-board">
+                    <div className="hidden gap-3.5 lg:grid lg:grid-cols-4">
+                      {TASK_COLUMNS.map(({ status, label, tone }) => {
+                        const isDropTarget = dragOverColumn === status;
+                        return (
+                          <div
+                            key={status}
+                            aria-label={`${label} column`}
+                            onDragOver={(e) => {
+                              e.preventDefault();
+                              if (dragOverColumn !== status) setDragOverColumn(status);
+                            }}
+                            onDragLeave={() => {
+                              if (dragOverColumn === status) setDragOverColumn(null);
+                            }}
+                            onDrop={(e) => {
+                              e.preventDefault();
+                              const idFromData = e.dataTransfer?.getData('text/plain');
+                              const taskId = idFromData || draggedTaskId;
+                              setDraggedTaskId(null);
+                              setDragOverColumn(null);
+                              if (taskId) {
+                                void handleTaskStatus(taskId, status);
+                              }
+                            }}
+                            className={`flex min-h-[200px] min-w-0 flex-col gap-2.5 rounded-xl border p-3 transition-colors ${
+                              isDropTarget
+                                ? 'border-accent bg-accentSoft/30 ring-1 ring-accent'
+                                : 'border-border bg-surfaceRaised'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between gap-2 px-1">
+                              <span className="text-xs font-semibold uppercase tracking-wide text-ink">
+                                {label}
+                              </span>
+                              <Badge tone={tone}>{tasksByStatus[status].length}</Badge>
+                            </div>
+                            {tasksByStatus[status].length === 0 ? (
+                              <div className="flex flex-1 items-center justify-center rounded-lg border border-dashed border-borderStrong bg-surface/60 p-3 text-center text-xs text-inkMuted">
+                                Drop card here
+                              </div>
+                            ) : (
+                              <div className="space-y-2.5">
+                                {tasksByStatus[status].map((task) => renderTaskCard(task))}
+                              </div>
+                            )}
                           </div>
-                        )}
-                      </div>
-                    ))}
-                  </div>
+                        );
+                      })}
+                    </div>
+                  </LayoutGroup>
                 </Card>
 
-                {/* Connected Updates Because of Feedback Timeline & Inbox */}
-                <Card className="fdk-card-surface space-y-4">
+                {/* Updates Because of Feedback (Found -> Fixed -> Verified Vertical Timeline) */}
+                <Card className="space-y-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
-                      <span className="inline-flex h-8 w-8 items-center justify-center rounded-2xl bg-[#111318] text-[#C8F352]">
+                      <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-border bg-accentSoft text-accentText">
                         <FlaskConical className="h-4 w-4" aria-hidden="true" />
                       </span>
                       <div>
                         <div className="flex flex-wrap items-center gap-1.5">
-                          <h3 className="text-base font-semibold text-[#111318]">
+                          <h3 className="text-base font-semibold text-ink">
                             Updates Because of Feedback
                           </h3>
                           <InfoTooltip
@@ -989,7 +1069,7 @@ export default function WorkspacePage() {
                             tip="Tip: Every completed loop builds customer & investor trust."
                           />
                         </div>
-                        <p className="text-xs text-[#525866]">
+                        <p className="text-xs text-inkMuted">
                           Trace shipped updates back to real user feedback without coding jargon.
                         </p>
                       </div>
@@ -997,7 +1077,9 @@ export default function WorkspacePage() {
                     <div className="flex flex-wrap items-center gap-2">
                       {feedbackDetail ?? projectCampaigns[0] ? (
                         <span className="inline-flex items-center gap-1.5">
-                          <Link href={`/report/${encodeURIComponent((feedbackDetail ?? projectCampaigns[0])!.id)}`}>
+                          <Link
+                            href={`/report/${encodeURIComponent((feedbackDetail ?? projectCampaigns[0])!.id)}`}
+                          >
                             <Button size="sm" variant="secondary">
                               View Validation Report
                             </Button>
@@ -1010,7 +1092,7 @@ export default function WorkspacePage() {
                       ) : null}
                       <Link
                         href="/validate"
-                        className="inline-flex min-h-[34px] items-center gap-1 rounded-full border border-[#E5E7EB] bg-[#F6F7F8] px-3 text-xs font-medium text-[#111318] hover:bg-[#EEF0F4]"
+                        className="inline-flex min-h-[34px] items-center gap-1 rounded-full border border-border bg-surfaceRaised px-3 text-xs font-medium text-ink transition-colors hover:border-borderStrong"
                       >
                         <span>Open Validation Lab</span>
                         <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -1024,25 +1106,22 @@ export default function WorkspacePage() {
                     projectCampaigns.length === 0 ||
                     (feedbackDetail.improvements.length === 0 &&
                       feedbackDetail.submissions.length === 0) ? (
-                    <div className="flex flex-col items-start justify-between gap-3 rounded-2xl border border-[#E5E7EB] bg-[#F6F7F8] p-4 sm:flex-row sm:items-center">
-                      <div className="space-y-0.5">
-                        <p className="text-sm font-semibold text-[#111318]">
-                          No test feedback updates yet
-                        </p>
-                        <p className="text-sm text-[#525866]">
-                          Launch a sprint in Validation Lab to collect structured findings and verify shipped fixes.
-                        </p>
-                      </div>
-                      <Link href="/validate?launch=1" className="shrink-0">
-                        <Button size="sm" variant="primary">
-                          <span>+ Launch Sprint</span>
-                        </Button>
-                      </Link>
-                    </div>
+                    <EmptyState
+                      variant="sprint"
+                      title="No test feedback updates yet"
+                      description="Launch a sprint in Validation Lab to collect structured findings and verify shipped fixes."
+                      action={
+                        <Link href="/validate?launch=1">
+                          <Button size="sm" variant="primary">
+                            + Launch Sprint
+                          </Button>
+                        </Link>
+                      }
+                    />
                   ) : (
                     <div className="space-y-5">
                       {feedbackDetail.improvements.length > 0 ? (
-                        <ol className="relative ml-2 space-y-4 border-l-2 border-[#E5E7EB] pl-5">
+                        <ol className="relative ml-2 space-y-4 border-l-2 border-border pl-5">
                           {feedbackDetail.improvements.map((imp) => {
                             const safeRelease = safeExternalUrl(imp.releaseUrl);
                             const testerHandle = imp.submission?.tester.profile?.username
@@ -1054,43 +1133,43 @@ export default function WorkspacePage() {
                               <li key={imp.id} className="relative space-y-2">
                                 <span
                                   aria-hidden="true"
-                                  className={`absolute -left-[27px] top-1.5 h-3 w-3 rounded-full border-2 border-white ${
-                                    isVerified ? 'bg-[#C8F352]' : 'bg-[#111318]'
+                                  className={`absolute -left-[27px] top-1.5 h-3 w-3 rounded-full border-2 border-surface ${
+                                    isVerified ? 'bg-proof' : 'bg-accentSolid'
                                   }`}
                                 />
-                                <div className="space-y-3 rounded-2xl border border-[#E5E7EB] bg-[#F6F7F8] p-4">
+                                <div className="space-y-3 rounded-xl border border-border bg-surfaceRaised p-4">
                                   {/* 3-Step Visual Progression Rail: 1. Found -> 2. Fixed -> 3. Verified */}
                                   <div
                                     aria-label="Feedback resolution lifecycle"
                                     className="flex flex-wrap items-center gap-1.5"
                                   >
                                     <span
-                                      className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold ${
+                                      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold ${
                                         imp.submission
-                                          ? 'border border-[#111318]/20 bg-white text-[#111318]'
-                                          : 'border border-[#E5E7EB] bg-white/70 text-[#525866]'
+                                          ? 'border-borderStrong bg-surface text-ink'
+                                          : 'border-border bg-surface text-inkMuted'
                                       }`}
                                     >
-                                      <span className="h-1.5 w-1.5 rounded-full bg-[#111318]" />
+                                      <span className="h-1.5 w-1.5 rounded-full bg-ink" />
                                       1. Found
                                     </span>
                                     <ArrowRight
-                                      className="h-3 w-3 shrink-0 text-[#525866]"
+                                      className="h-3 w-3 shrink-0 text-inkMuted"
                                       aria-hidden="true"
                                     />
-                                    <span className="inline-flex items-center gap-1.5 rounded-full bg-[#111318] px-2.5 py-1 text-xs font-semibold text-white">
-                                      <span className="h-1.5 w-1.5 rounded-full bg-[#C8F352]" />
+                                    <span className="inline-flex items-center gap-1.5 rounded-full bg-accentSolid px-2.5 py-1 text-xs font-semibold text-accentFg">
+                                      <span className="h-1.5 w-1.5 rounded-full bg-surface" />
                                       2. Fixed
                                     </span>
                                     <ArrowRight
-                                      className="h-3 w-3 shrink-0 text-[#525866]"
+                                      className="h-3 w-3 shrink-0 text-inkMuted"
                                       aria-hidden="true"
                                     />
                                     <span
                                       className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold ${
                                         isVerified
-                                          ? 'bg-[#C8F352] text-[#111318]'
-                                          : 'border border-dashed border-[#CBD5E1] bg-white text-[#525866]'
+                                          ? 'bg-proofSoft text-proofText'
+                                          : 'border border-dashed border-borderStrong bg-surface text-inkMuted'
                                       }`}
                                     >
                                       {isVerified ? '3. Verified (+5 Rep)' : '3. Awaiting Retest'}
@@ -1099,29 +1178,29 @@ export default function WorkspacePage() {
 
                                   <div className="flex flex-wrap items-start justify-between gap-2">
                                     <div className="min-w-0">
-                                      <p className="text-sm font-semibold text-[#111318]">
-                                        {imp.title}
-                                      </p>
-                                      <p className="text-xs tabular-nums text-[#525866]">
+                                      <p className="text-sm font-semibold text-ink">{imp.title}</p>
+                                      <p className="text-xs tabular-nums text-inkMuted">
                                         Shipped {new Date(imp.shippedAt).toLocaleDateString()}
                                         {testerHandle ? ` · Reported by ${testerHandle}` : ''}
                                       </p>
                                     </div>
-                                    <Badge tone={isVerified ? 'lime' : 'neutral'} dot>
+                                    <Badge tone={isVerified ? 'proof' : 'muted'} dot>
                                       {isVerified ? 'Verified' : 'Fixed · Pending Retest'}
                                     </Badge>
                                   </div>
 
-                                  <p className="line-clamp-3 break-words text-sm leading-relaxed text-[#525866]">
+                                  <p className="line-clamp-3 break-words text-sm leading-relaxed text-inkMuted">
                                     {imp.description}
                                   </p>
 
                                   {imp.submission ? (
-                                    <div className="rounded-xl border border-[#E5E7EB] bg-white px-3.5 py-2.5 text-sm leading-relaxed text-[#111318]">
+                                    <div className="rounded-lg border border-border bg-surface px-3.5 py-2.5 text-sm leading-relaxed text-ink">
                                       <span className="font-semibold">
                                         1. Found{testerHandle ? ` (${testerHandle})` : ''}:
                                       </span>{' '}
-                                      <span className="line-clamp-2">{imp.submission.findings}</span>
+                                      <span className="line-clamp-2 text-inkMuted">
+                                        {imp.submission.findings}
+                                      </span>
                                     </div>
                                   ) : null}
 
@@ -1130,7 +1209,7 @@ export default function WorkspacePage() {
                                       href={safeRelease}
                                       target="_blank"
                                       rel="noopener noreferrer nofollow"
-                                      className="inline-flex items-center gap-1 text-xs font-medium text-[#111318] hover:underline"
+                                      className="inline-flex items-center gap-1 text-xs font-medium text-accentText hover:underline"
                                     >
                                       <span>Release Evidence</span>
                                       <ArrowRight className="h-3 w-3" aria-hidden="true" />
@@ -1144,14 +1223,14 @@ export default function WorkspacePage() {
                       ) : null}
 
                       {feedbackDetail.submissions.length > 0 ? (
-                        <div className="space-y-2 border-t border-[#E5E7EB] pt-4">
+                        <div className="space-y-2 border-t border-border pt-4">
                           <div className="flex items-center justify-between gap-2">
-                            <p className="text-xs font-semibold tracking-wider text-[#525866] uppercase">
+                            <p className="text-xs font-semibold uppercase tracking-wider text-inkMuted">
                               Feedback Inbox ({feedbackDetail.submissions.length})
                             </p>
                             <Link
                               href="/validate"
-                              className="text-xs font-semibold text-[#111318] hover:underline"
+                              className="text-xs font-semibold text-accentText hover:underline"
                             >
                               Review in Test Lab →
                             </Link>
@@ -1164,20 +1243,20 @@ export default function WorkspacePage() {
                               return (
                                 <li
                                   key={sub.id}
-                                  className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#E5E7EB] bg-white px-3.5 py-2.5 text-xs"
+                                  className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-surface px-3.5 py-2.5 text-xs"
                                 >
                                   <div className="min-w-0">
-                                    <p className="truncate font-medium text-[#111318]">
+                                    <p className="truncate font-medium text-ink">
                                       {sub.findings}
                                     </p>
-                                    <p className="text-[11px] text-[#525866]">
+                                    <p className="text-[11px] text-inkMuted">
                                       {handle}
                                       {sub.mission ? ` · ${sub.mission.title}` : ''}
                                     </p>
                                   </div>
                                   <div className="flex shrink-0 items-center gap-1.5">
-                                    <Badge tone="neutral">{sub.severity}</Badge>
-                                    <Badge tone={sub.status === 'HELPFUL' ? 'lime' : 'obsidian'}>
+                                    <Badge tone="muted">{sub.severity}</Badge>
+                                    <Badge tone={sub.status === 'HELPFUL' ? 'proof' : 'default'}>
                                       {sub.status}
                                     </Badge>
                                   </div>
@@ -1192,59 +1271,57 @@ export default function WorkspacePage() {
                 </Card>
               </div>
 
-              {/* Right Rail: Dark Obsidian Workspace Summary + Collaborator Roster + History */}
+              {/* Right Rail: Workspace Summary, Roster & Project History Timeline */}
               <aside aria-label="Workspace Summary and Team" className="min-w-0 space-y-5">
-                <Card tone="obsidian" className="space-y-5">
+                <Card tone="raised" className="space-y-5">
                   <div className="flex items-center justify-between gap-2">
-                    <h3 className="text-base font-semibold text-white">Workspace Summary</h3>
-                    <Badge tone="lime" dot>
+                    <h3 className="text-base font-semibold text-ink">Workspace Summary</h3>
+                    <Badge tone="accent" dot>
                       {selected.stage}
                     </Badge>
                   </div>
 
                   <div className="grid grid-cols-3 gap-2 text-center">
-                    <div className="rounded-2xl border border-white/10 bg-[#1B1F27] p-2.5">
-                      <p className="text-lg font-semibold tabular-nums text-[#C8F352]">
+                    <div className="rounded-lg border border-border bg-surface p-2.5">
+                      <p className="text-lg font-semibold tabular-nums text-proofText">
                         {milestoneStats.percent}%
                       </p>
-                      <p className="text-[10px] text-slate-300">Delivered</p>
+                      <p className="text-[10px] text-inkMuted">Delivered</p>
                     </div>
-                    <div className="rounded-2xl border border-white/10 bg-[#1B1F27] p-2.5">
-                      <p className="text-lg font-semibold tabular-nums text-white">
+                    <div className="rounded-lg border border-border bg-surface p-2.5">
+                      <p className="text-lg font-semibold tabular-nums text-ink">
                         {selected.members.length}
                       </p>
-                      <p className="text-[10px] text-slate-300">Builders</p>
+                      <p className="text-[10px] text-inkMuted">Builders</p>
                     </div>
-                    <div className="rounded-2xl border border-white/10 bg-[#1B1F27] p-2.5">
-                      <p className="text-lg font-semibold tabular-nums text-white">
+                    <div className="rounded-lg border border-border bg-surface p-2.5">
+                      <p className="text-lg font-semibold tabular-nums text-ink">
                         {tasksByStatus.DONE.length}/{selected.tasks.length}
                       </p>
-                      <p className="text-[10px] text-slate-300">Tasks Done</p>
+                      <p className="text-[10px] text-inkMuted">Tasks Done</p>
                     </div>
                   </div>
 
                   <div className="space-y-2.5">
-                    <div className="flex items-center justify-between">
-                      <h4 className="inline-flex items-center gap-1.5 text-xs font-semibold text-white">
-                        <Users className="h-3.5 w-3.5 text-[#C8F352]" aria-hidden="true" />
-                        Team members ({selected.members.length})
-                      </h4>
-                    </div>
+                    <h4 className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink">
+                      <Users className="h-3.5 w-3.5 text-accentText" aria-hidden="true" />
+                      Team members ({selected.members.length})
+                    </h4>
 
                     <ul className="space-y-2">
                       {selected.members.map((m) => (
                         <li
                           key={m.id}
-                          className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-white/10 bg-[#1B1F27] px-3 py-2"
+                          className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-surface px-3 py-2"
                         >
                           <div className="flex min-w-0 items-center gap-2">
                             <Avatar name={m.user.profile?.displayName ?? 'Member'} size="sm" />
                             <div className="min-w-0">
-                              <p className="truncate text-xs font-medium text-white">
+                              <p className="truncate text-xs font-medium text-ink">
                                 {m.user.profile?.displayName ?? 'Member'}
                               </p>
                               {m.user.profile?.headline ? (
-                                <p className="truncate text-[11px] text-slate-300">
+                                <p className="truncate text-[11px] text-inkMuted">
                                   {m.user.profile.headline}
                                 </p>
                               ) : null}
@@ -1252,12 +1329,11 @@ export default function WorkspacePage() {
                           </div>
 
                           <div className="flex items-center gap-1.5">
-                            <Badge tone={m.role === 'OWNER' ? 'lime' : 'neutral'}>{m.role}</Badge>
+                            <Badge tone={m.role === 'OWNER' ? 'accent' : 'muted'}>{m.role}</Badge>
                             {m.role !== 'OWNER' ? (
                               <Button
                                 size="sm"
-                                variant="ghost"
-                                className="text-red-300 hover:bg-red-950/50 hover:text-red-200"
+                                variant="danger"
                                 onClick={async () => {
                                   try {
                                     await apiFetch(`/projects/${selected.id}/members/${m.userId}`, {
@@ -1278,7 +1354,6 @@ export default function WorkspacePage() {
                     </ul>
                   </div>
 
-                  {/* Clean nested white card so UserPicker remains high-contrast */}
                   <form
                     onSubmit={async (e) => {
                       e.preventDefault();
@@ -1297,7 +1372,7 @@ export default function WorkspacePage() {
                         pushToast({
                           title: 'Collaborator added',
                           description: `${picked.displayName} joined ${selected.name}.`,
-                          tone: 'lime',
+                          tone: 'proof',
                         });
                         await openProject(selected.id);
                       } catch (err) {
@@ -1306,7 +1381,7 @@ export default function WorkspacePage() {
                         setAddingMember(false);
                       }
                     }}
-                    className="space-y-3 rounded-[20px] bg-white p-3.5 text-[#111318]"
+                    className="space-y-3 rounded-xl border border-border bg-surface p-3.5"
                   >
                     <UserPicker
                       mode="single"
@@ -1326,7 +1401,7 @@ export default function WorkspacePage() {
                         onChange={(e) =>
                           setMemberRole(e.target.value as 'CONTRIBUTOR' | 'MAINTAINER')
                         }
-                        className="min-h-[38px] rounded-full border border-[#E2E5EB] bg-[#F5F6F8] px-3 py-1.5 text-xs font-medium text-[#111318] disabled:opacity-60"
+                        className="min-h-[36px] rounded-full border border-border bg-surfaceRaised px-3 py-1.5 text-xs font-medium text-ink disabled:opacity-60"
                       >
                         <option value="CONTRIBUTOR">CONTRIBUTOR</option>
                         <option value="MAINTAINER">MAINTAINER</option>
@@ -1343,41 +1418,50 @@ export default function WorkspacePage() {
                   </form>
                 </Card>
 
-                {/* Contribution History White Card */}
+                {/* Project History Vertical Timeline */}
                 <Card className="space-y-3.5">
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
-                      <History className="h-4 w-4 text-[#111318]" aria-hidden="true" />
-                      <h3 className="text-sm font-semibold text-[#111318]">Contribution History</h3>
+                      <History className="h-4 w-4 text-accentText" aria-hidden="true" />
+                      <h3 className="text-sm font-semibold text-ink">Project History</h3>
                     </div>
-                    <Badge tone="neutral" dot>
-                      Live
+                    <Badge tone="muted" dot>
+                      Timeline
                     </Badge>
                   </div>
 
                   {contributionHistory.length === 0 ? (
-                    <StateNotice
-                      kind="empty"
-                      title="No project activity recorded yet"
-                      description="Create tasks, complete milestones, or add collaborators to populate history."
+                    <EmptyState
+                      variant="workspace"
+                      title="No project activity yet"
+                      description="Create tasks, complete milestones, or add collaborators to populate timeline."
                     />
                   ) : (
-                    <ul className="space-y-2">
-                      {contributionHistory.slice(0, 10).map((event) => (
-                        <li
-                          key={event.id}
-                          className="rounded-2xl border border-[#E6E8EC] bg-[#F5F6F8]/70 px-3 py-2 text-xs"
-                        >
-                          <p className="break-words font-medium text-[#111318]">{event.title}</p>
-                          <div className="mt-0.5 flex flex-wrap items-center justify-between gap-1 text-[11px] text-[#4B5563]">
-                            <span>{event.detail}</span>
-                            <span className="tabular-nums">
-                              {new Date(event.timestamp).toLocaleDateString()}
-                            </span>
-                          </div>
-                        </li>
-                      ))}
-                    </ul>
+                    <ol className="relative ml-2 space-y-3 border-l border-border pl-4">
+                      {contributionHistory.slice(0, 10).map((event) => {
+                        const isProofEvent =
+                          event.kind === 'milestone-done' || event.kind === 'task-done';
+                        return (
+                          <li key={event.id} className="relative">
+                            <span
+                              aria-hidden="true"
+                              className={`absolute -left-[21px] top-1.5 h-2.5 w-2.5 rounded-full border-2 border-surface ${
+                                isProofEvent ? 'bg-proof' : 'bg-accentSolid'
+                              }`}
+                            />
+                            <div className="rounded-lg border border-border bg-surfaceRaised px-3 py-2 text-xs">
+                              <p className="break-words font-medium text-ink">{event.title}</p>
+                              <div className="mt-0.5 flex flex-wrap items-center justify-between gap-1 text-[11px] text-inkMuted">
+                                <span>{event.detail}</span>
+                                <span className="tabular-nums">
+                                  {new Date(event.timestamp).toLocaleDateString()}
+                                </span>
+                              </div>
+                            </div>
+                          </li>
+                        );
+                      })}
+                    </ol>
                   )}
                 </Card>
               </aside>

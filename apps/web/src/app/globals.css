@@ -1,29 +1,30 @@
+@import '../styles/tokens.css';
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
-
-:root {
-  --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
-  --ease-pop: cubic-bezier(0.34, 1.56, 0.64, 1);
-}
 
 @layer base {
   html {
     scroll-padding-top: 4.5rem;
     scroll-padding-bottom: 6rem;
+    background-color: var(--color-bg);
+    color: var(--color-text);
   }
 
-  html,
   body {
-    background-color: #f6f7f8;
-    color: #111318;
+    background-color: var(--color-bg);
+    color: var(--color-text);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
+    transition:
+      background-color var(--duration-base) var(--ease-out-expo),
+      color var(--duration-base) var(--ease-out-expo);
   }
 
   :focus-visible {
-    outline: 2px solid #111318;
+    outline: 2px solid var(--color-accent-hover);
     outline-offset: 2px;
   }
 }
@@ -54,13 +55,13 @@
   0%,
   100% {
     box-shadow:
-      0 14px 34px rgba(17, 19, 24, 0.28),
-      0 0 0 0 rgba(200, 243, 82, 0.28);
+      var(--shadow-glass),
+      0 0 0 0 var(--color-accent-soft);
   }
   50% {
     box-shadow:
-      0 14px 34px rgba(17, 19, 24, 0.28),
-      0 0 0 8px rgba(200, 243, 82, 0.08);
+      var(--shadow-glass),
+      0 0 0 8px var(--color-accent-glow);
   }
 }
 
@@ -75,57 +76,206 @@
   }
 }
 
+@keyframes fdk-loop-flow {
+  0% {
+    background-position: 0% 50%;
+  }
+  100% {
+    background-position: 200% 50%;
+  }
+}
+
+@keyframes fdk-spark-burst {
+  0% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(0.6);
+  }
+  65% {
+    opacity: 0.95;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--tx, 0px), var(--ty, 0px), 0) scale(1.1);
+  }
+}
+
+@keyframes fdk-shimmer {
+  0%,
+  100% {
+    opacity: 0.65;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
 @layer utilities {
+  .fdk-skeleton-shimmer {
+    background-color: var(--color-surface-raised);
+    animation: fdk-shimmer 1.8s ease-in-out infinite;
+  }
   .bento-panel {
-    @apply rounded-[22px] border border-zinc-200/80 bg-white shadow-[0_1px_2px_rgba(17,19,24,0.04),0_10px_28px_-16px_rgba(17,19,24,0.10)];
+    border-radius: var(--radius-lg);
+    border: 1px solid var(--color-border);
+    background-color: var(--color-surface);
+    color: var(--color-text);
+    box-shadow: var(--shadow-card);
   }
 
   .glass-island {
-    @apply border border-zinc-200/80 bg-white/90 ring-1 ring-[#111318]/[0.05] backdrop-blur-xl shadow-[0_12px_36px_rgba(17,19,24,0.12)];
+    border: 1px solid var(--color-border);
+    background-color: var(--color-surface-glass);
+    box-shadow: var(--shadow-glass);
+    backdrop-filter: blur(16px) saturate(160%);
+  }
+
+  .fdk-ambient-canvas {
+    background-color: var(--color-bg);
+    background-image:
+      radial-gradient(720px circle at 50% -10%, var(--color-accent-glow), transparent 62%),
+      radial-gradient(540px circle at 8% 92%, var(--color-accent-soft), transparent 64%),
+      radial-gradient(var(--color-border-strong) 1px, transparent 1px);
+    background-size:
+      100% 100%,
+      100% 100%,
+      24px 24px;
+  }
+
+  .fdk-glass-light {
+    background: var(--color-surface-glass);
+    border: 1px solid var(--color-border);
+    box-shadow: var(--shadow-glass);
+  }
+
+  .fdk-glass-obsidian {
+    background: var(--color-obsidian-surface);
+    border: 1px solid var(--color-obsidian-border);
+    box-shadow: var(--shadow-glass);
+  }
+
+  @supports (backdrop-filter: blur(1px)) {
+    .fdk-glass-light,
+    .fdk-glass-obsidian {
+      -webkit-backdrop-filter: blur(16px) saturate(160%);
+      backdrop-filter: blur(16px) saturate(160%);
+    }
+  }
+
+  .fdk-3d-stage {
+    perspective: 1100px;
+  }
+
+  .fdk-3d-preserve {
+    transform-style: preserve-3d;
+  }
+
+  .fdk-tilt-surface {
+    transform: rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) translateZ(var(--tz, 0px));
+    transition: transform var(--duration-base) var(--ease-out-expo);
+    will-change: transform;
+  }
+
+  .fdk-flip-inner {
+    transform-style: preserve-3d;
+    transition: transform var(--duration-slow) var(--ease-out-expo);
+  }
+
+  .fdk-flip-face {
+    backface-visibility: hidden;
+    -webkit-backface-visibility: hidden;
+  }
+
+  .fdk-flip-face-back {
+    backface-visibility: hidden;
+    -webkit-backface-visibility: hidden;
+    transform: rotateY(180deg);
+  }
+
+  .fdk-shimmer-border {
+    position: relative;
+    overflow: hidden;
+  }
+
+  .fdk-shimmer-border::after {
+    content: '';
+    position: absolute;
+    inset: -1px;
+    pointer-events: none;
+    background: linear-gradient(
+      115deg,
+      transparent 30%,
+      var(--color-accent-soft) 48%,
+      var(--color-border-strong) 52%,
+      transparent 70%
+    );
+    transform: translate3d(-120%, 0, 0);
+    transition: transform var(--duration-slow) var(--ease-out-expo);
+  }
+
+  .fdk-shimmer-border:hover::after {
+    transform: translate3d(120%, 0, 0);
+  }
+
+  .fdk-loop-flow {
+    background: linear-gradient(
+      90deg,
+      var(--color-accent-soft),
+      var(--color-accent-hover),
+      var(--color-proof)
+    );
+    background-size: 200% 100%;
+    animation: fdk-loop-flow 2.8s linear infinite;
+  }
+
+  .fdk-spark-particle {
+    animation: fdk-spark-burst 750ms var(--ease-out-expo) forwards;
   }
 
   .fdk-page-enter {
-    animation: fdk-page-enter 260ms var(--ease-spring) both;
+    animation: fdk-page-enter var(--duration-base) var(--ease-out-expo) both;
   }
 
   .fdk-stagger-item {
-    animation: fdk-stagger-enter 260ms var(--ease-spring) calc(min(var(--stagger-index, 0), 8) * 45ms) both;
+    animation: fdk-stagger-enter var(--duration-base) var(--ease-out-expo)
+      calc(min(var(--stagger-index, 0), 8) * var(--motion-stagger)) both;
   }
 
   .fdk-card-surface {
-    @apply rounded-[22px] border border-zinc-200/80 bg-white shadow-[0_1px_2px_rgba(17,19,24,0.04),0_10px_28px_-16px_rgba(17,19,24,0.10)];
+    border-radius: var(--radius-lg);
+    border: 1px solid var(--color-border);
+    background-color: var(--color-surface);
+    color: var(--color-text);
+    box-shadow: var(--shadow-card);
   }
 
   .fdk-card-interactive {
     transition:
-      transform 200ms var(--ease-spring),
-      box-shadow 200ms var(--ease-spring),
-      border-color 200ms var(--ease-spring);
+      transform var(--duration-fast) var(--ease-out-expo),
+      box-shadow var(--duration-fast) var(--ease-out-expo),
+      border-color var(--duration-fast) var(--ease-out-expo);
   }
 
   .fdk-card-interactive:hover {
     transform: translate3d(0, -2px, 0);
-    border-color: rgba(17, 19, 24, 0.22);
-    box-shadow:
-      0 2px 6px rgba(17, 19, 24, 0.06),
-      0 16px 34px -18px rgba(17, 19, 24, 0.16);
+    border-color: var(--color-accent);
+    box-shadow: var(--shadow-lift);
   }
 
   .fdk-btn-tactile {
     transition:
-      transform 150ms var(--ease-spring),
-      filter 150ms ease,
-      background-color 150ms ease,
-      border-color 150ms ease,
-      box-shadow 150ms ease;
+      transform var(--duration-fast) var(--ease-out-expo),
+      filter var(--duration-fast) ease,
+      background-color var(--duration-fast) ease,
+      border-color var(--duration-fast) ease,
+      box-shadow var(--duration-fast) ease;
   }
 
   .fdk-btn-tactile:hover {
-    filter: brightness(1.03);
+    filter: brightness(1.04);
   }
 
   .fdk-btn-tactile:active {
-    transform: scale(0.975);
+    transform: scale(var(--motion-press-scale));
   }
 
   .fdk-hub-pulse {
@@ -138,7 +288,21 @@
   }
 
   .fdk-tooltip-pop {
-    animation: fdk-tooltip-pop 160ms var(--ease-pop) both;
+    animation: fdk-tooltip-pop var(--duration-fast) var(--ease-out-expo) both;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .fdk-glass-light {
+    background: var(--color-surface) !important;
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+
+  .fdk-glass-obsidian {
+    background: var(--color-obsidian-surface) !important;
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
   }
 }
 
@@ -152,7 +316,13 @@
     scroll-behavior: auto !important;
   }
 
-  .fdk-hub-pulse {
+  .fdk-hub-pulse,
+  .fdk-loop-flow,
+  .fdk-skeleton-shimmer {
     animation: none !important;
+  }
+
+  .fdk-tilt-surface {
+    transform: none !important;
   }
 }

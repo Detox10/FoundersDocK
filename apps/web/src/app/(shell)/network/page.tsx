@@ -1,8 +1,19 @@
 'use client';
 
+import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import { Avatar, Badge, Button, Card, FilterToolbar, PageHeader, StateNotice, TableRowSkeleton } from '@innovanta/ui';
-import { SharedActivePill } from '../../../components/motion/MotionSystem';
+import {
+  Avatar,
+  Badge,
+  Button,
+  Card,
+  EmptyState,
+  FilterToolbar,
+  PageHeader,
+  StateNotice,
+  TableRowSkeleton,
+  Tabs,
+} from '@innovanta/ui';
 import { ApiErrorBanner } from '../../../components/ApiErrorBanner';
 import { apiFetch } from '../../../lib/api';
 
@@ -54,6 +65,7 @@ export default function NetworkPage() {
 
   useEffect(() => {
     void loadConnections(statusFilter);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [statusFilter]);
 
   async function act(path: string, method: 'POST' | 'DELETE') {
@@ -71,26 +83,24 @@ export default function NetworkPage() {
       <PageHeader
         title="My Network"
         description="Manage incoming, outgoing, and accepted collaborator connections."
-        badge={<Badge tone="blue">CONNECT</Badge>}
+        badge={<Badge tone="accent">CONNECT</Badge>}
       />
 
       <FilterToolbar>
-        <span className="text-xs font-medium text-slate-500">Filter connection status</span>
-        <div className="flex flex-wrap items-center gap-1 rounded-xl border border-slate-200/80 bg-slate-50/70 p-1">
-          {(['ALL', 'PENDING', 'ACCEPTED', 'REJECTED', 'CANCELLED'] as const).map((status) => (
-            <button
-              key={status}
-              type="button"
-              onClick={() => setStatusFilter(status)}
-              className={`relative rounded-lg px-2.5 py-1 text-xs font-medium transition-colors ${
-                statusFilter === status ? 'text-sky-800' : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              {statusFilter === status ? <SharedActivePill layoutId="network-status-pill" /> : null}
-              <span className="relative z-10">{status}</span>
-            </button>
-          ))}
-        </div>
+        <span className="text-xs font-medium text-inkMuted">Filter connection status</span>
+        <Tabs
+          layoutId="network-status-pill"
+          ariaLabel="Connection status filter"
+          activeId={statusFilter}
+          onChange={(id) => setStatusFilter(id as StatusFilter)}
+          tabs={[
+            { id: 'ALL', label: 'ALL' },
+            { id: 'PENDING', label: 'PENDING' },
+            { id: 'ACCEPTED', label: 'ACCEPTED' },
+            { id: 'REJECTED', label: 'REJECTED' },
+            { id: 'CANCELLED', label: 'CANCELLED' },
+          ]}
+        />
       </FilterToolbar>
 
       <ApiErrorBanner error={error} title="Network notice" />
@@ -112,21 +122,21 @@ export default function NetworkPage() {
       ) : (
         <div className="space-y-6">
           <section className="space-y-3">
-            <h2 className="text-base font-semibold text-slate-900">
+            <h2 className="text-base font-semibold text-ink">
               Incoming requests ({data.incoming.length})
             </h2>
             {data.incoming.length === 0 ? (
-              <p className="text-sm text-slate-500">No incoming requests.</p>
+              <p className="text-sm text-inkMuted">No incoming requests.</p>
             ) : (
               data.incoming.map((req) => (
                 <Card key={req.id} className="flex flex-wrap items-center justify-between gap-3">
                   <div className="flex items-center gap-3">
                     <Avatar name={req.requester.profile?.displayName ?? 'Member'} size="sm" />
                     <div>
-                      <p className="font-medium text-slate-900">
+                      <p className="font-medium text-ink">
                         {req.requester.profile?.displayName ?? 'Member'}
                       </p>
-                      <p className="text-xs text-slate-500">
+                      <p className="text-xs text-inkMuted">
                         {req.requester.profile?.headline ?? 'Collaborator'}
                       </p>
                     </div>
@@ -149,19 +159,19 @@ export default function NetworkPage() {
           </section>
 
           <section className="space-y-3">
-            <h2 className="text-base font-semibold text-slate-900">
+            <h2 className="text-base font-semibold text-ink">
               Outgoing requests ({data.outgoing.length})
             </h2>
             {data.outgoing.length === 0 ? (
-              <p className="text-sm text-slate-500">No outgoing requests.</p>
+              <p className="text-sm text-inkMuted">No outgoing requests.</p>
             ) : (
               data.outgoing.map((req) => (
                 <Card key={req.id} className="flex flex-wrap items-center justify-between gap-3">
                   <div>
-                    <p className="font-medium text-slate-900">
+                    <p className="font-medium text-ink">
                       {req.recipient.profile?.displayName ?? 'Member'}
                     </p>
-                    <p className="text-xs text-slate-500">Pending acceptance</p>
+                    <p className="text-xs text-inkMuted">Pending acceptance</p>
                   </div>
                   <Button
                     size="sm"
@@ -176,20 +186,31 @@ export default function NetworkPage() {
           </section>
 
           <section className="space-y-3">
-            <h2 className="text-base font-semibold text-slate-900">
+            <h2 className="text-base font-semibold text-ink">
               Connected collaborators ({data.accepted.length})
             </h2>
             {data.accepted.length === 0 ? (
-              <p className="text-sm text-slate-500">No accepted connections yet.</p>
+              <EmptyState
+                variant="discover"
+                title="No accepted connections yet"
+                description="Browse active builders on Discover to send your first collaborator connection."
+                action={
+                  <Link href="/discover">
+                    <Button size="sm" variant="primary">
+                      Explore Builders
+                    </Button>
+                  </Link>
+                }
+              />
             ) : (
               data.accepted.map((conn) => (
                 <Card key={conn.id} className="flex flex-wrap items-center justify-between gap-3">
                   <div>
-                    <p className="font-medium text-slate-900">
+                    <p className="font-medium text-ink">
                       {conn.requester.profile?.displayName ?? 'Member'} ↔{' '}
                       {conn.recipient.profile?.displayName ?? 'Member'}
                     </p>
-                    <p className="text-xs text-slate-500">Connected</p>
+                    <p className="text-xs text-inkMuted">Connected</p>
                   </div>
                   <Button
                     size="sm"
@@ -205,19 +226,19 @@ export default function NetworkPage() {
 
           {(data.rejected.length > 0 || data.cancelled.length > 0) && (
             <section className="space-y-3">
-              <h2 className="text-base font-semibold text-slate-900">
+              <h2 className="text-base font-semibold text-ink">
                 History ({data.rejected.length + data.cancelled.length})
               </h2>
               {[...data.rejected, ...data.cancelled].map((item) => (
                 <Card key={item.id} className="flex flex-wrap items-center justify-between gap-3">
                   <div>
-                    <p className="font-medium text-slate-900">
+                    <p className="font-medium text-ink">
                       {item.requester.profile?.displayName ?? 'Member'} ↔{' '}
                       {item.recipient.profile?.displayName ?? 'Member'}
                     </p>
-                    <p className="text-xs text-slate-500">Status: {item.status}</p>
+                    <p className="text-xs text-inkMuted">Status: {item.status}</p>
                   </div>
-                  <Badge tone="neutral">{item.status}</Badge>
+                  <Badge tone="muted">{item.status}</Badge>
                 </Card>
               ))}
             </section>

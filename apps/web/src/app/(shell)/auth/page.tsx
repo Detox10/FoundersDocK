@@ -9,9 +9,11 @@ import {
   Badge,
   Button,
   Card,
+  Input,
   PageHeader,
   ProfileHeaderSkeleton,
   StateNotice,
+  Tabs,
 } from '@innovanta/ui';
 import { ApiErrorBanner } from '../../../components/ApiErrorBanner';
 import { useToast } from '../../../components/ToastProvider';
@@ -62,23 +64,8 @@ const OAUTH_ERROR_MESSAGES: Record<string, string> = {
 
 function GoogleMark() {
   return (
-    <svg className="h-4 w-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
-      <path
-        fill="#4285F4"
-        d="M23.745 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-8.97Z"
-      />
-      <path
-        fill="#34A853"
-        d="M12 24c3.3 0 6.07-1.09 8.09-2.96l-3.88-3.05c-1.09.73-2.49 1.16-4.21 1.16-3.24 0-5.98-2.19-6.96-5.14H1.03v3.14C3.04 21.14 7.21 24 12 24Z"
-      />
-      <path
-        fill="#FBBC05"
-        d="M5.04 14.01A7.18 7.18 0 0 1 4.66 12c0-.7.13-1.37.38-2.01V6.85H1.03A11.98 11.98 0 0 0 0 12c0 1.94.46 3.77 1.03 5.15l4.01-3.14Z"
-      />
-      <path
-        fill="#EA4335"
-        d="M12 4.85c1.8 0 3.41.62 4.68 1.83l3.51-3.51C18.06 1.19 15.3 0 12 0 7.21 0 3.04 2.86 1.03 6.85l4.01 3.14C6.02 7.04 8.76 4.85 12 4.85Z"
-      />
+    <svg className="h-4 w-4 shrink-0 fill-current" viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M12.24 10.285V14.4h6.806c-.275 1.765-2.056 5.174-6.806 5.174-4.095 0-7.439-3.389-7.439-7.574s3.345-7.574 7.439-7.574c2.33 0 3.891.989 4.785 1.849l3.254-3.138C18.189 1.186 15.479 0 12.24 0c-6.635 0-12 5.365-12 12s5.365 12 12 12c6.926 0 11.52-4.869 11.52-11.726 0-.788-.085-1.39-.189-1.989H12.24Z" />
     </svg>
   );
 }
@@ -315,7 +302,7 @@ export default function AuthPage() {
       pushToast({
         title: 'Reset request accepted',
         description: 'Check your email inbox (or server console in local dev).',
-        tone: 'obsidian',
+        tone: 'default',
       });
     } catch (err) {
       setErrorObj(err);
@@ -348,7 +335,7 @@ export default function AuthPage() {
       pushToast({
         title: 'Password reset — please sign in',
         description: 'All previous sessions were signed out for your security.',
-        tone: 'lime',
+        tone: 'proof',
       });
     } catch (err) {
       setErrorObj(err);
@@ -405,7 +392,7 @@ export default function AuthPage() {
       pushToast({
         title: 'Password updated',
         description: 'Your current session stayed active.',
-        tone: 'lime',
+        tone: 'proof',
       });
       await loadSessions();
     } catch (err) {
@@ -452,7 +439,7 @@ export default function AuthPage() {
         title="Account & Session"
         description="Sign in or create your account in seconds to validate products and earn verified proof."
         badge={
-          <Badge tone="obsidian" dot>
+          <Badge tone="default" dot>
             Auth / Session
           </Badge>
         }
@@ -469,15 +456,15 @@ export default function AuthPage() {
               <div className="flex min-w-0 items-center gap-3">
                 <Avatar name={user.profile?.displayName ?? user.email} size="md" />
                 <div className="min-w-0">
-                  <h2 className="truncate text-lg font-semibold text-[#111318]">
+                  <h2 className="truncate text-lg font-semibold text-ink">
                     {user.profile?.displayName ?? user.email}
                   </h2>
-                  <p className="truncate text-sm text-[#525866]">
+                  <p className="truncate text-sm text-inkMuted">
                     {user.email} · Role: {user.role}
                   </p>
                 </div>
               </div>
-              <Badge tone="lime" dot>
+              <Badge tone="proof" dot>
                 Active Session
               </Badge>
             </div>
@@ -489,7 +476,7 @@ export default function AuthPage() {
               </Link>
               <Link href="/profile">
                 <Button size="sm" variant="secondary">
-                  Profile & Security
+                  Profile &amp; Security
                 </Button>
               </Link>
               <Button variant="secondary" size="sm" onClick={handleLogout} disabled={submitting}>
@@ -499,24 +486,24 @@ export default function AuthPage() {
           </Card>
 
           <Card className="space-y-4">
-            <h2 className="text-base font-semibold text-[#111318]">
+            <h2 className="text-base font-semibold text-ink">
               Active Sessions ({sessions.length})
             </h2>
             {formattedError ? <ApiErrorBanner error={errorObj} title="Session error" /> : null}
             {sessions.length === 0 ? (
-              <p className="text-sm text-[#525866]">No active sessions found.</p>
+              <p className="text-sm text-inkMuted">No active sessions found.</p>
             ) : (
               <div className="space-y-2">
                 {sessions.map((s) => (
                   <div
                     key={s.id}
-                    className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#E5E7EB] bg-[#F6F7F8] p-3 text-sm"
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-surfaceRaised p-3 text-sm"
                   >
                     <div className="min-w-0">
-                      <p className="truncate font-medium text-[#111318]">
+                      <p className="truncate font-medium text-ink">
                         {s.userAgent ?? 'Browser session'}
                       </p>
-                      <p className="text-xs text-[#525866]">
+                      <p className="text-xs text-inkMuted">
                         Last seen {new Date(s.lastSeenAt).toLocaleDateString()} · Expires{' '}
                         {new Date(s.expiresAt).toLocaleDateString()}
                       </p>
@@ -532,38 +519,38 @@ export default function AuthPage() {
 
           <Card className="max-w-lg space-y-4">
             <div className="flex items-center gap-2">
-              <ShieldCheck className="h-4 w-4 text-[#111318]" aria-hidden="true" />
-              <h2 className="text-base font-semibold text-[#111318]">Change Password</h2>
+              <ShieldCheck className="h-4 w-4 text-accentText" aria-hidden="true" />
+              <h2 className="text-base font-semibold text-ink">Change Password</h2>
             </div>
             <form onSubmit={handleChangePassword} className="space-y-3">
-              <input
+              <Input
                 type="password"
                 required
                 placeholder="Current password"
                 aria-label="Current password"
+                autoComplete="current-password"
                 value={currentPassword}
                 onChange={(e) => setCurrentPassword(e.target.value)}
-                className="w-full rounded-full border border-[#E5E7EB] bg-[#F6F7F8] px-4 py-2 text-sm text-[#111318] focus:border-[#111318] focus:bg-white focus:outline-none"
               />
-              <input
+              <Input
                 type="password"
                 required
                 minLength={8}
                 placeholder="New password (min 8 chars)"
                 aria-label="New password"
+                autoComplete="new-password"
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
-                className="w-full rounded-full border border-[#E5E7EB] bg-[#F6F7F8] px-4 py-2 text-sm text-[#111318] focus:border-[#111318] focus:bg-white focus:outline-none"
               />
-              <input
+              <Input
                 type="password"
                 required
                 minLength={8}
                 placeholder="Confirm new password"
                 aria-label="Confirm new password"
+                autoComplete="new-password"
                 value={confirmNewPassword}
                 onChange={(e) => setConfirmNewPassword(e.target.value)}
-                className="w-full rounded-full border border-[#E5E7EB] bg-[#F6F7F8] px-4 py-2 text-sm text-[#111318] focus:border-[#111318] focus:bg-white focus:outline-none"
               />
               <Button type="submit" size="sm" disabled={submitting}>
                 Update password
@@ -573,28 +560,18 @@ export default function AuthPage() {
         </div>
       ) : (
         <Card className="max-w-lg space-y-5">
-          <div className="flex flex-wrap gap-2 border-b border-[#E5E7EB] pb-3">
-            <Button
-              variant={mode === 'login' ? 'primary' : 'ghost'}
-              size="sm"
-              onClick={() => switchMode('login')}
-            >
-              Sign in
-            </Button>
-            <Button
-              variant={mode === 'register' ? 'primary' : 'ghost'}
-              size="sm"
-              onClick={() => switchMode('register')}
-            >
-              Create account
-            </Button>
-            <Button
-              variant={mode === 'forgot' || mode === 'reset' ? 'primary' : 'ghost'}
-              size="sm"
-              onClick={() => switchMode('forgot')}
-            >
-              Reset password
-            </Button>
+          <div className="border-b border-border pb-3">
+            <Tabs
+              layoutId="auth-mode-tabs"
+              ariaLabel="Account actions"
+              activeId={mode === 'reset' ? 'forgot' : mode}
+              onChange={(id) => switchMode(id as AuthMode)}
+              tabs={[
+                { id: 'login', label: 'Sign in' },
+                { id: 'register', label: 'Create account' },
+                { id: 'forgot', label: 'Reset password' },
+              ]}
+            />
           </div>
 
           {showOAuthSection ? (
@@ -603,8 +580,10 @@ export default function AuthPage() {
                 className={`grid gap-2.5 ${showGoogleButton && showGithubButton ? 'sm:grid-cols-2' : 'grid-cols-1'}`}
               >
                 {showGoogleButton ? (
-                  <button
+                  <Button
                     type="button"
+                    variant="secondary"
+                    size="md"
                     onClick={() => handleOAuthClick('google')}
                     title={
                       providers.google
@@ -613,15 +592,17 @@ export default function AuthPage() {
                           ? 'Local dev setup: configure Google OAuth in .env'
                           : 'Continue with Google'
                     }
-                    className="inline-flex h-10 w-full items-center justify-center gap-2.5 rounded-full border border-[#E5E7EB] bg-white px-4 text-sm font-semibold text-[#111318] transition hover:border-[#111318]/40 hover:bg-[#F6F7F8]"
+                    className="w-full"
                   >
                     <GoogleMark />
                     <span>Continue with Google</span>
-                  </button>
+                  </Button>
                 ) : null}
                 {showGithubButton ? (
-                  <button
+                  <Button
                     type="button"
+                    variant="secondary"
+                    size="md"
                     onClick={() => handleOAuthClick('github')}
                     title={
                       providers.github
@@ -630,35 +611,35 @@ export default function AuthPage() {
                           ? 'Local dev setup: configure GitHub OAuth in .env'
                           : 'Continue with GitHub'
                     }
-                    className="inline-flex h-10 w-full items-center justify-center gap-2.5 rounded-full border border-[#111318] bg-[#111318] px-4 text-sm font-semibold text-white transition hover:bg-[#1F2430]"
+                    className="w-full"
                   >
                     <GithubMark />
                     <span>Continue with GitHub</span>
-                  </button>
+                  </Button>
                 ) : null}
               </div>
               {isLocalhost && oauthNotice ? (
-                <p className="rounded-xl border border-[#E5E7EB] bg-[#F6F7F8] px-3 py-2 text-xs text-[#525866]">
+                <p className="rounded-lg border border-border bg-surfaceRaised px-3 py-2 text-xs text-inkMuted">
                   {oauthNotice}
                 </p>
               ) : null}
               {isLocalhost && (!providers.google || !providers.github) && providers.callbackUrls ? (
-                <details className="rounded-xl border border-[#E5E7EB] bg-[#F8FAFC] px-3 py-2 text-xs text-[#525866]">
-                  <summary className="cursor-pointer font-medium text-[#111318]">
+                <details className="rounded-lg border border-border bg-surfaceRaised px-3 py-2 text-xs text-inkMuted">
+                  <summary className="cursor-pointer font-medium text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">
                     Local OAuth callback URLs (dev setup)
                   </summary>
-                  <div className="mt-2 space-y-1 font-mono text-[11px] text-[#374151]">
+                  <div className="mt-2 space-y-1 font-mono text-[11px] text-inkMuted">
                     <p className="break-all">Google: {providers.callbackUrls.google}</p>
                     <p className="break-all">GitHub: {providers.callbackUrls.github}</p>
                   </div>
                 </details>
               ) : null}
               <div className="relative flex items-center py-1">
-                <div className="flex-grow border-t border-[#E5E7EB]" />
-                <span className="mx-3 shrink-0 text-[11px] font-semibold uppercase tracking-wider text-[#6B7280]">
+                <div className="flex-grow border-t border-border" />
+                <span className="mx-3 shrink-0 text-[11px] font-semibold uppercase tracking-wider text-inkMuted">
                   or continue with email
                 </span>
-                <div className="flex-grow border-t border-[#E5E7EB]" />
+                <div className="flex-grow border-t border-border" />
               </div>
             </div>
           ) : null}
@@ -704,33 +685,28 @@ export default function AuthPage() {
             <form onSubmit={handleForgotSubmit} className="space-y-4">
               <div className="space-y-1">
                 <div className="flex items-center gap-2">
-                  <Mail className="h-4 w-4 text-[#111318]" aria-hidden="true" />
-                  <h2 className="text-base font-semibold text-[#111318]">Forgot your password?</h2>
+                  <Mail className="h-4 w-4 text-accentText" aria-hidden="true" />
+                  <h2 className="text-base font-semibold text-ink">Forgot your password?</h2>
                 </div>
-                <p className="text-xs leading-relaxed text-[#525866]">
+                <p className="text-xs leading-relaxed text-inkMuted">
                   Enter your account email and we&apos;ll send a single-use password reset link valid
                   for 30 minutes.
                 </p>
               </div>
 
-              <div>
-                <label htmlFor="forgot-email" className="block text-sm font-medium text-[#111318]">
-                  Email address
-                </label>
-                <input
-                  id="forgot-email"
-                  type="email"
-                  required
-                  autoComplete="email"
-                  value={forgotEmail}
-                  onChange={(e) => {
-                    setForgotEmail(e.target.value);
-                    if (errorObj) setErrorObj(null);
-                  }}
-                  placeholder="you@example.com"
-                  className="mt-1 w-full rounded-full border border-[#E5E7EB] bg-[#F6F7F8] px-4 py-2 text-sm text-[#111318] focus:border-[#111318] focus:bg-white focus:outline-none"
-                />
-              </div>
+              <Input
+                id="forgot-email"
+                label="Email address"
+                type="email"
+                required
+                autoComplete="email"
+                value={forgotEmail}
+                onChange={(e) => {
+                  setForgotEmail(e.target.value);
+                  if (errorObj) setErrorObj(null);
+                }}
+                placeholder="you@example.com"
+              />
 
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <Button type="submit" disabled={submitting}>
@@ -750,56 +726,47 @@ export default function AuthPage() {
             <form onSubmit={handleResetSubmit} className="space-y-4">
               <div className="space-y-1">
                 <div className="flex items-center gap-2">
-                  <KeyRound className="h-4 w-4 text-[#111318]" aria-hidden="true" />
-                  <h2 className="text-base font-semibold text-[#111318]">Set a new password</h2>
+                  <KeyRound className="h-4 w-4 text-accentText" aria-hidden="true" />
+                  <h2 className="text-base font-semibold text-ink">Set a new password</h2>
                 </div>
-                <p className="text-xs leading-relaxed text-[#525866]">
+                <p className="text-xs leading-relaxed text-inkMuted">
                   Choose a strong password (minimum 8 characters). Submitting revokes all previous
                   sessions.
                 </p>
               </div>
 
               {!resetToken ? (
-                <div>
-                  <label htmlFor="reset-token" className="block text-sm font-medium text-[#111318]">
-                    Reset token
-                  </label>
-                  <input
-                    id="reset-token"
-                    type="text"
-                    required
-                    minLength={32}
-                    value={resetToken}
-                    onChange={(e) => setResetToken(e.target.value)}
-                    placeholder="Paste token from reset link"
-                    className="mt-1 w-full rounded-full border border-[#E5E7EB] bg-[#F6F7F8] px-4 py-2 font-mono text-xs text-[#111318] focus:border-[#111318] focus:bg-white focus:outline-none"
-                  />
-                </div>
+                <Input
+                  id="reset-token"
+                  label="Reset token"
+                  type="text"
+                  required
+                  minLength={32}
+                  value={resetToken}
+                  onChange={(e) => setResetToken(e.target.value)}
+                  placeholder="Paste token from reset link"
+                  className="font-mono text-xs"
+                />
               ) : null}
 
-              <div>
-                <label htmlFor="reset-new-password" className="block text-sm font-medium text-[#111318]">
-                  New password
-                </label>
-                <div className="relative mt-1">
-                  <input
-                    id="reset-new-password"
-                    type={showResetPassword ? 'text' : 'password'}
-                    required
-                    minLength={8}
-                    autoComplete="new-password"
-                    value={resetPassword}
-                    onChange={(e) => {
-                      setResetPassword(e.target.value);
-                      if (errorObj) setErrorObj(null);
-                    }}
-                    className="w-full rounded-full border border-[#E5E7EB] bg-[#F6F7F8] py-2 pl-4 pr-11 text-sm text-[#111318] focus:border-[#111318] focus:bg-white focus:outline-none"
-                  />
+              <Input
+                id="reset-new-password"
+                label="New password"
+                type={showResetPassword ? 'text' : 'password'}
+                required
+                minLength={8}
+                autoComplete="new-password"
+                value={resetPassword}
+                onChange={(e) => {
+                  setResetPassword(e.target.value);
+                  if (errorObj) setErrorObj(null);
+                }}
+                trailingSlot={
                   <button
                     type="button"
                     aria-label={showResetPassword ? 'Hide password' : 'Show password'}
                     onClick={() => setShowResetPassword((prev) => !prev)}
-                    className="absolute right-2 top-1/2 inline-flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full text-[#525866] hover:bg-[#E5E7EB]/60 hover:text-[#111318]"
+                    className="inline-flex h-7 w-7 items-center justify-center rounded-full text-inkMuted transition-colors hover:bg-surfaceRaised hover:text-ink"
                   >
                     {showResetPassword ? (
                       <EyeOff className="h-4 w-4" aria-hidden="true" />
@@ -807,30 +774,22 @@ export default function AuthPage() {
                       <Eye className="h-4 w-4" aria-hidden="true" />
                     )}
                   </button>
-                </div>
-              </div>
+                }
+              />
 
-              <div>
-                <label
-                  htmlFor="reset-confirm-password"
-                  className="block text-sm font-medium text-[#111318]"
-                >
-                  Confirm new password
-                </label>
-                <input
-                  id="reset-confirm-password"
-                  type={showResetPassword ? 'text' : 'password'}
-                  required
-                  minLength={8}
-                  autoComplete="new-password"
-                  value={confirmResetPassword}
-                  onChange={(e) => {
-                    setConfirmResetPassword(e.target.value);
-                    if (errorObj) setErrorObj(null);
-                  }}
-                  className="mt-1 w-full rounded-full border border-[#E5E7EB] bg-[#F6F7F8] px-4 py-2 text-sm text-[#111318] focus:border-[#111318] focus:bg-white focus:outline-none"
-                />
-              </div>
+              <Input
+                id="reset-confirm-password"
+                label="Confirm new password"
+                type={showResetPassword ? 'text' : 'password'}
+                required
+                minLength={8}
+                autoComplete="new-password"
+                value={confirmResetPassword}
+                onChange={(e) => {
+                  setConfirmResetPassword(e.target.value);
+                  if (errorObj) setErrorObj(null);
+                }}
+              />
 
               <Button type="submit" disabled={submitting}>
                 {submitting ? 'Updating...' : 'Reset password'}
@@ -839,54 +798,44 @@ export default function AuthPage() {
           ) : (
             <form onSubmit={handleSubmit} className="space-y-4">
               {mode === 'register' && referrerHandle ? (
-                <div className="flex items-center justify-between gap-2 rounded-2xl border border-[#B6E13D] bg-[#EBFAC2]/70 px-3.5 py-2 text-xs text-[#111318]">
+                <div className="flex items-center justify-between gap-2 rounded-lg border border-proof/40 bg-proofSoft px-3.5 py-2 text-xs text-proofText">
                   <span className="font-semibold">Invited by @{referrerHandle}</span>
                   <span>+1 Sprint Credit unlocks once your 1st finding is verified</span>
                 </div>
               ) : null}
 
-              {mode === 'register' && (
-                <div>
-                  <label htmlFor="displayName" className="block text-sm font-medium text-[#111318]">
-                    Display name
-                  </label>
-                  <input
-                    id="displayName"
-                    type="text"
-                    required
-                    minLength={2}
-                    autoComplete="name"
-                    value={displayName}
-                    onChange={(e) => {
-                      setDisplayName(e.target.value);
-                      if (errorObj) setErrorObj(null);
-                    }}
-                    className="mt-1 w-full rounded-full border border-[#E5E7EB] bg-[#F6F7F8] px-4 py-2 text-sm text-[#111318] focus:border-[#111318] focus:bg-white focus:outline-none"
-                  />
-                </div>
-              )}
-
-              <div>
-                <label htmlFor="email" className="block text-sm font-medium text-[#111318]">
-                  Email
-                </label>
-                <input
-                  id="email"
-                  type="email"
+              {mode === 'register' ? (
+                <Input
+                  id="displayName"
+                  label="Display name"
+                  type="text"
                   required
-                  autoComplete="email"
-                  value={email}
+                  minLength={2}
+                  autoComplete="name"
+                  value={displayName}
                   onChange={(e) => {
-                    setEmail(e.target.value);
+                    setDisplayName(e.target.value);
                     if (errorObj) setErrorObj(null);
                   }}
-                  className="mt-1 w-full rounded-full border border-[#E5E7EB] bg-[#F6F7F8] px-4 py-2 text-sm text-[#111318] focus:border-[#111318] focus:bg-white focus:outline-none"
                 />
-              </div>
+              ) : null}
 
-              <div>
+              <Input
+                id="email"
+                label="Email"
+                type="email"
+                required
+                autoComplete="email"
+                value={email}
+                onChange={(e) => {
+                  setEmail(e.target.value);
+                  if (errorObj) setErrorObj(null);
+                }}
+              />
+
+              <div className="space-y-1.5">
                 <div className="flex items-center justify-between gap-2">
-                  <label htmlFor="password" className="block text-sm font-medium text-[#111318]">
+                  <label htmlFor="password" className="block text-xs font-medium text-ink">
                     Password
                   </label>
                   {mode === 'login' ? (
@@ -896,39 +845,38 @@ export default function AuthPage() {
                         setForgotEmail(email.trim().toLowerCase());
                         switchMode('forgot');
                       }}
-                      className="text-xs font-medium text-[#111318] hover:underline"
+                      className="text-xs font-medium text-accentText hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                     >
                       Forgot password?
                     </button>
                   ) : null}
                 </div>
-                <div className="relative mt-1">
-                  <input
-                    id="password"
-                    type={showPassword ? 'text' : 'password'}
-                    required
-                    minLength={mode === 'register' ? 8 : 1}
-                    autoComplete={mode === 'register' ? 'new-password' : 'current-password'}
-                    value={password}
-                    onChange={(e) => {
-                      setPassword(e.target.value);
-                      if (errorObj) setErrorObj(null);
-                    }}
-                    className="w-full rounded-full border border-[#E5E7EB] bg-[#F6F7F8] py-2 pl-4 pr-11 text-sm text-[#111318] focus:border-[#111318] focus:bg-white focus:outline-none"
-                  />
-                  <button
-                    type="button"
-                    aria-label={showPassword ? 'Hide password' : 'Show password'}
-                    onClick={() => setShowPassword((prev) => !prev)}
-                    className="absolute right-2 top-1/2 inline-flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full text-[#525866] hover:bg-[#E5E7EB]/60 hover:text-[#111318]"
-                  >
-                    {showPassword ? (
-                      <EyeOff className="h-4 w-4" aria-hidden="true" />
-                    ) : (
-                      <Eye className="h-4 w-4" aria-hidden="true" />
-                    )}
-                  </button>
-                </div>
+                <Input
+                  id="password"
+                  type={showPassword ? 'text' : 'password'}
+                  required
+                  minLength={mode === 'register' ? 8 : 1}
+                  autoComplete={mode === 'register' ? 'new-password' : 'current-password'}
+                  value={password}
+                  onChange={(e) => {
+                    setPassword(e.target.value);
+                    if (errorObj) setErrorObj(null);
+                  }}
+                  trailingSlot={
+                    <button
+                      type="button"
+                      aria-label={showPassword ? 'Hide password' : 'Show password'}
+                      onClick={() => setShowPassword((prev) => !prev)}
+                      className="inline-flex h-7 w-7 items-center justify-center rounded-full text-inkMuted transition-colors hover:bg-surfaceRaised hover:text-ink"
+                    >
+                      {showPassword ? (
+                        <EyeOff className="h-4 w-4" aria-hidden="true" />
+                      ) : (
+                        <Eye className="h-4 w-4" aria-hidden="true" />
+                      )}
+                    </button>
+                  }
+                />
               </div>
 
               <div className="flex flex-wrap items-center justify-between gap-3">
@@ -939,7 +887,7 @@ export default function AuthPage() {
                       ? 'Create account'
                       : 'Sign in'}
                 </Button>
-                <span className="inline-flex items-center gap-1 text-xs text-[#525866]">
+                <span className="inline-flex items-center gap-1 text-xs text-inkMuted">
                   <Lock className="h-3.5 w-3.5" aria-hidden="true" />
                   HttpOnly session cookie
                 </span>

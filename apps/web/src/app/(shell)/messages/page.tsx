@@ -8,6 +8,8 @@ import {
   Badge,
   Button,
   Card,
+  EmptyState,
+  Input,
   LoadMoreBar,
   PageHeader,
   StateNotice,
@@ -195,7 +197,7 @@ export default function MessagesPage() {
       pushToast({
         title: 'Conversation started',
         description: 'Thread ready for real-time collaboration.',
-        tone: 'lime',
+        tone: 'proof',
       });
       await loadConversations();
       await openConversation(created.id);
@@ -233,7 +235,7 @@ export default function MessagesPage() {
       pushToast({
         title: 'Message sent',
         description: 'Delivered to conversation participants.',
-        tone: 'obsidian',
+        tone: 'default',
       });
     } catch (err) {
       setMessages((prev) => prev.filter((m) => m.id !== tempId));
@@ -254,20 +256,12 @@ export default function MessagesPage() {
         description="Coordinate sprints, product feedback, and direct builder threads in real time."
         badge={
           realtimeStatus === 'connected' ? (
-            <Badge tone="lime">
-              <span
-                aria-hidden="true"
-                className="h-2 w-2 rounded-full animate-pulse bg-emerald-600 motion-reduce:animate-none"
-              />
-              <span>Live</span>
+            <Badge tone="proof" dot>
+              Live
             </Badge>
           ) : (
-            <Badge tone={error ? 'warning' : 'neutral'}>
-              <span
-                aria-hidden="true"
-                className={`h-2 w-2 rounded-full ${error ? 'bg-amber-600' : 'bg-[#6B7280]'}`}
-              />
-              <span>{error ? 'Connection paused' : 'Syncing'}</span>
+            <Badge tone={error ? 'warning' : 'muted'} dot>
+              {error ? 'Connection paused' : 'Syncing'}
             </Badge>
           )
         }
@@ -293,8 +287,8 @@ export default function MessagesPage() {
             <div className="min-w-0 space-y-4">
               <Card className="space-y-3.5">
                 <div className="flex items-center gap-2">
-                  <Users className="h-4 w-4 text-[#111318]" aria-hidden="true" />
-                  <h2 className="text-sm font-semibold text-[#111318]">Start Conversation</h2>
+                  <Users className="h-4 w-4 text-accentText" aria-hidden="true" />
+                  <h2 className="text-sm font-semibold text-ink">Start Conversation</h2>
                 </div>
                 <form onSubmit={handleCreateConversation} className="space-y-3">
                   <UserPicker
@@ -306,22 +300,14 @@ export default function MessagesPage() {
                     onChange={setSelectedParticipants}
                     excludeUserIds={currentUserId ? [currentUserId] : []}
                   />
-                  <div>
-                    <label
-                      htmlFor="msg-conv-title"
-                      className="block text-xs font-medium text-[#4B5563]"
-                    >
-                      Thread title (optional)
-                    </label>
-                    <input
-                      id="msg-conv-title"
-                      type="text"
-                      placeholder="Optional title (e.g., Launch Sync)"
-                      value={convTitle}
-                      onChange={(e) => setConvTitle(e.target.value)}
-                      className="mt-1 w-full rounded-full border border-[#E2E5EB] bg-[#F5F6F8]/60 px-4 py-2 text-sm text-[#111318] placeholder:text-[#4B5563]/70 focus:border-[#111318] focus:bg-white focus:outline-none"
-                    />
-                  </div>
+                  <Input
+                    id="msg-conv-title"
+                    label="Thread title (optional)"
+                    type="text"
+                    placeholder="Optional title (e.g., Launch Sync)"
+                    value={convTitle}
+                    onChange={(e) => setConvTitle(e.target.value)}
+                  />
                   <Button
                     type="submit"
                     size="sm"
@@ -335,17 +321,17 @@ export default function MessagesPage() {
 
               <Card className="space-y-3">
                 <div className="flex items-center justify-between gap-2">
-                  <h2 className="text-sm font-semibold text-[#111318]">Conversations</h2>
-                  <Badge tone="neutral">{conversations.length}</Badge>
+                  <h2 className="text-sm font-semibold text-ink">Conversations</h2>
+                  <Badge tone="muted">{conversations.length}</Badge>
                 </div>
 
                 {loading ? (
                   <TableRowSkeleton />
                 ) : conversations.length === 0 ? (
-                  <StateNotice
-                    kind="empty"
+                  <EmptyState
+                    variant="messages"
                     title="No conversations yet"
-                    description="Create a thread above with a collaborator to get started."
+                    description="Select a collaborator above to start your first direct thread."
                   />
                 ) : (
                   <div className="space-y-2">
@@ -358,47 +344,33 @@ export default function MessagesPage() {
                       return (
                         <div
                           key={c.id}
-                          className={`rounded-2xl border p-3.5 transition-colors ${
+                          className={`rounded-xl border p-3.5 transition-colors ${
                             isActive
-                              ? 'border-[#111318] bg-[#111318] text-white'
-                              : 'border-[#E6E8EC] bg-[#F5F6F8] text-[#111318] hover:border-[#111318]/25'
+                              ? 'border-accent bg-accentSoft/40 text-ink'
+                              : 'border-border bg-surfaceRaised text-ink hover:border-borderStrong'
                           }`}
                         >
                           <div className="flex items-start justify-between gap-2">
                             <div className="min-w-0">
                               <div className="flex items-center gap-1.5">
-                                <p
-                                  className={`truncate text-sm font-semibold ${
-                                    isActive ? 'text-white' : 'text-[#111318]'
-                                  }`}
-                                >
+                                <p className="truncate text-sm font-semibold text-ink">
                                   {c.title || 'Direct Thread'}
                                 </p>
                                 {(c.unreadCount ?? 0) > 0 ? (
-                                  <Badge tone="lime">{c.unreadCount}</Badge>
+                                  <Badge tone="accent">{c.unreadCount}</Badge>
                                 ) : null}
                               </div>
-                              <p
-                                className={`mt-0.5 truncate text-xs ${
-                                  isActive ? 'text-white/75' : 'text-[#4B5563]'
-                                }`}
-                              >
+                              <p className="mt-0.5 truncate text-xs text-inkMuted">
                                 {names || 'Team chat'}
                               </p>
                               {lastMsg ? (
-                                <p
-                                  className={`mt-1 truncate text-xs ${
-                                    isActive ? 'text-white/60' : 'text-[#4B5563]/80'
-                                  }`}
-                                >
-                                  {lastMsg}
-                                </p>
+                                <p className="mt-1 truncate text-xs text-inkMuted">{lastMsg}</p>
                               ) : null}
                             </div>
                             <Button
                               size="sm"
-                              variant={isActive ? 'accent' : 'secondary'}
-                              onClick={() => openConversation(c.id)}
+                              variant={isActive ? 'primary' : 'secondary'}
+                              onClick={() => void openConversation(c.id)}
                             >
                               {isActive ? 'Active' : 'Open'}
                             </Button>
@@ -413,16 +385,16 @@ export default function MessagesPage() {
 
             <Card className="flex min-h-[460px] min-w-0 flex-col justify-between gap-4">
               <div className="space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E6E8EC] pb-3.5">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3.5">
                   <div className="flex min-w-0 items-center gap-2.5">
-                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#111318] text-[#C8F352]">
+                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-border bg-accentSoft text-accentText">
                       <MessageSquare className="h-4 w-4" aria-hidden="true" />
                     </div>
                     <div className="min-w-0">
-                      <h2 className="truncate text-base font-semibold text-[#111318]">
+                      <h2 className="truncate text-base font-semibold text-ink">
                         {activeConversation?.title || 'Direct Thread'}
                       </h2>
-                      <p className="truncate text-xs text-[#4B5563]">
+                      <p className="truncate text-xs text-inkMuted">
                         {activeConversation
                           ? activeConversation.members
                               .map((m) => m.user.profile?.displayName ?? 'Builder')
@@ -432,7 +404,7 @@ export default function MessagesPage() {
                     </div>
                   </div>
                   {realtimeStatus === 'connected' ? (
-                    <Badge tone="lime" dot>
+                    <Badge tone="proof" dot>
                       Live
                     </Badge>
                   ) : error ? (
@@ -443,14 +415,14 @@ export default function MessagesPage() {
                 </div>
 
                 {!selectedId ? (
-                  <StateNotice
-                    kind="empty"
+                  <EmptyState
+                    variant="messages"
                     title="No thread selected"
                     description="Open an existing conversation or start a new one with a teammate."
                   />
                 ) : messages.length === 0 ? (
-                  <StateNotice
-                    kind="empty"
+                  <EmptyState
+                    variant="messages"
                     title="No messages yet"
                     description="Send the first message below to kick off collaboration."
                   />
@@ -468,15 +440,15 @@ export default function MessagesPage() {
                         >
                           {!isSelf ? <Avatar name={senderName} size="sm" /> : null}
                           <div
-                            className={`max-w-[82%] rounded-2xl px-4 py-2.5 text-sm shadow-xs ${
+                            className={`max-w-[82%] rounded-xl px-4 py-2.5 text-sm ${
                               isSelf
-                                ? 'rounded-br-sm bg-[#111318] text-white'
-                                : 'rounded-bl-sm bg-[#EEF0F4] text-[#111318]'
+                                ? 'rounded-br-sm bg-accentSolid text-accentFg'
+                                : 'rounded-bl-sm border border-border bg-surfaceRaised text-ink'
                             }`}
                           >
                             <div
                               className={`mb-1 flex items-center gap-2 text-[11px] ${
-                                isSelf ? 'text-white/65' : 'text-[#4B5563]'
+                                isSelf ? 'text-accentFg/75' : 'text-inkMuted'
                               }`}
                             >
                               <span className="font-semibold">{senderName}</span>
@@ -513,17 +485,19 @@ export default function MessagesPage() {
               {selectedId && (
                 <form
                   onSubmit={handleSendMessage}
-                  className="flex flex-col gap-2.5 border-t border-[#E6E8EC] pt-3.5 sm:flex-row sm:items-center"
+                  className="flex flex-col gap-2.5 border-t border-border pt-3.5 sm:flex-row sm:items-center"
                 >
-                  <input
-                    type="text"
-                    required
-                    disabled={sendingMessage}
-                    placeholder="Write a message..."
-                    value={messageBody}
-                    onChange={(e) => setMessageBody(e.target.value)}
-                    className="w-full min-w-0 rounded-full border border-[#E2E5EB] bg-[#F5F6F8]/70 px-4 py-2.5 text-sm text-[#111318] placeholder:text-[#4B5563]/70 focus:border-[#111318] focus:bg-white focus:outline-none disabled:opacity-60 sm:flex-1"
-                  />
+                  <div className="min-w-0 sm:flex-1">
+                    <Input
+                      type="text"
+                      required
+                      disabled={sendingMessage}
+                      placeholder="Write a message..."
+                      aria-label="Message text"
+                      value={messageBody}
+                      onChange={(e) => setMessageBody(e.target.value)}
+                    />
+                  </div>
                   <Button type="submit" size="sm" disabled={sendingMessage || !messageBody.trim()}>
                     <Send className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>{sendingMessage ? 'Sending...' : 'Send'}</span>

@@ -1,4 +1,7 @@
-import type { ButtonHTMLAttributes, ReactNode } from 'react';
+'use client';
+
+import { useRef, type ButtonHTMLAttributes, type PointerEvent, type ReactNode } from 'react';
+import { usePointerCssVars } from '../hooks/usePointerCssVars';
 
 export type ButtonVariant = 'primary' | 'secondary' | 'outline' | 'ghost' | 'accent' | 'danger';
 export type ButtonSize = 'sm' | 'md' | 'lg';
@@ -6,22 +9,23 @@ export type ButtonSize = 'sm' | 'md' | 'lg';
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: ButtonVariant;
   size?: ButtonSize;
+  magnetic?: boolean;
   children: ReactNode;
 }
 
 const VARIANT_CLASSES: Record<ButtonVariant, string> = {
   primary:
-    'bg-[#111318] text-white shadow-sm shadow-black/10 hover:bg-[#232732] focus-visible:ring-[#111318]',
-  secondary:
-    'border border-[#E2E5EB] bg-white text-[#111318] shadow-[0_1px_2px_rgba(17,19,24,0.04)] hover:bg-[#F5F6F8] focus-visible:ring-[#111318]',
-  outline:
-    'border border-[#E2E5EB] bg-white text-[#111318] shadow-[0_1px_2px_rgba(17,19,24,0.04)] hover:bg-[#F5F6F8] hover:border-[#CFD4DC] focus-visible:ring-[#111318]',
-  ghost:
-    'bg-transparent text-[#4B5563] hover:bg-[#ECEFF4] hover:text-[#111318] focus-visible:ring-[#111318]',
+    'border border-transparent bg-accentSolid text-accentFg shadow-tokenCard hover:bg-accent focus-visible:ring-accent',
   accent:
-    'bg-[#C8F352] text-[#111318] font-semibold shadow-sm hover:bg-[#B8E63E] focus-visible:ring-[#111318]',
+    'border border-transparent bg-accentSolid text-accentFg font-semibold shadow-tokenCard hover:bg-accent focus-visible:ring-accent',
+  secondary:
+    'border border-border bg-surface text-ink shadow-tokenCard hover:bg-surfaceRaised hover:border-borderStrong focus-visible:ring-accent',
+  outline:
+    'border border-border bg-transparent text-ink hover:bg-surfaceRaised hover:border-borderStrong focus-visible:ring-accent',
+  ghost:
+    'border border-transparent bg-transparent text-inkMuted hover:bg-surfaceRaised hover:text-ink focus-visible:ring-accent',
   danger:
-    'bg-red-600 text-white shadow-sm hover:bg-red-700 focus-visible:ring-red-600',
+    'border border-transparent bg-danger text-accentFg shadow-tokenCard hover:opacity-90 focus-visible:ring-danger',
 };
 
 const SIZE_CLASSES: Record<ButtonSize, string> = {
@@ -31,20 +35,47 @@ const SIZE_CLASSES: Record<ButtonSize, string> = {
 };
 
 /**
- * Accessible Modern Bento pill Button primitive with tactile press feedback.
+ * Token-driven tactile Button primitive with optional rAF CSS-var magnetic hover on fine pointers.
  */
 export function Button({
   variant = 'primary',
   size = 'md',
+  magnetic = false,
   className = '',
   type = 'button',
+  onPointerMove,
+  onPointerLeave,
   children,
   ...props
 }: ButtonProps) {
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const pointerHandlers = usePointerCssVars(buttonRef, {
+    enabled: magnetic && !props.disabled,
+    mode: 'magnetic',
+    maxOffset: 4,
+  });
+
+  const handlePointerMove = (e: PointerEvent<HTMLButtonElement>) => {
+    pointerHandlers.onPointerMove(e);
+    onPointerMove?.(e);
+  };
+
+  const handlePointerLeave = (e: PointerEvent<HTMLButtonElement>) => {
+    pointerHandlers.onPointerLeave();
+    onPointerLeave?.(e);
+  };
+
+  const magneticClass = magnetic
+    ? '[transform:translate3d(var(--mag-x,0px),var(--mag-y,0px),0)]'
+    : '';
+
   return (
     <button
+      ref={buttonRef}
       type={type}
-      className={`inline-flex items-center justify-center gap-2 rounded-full font-medium tracking-[-0.01em] transition-all duration-150 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 ${VARIANT_CLASSES[variant]} ${SIZE_CLASSES[size]} ${className}`.trim()}
+      onPointerMove={handlePointerMove}
+      onPointerLeave={handlePointerLeave}
+      className={`inline-flex items-center justify-center gap-2 rounded-tokenFull font-medium tracking-[-0.01em] transition-all duration-fast ease-expo active:scale-[0.98] motion-reduce:transform-none motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-bg disabled:pointer-events-none disabled:opacity-50 ${VARIANT_CLASSES[variant]} ${SIZE_CLASSES[size]} ${magneticClass} ${className}`.trim()}
       {...props}
     >
       {children}

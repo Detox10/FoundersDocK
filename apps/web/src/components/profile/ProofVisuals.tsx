@@ -1,11 +1,10 @@
 'use client';
 
+import { ArrowRight, CalendarDays, Flame, ShieldCheck } from 'lucide-react';
 import Link from 'next/link';
-import { motion, useReducedMotion } from 'framer-motion';
-import { ArrowRight, CalendarDays, ShieldCheck } from 'lucide-react';
 import { useMemo } from 'react';
 import type { ProofOfImpactResponse } from '@innovanta/api-contracts';
-import { Button, Card } from '@innovanta/ui';
+import { Badge, Button, Card, ProgressRing } from '@innovanta/ui';
 
 export interface ProofVisualsProps {
   impact: ProofOfImpactResponse | null;
@@ -29,8 +28,6 @@ function toDayKey(date: Date): string {
 }
 
 export function ProofVisuals({ impact, extraTimestamps = [] }: ProofVisualsProps) {
-  const prefersReduced = useReducedMotion();
-
   const totalPoints = impact?.totalReputationPoints ?? 0;
   const verifiedFindings = impact?.verifiedFeedbackCount ?? 0;
   const shippedUpdates = impact?.shippedImprovementsLinkedCount ?? 0;
@@ -42,16 +39,17 @@ export function ProofVisuals({ impact, extraTimestamps = [] }: ProofVisualsProps
       return {
         currentLabel: 'Lead Validator',
         nextLabel: 'Lead Validator tier unlocked',
-        progress: 1,
+        progressPercent: 100,
       };
     }
     const prevIdx = REPUTATION_TIERS.findIndex((t) => t.target === next.target) - 1;
-    const currentLabel = prevIdx >= 0 ? (REPUTATION_TIERS[prevIdx]?.label ?? 'Builder') : 'New Validator';
+    const currentLabel =
+      prevIdx >= 0 ? (REPUTATION_TIERS[prevIdx]?.label ?? 'Builder') : 'New Validator';
     const remaining = next.target - totalPoints;
     return {
       currentLabel,
       nextLabel: `${remaining} pts to ${next.label}`,
-      progress: Math.max(0, Math.min(1, totalPoints / next.target)),
+      progressPercent: Math.round(Math.max(0, Math.min(100, (totalPoints / next.target) * 100))),
     };
   }, [totalPoints]);
 
@@ -96,106 +94,112 @@ export function ProofVisuals({ impact, extraTimestamps = [] }: ProofVisualsProps
       });
     }
 
+    // Compute real current daily streak from today backward
+    let streakDays = 0;
+    for (let i = cells.length - 1; i >= 0; i -= 1) {
+      const cell = cells[i];
+      if (!cell) break;
+      if (cell.count > 0) {
+        streakDays += 1;
+      } else if (i < cells.length - 1) {
+        break;
+      }
+    }
+
     const weeks: Array<Array<{ key: string; label: string; count: number }>> = [];
     for (let w = 0; w < 12; w += 1) {
       weeks.push(cells.slice(w * 7, w * 7 + 7));
     }
 
-    return { weeks, totalInWindow };
+    return { weeks, totalInWindow, streakDays };
   }, [impact?.events, extraTimestamps]);
 
   return (
-    <div className="grid gap-5 lg:grid-cols-[minmax(0,340px)_minmax(0,1fr)]">
+    <div className="grid gap-5 lg:grid-cols-[minmax(0,350px)_minmax(0,1fr)]">
       {/* Reputation Progress Ring Card */}
       <Card className="flex flex-col justify-between gap-4">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <span className="inline-flex h-8 w-8 items-center justify-center rounded-2xl bg-[#111318] text-[#C8F352]">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5">
+            <span className="inline-flex h-8 w-8 items-center justify-center rounded-tokenMd border border-proof/30 bg-proofSoft text-proofText">
               <ShieldCheck className="h-4 w-4" aria-hidden="true" />
             </span>
             <div>
-              <h3 className="text-sm font-semibold text-[#111318]">Reputation Progress</h3>
-              <p className="text-[11px] text-[#525866]">{tierInfo.currentLabel}</p>
+              <h3 className="text-sm font-semibold text-ink">Reputation Progress</h3>
+              <p className="text-xs text-inkMuted">{tierInfo.currentLabel}</p>
             </div>
           </div>
-          <span className="rounded-full border border-[#E5E7EB] bg-[#F6F7F8] px-2.5 py-0.5 text-[11px] font-medium text-[#111318]">
-            {tierInfo.nextLabel}
-          </span>
+          <Badge tone={totalPoints > 0 ? 'proof' : 'muted'}>{tierInfo.nextLabel}</Badge>
         </div>
 
         <div className="flex items-center gap-5">
-          <div className="relative flex h-28 w-28 shrink-0 items-center justify-center">
-            <svg viewBox="0 0 100 100" className="h-full w-full -rotate-90" aria-hidden="true">
-              <circle
-                cx="50"
-                cy="50"
-                r="40"
-                fill="none"
-                stroke="#E5E7EB"
-                strokeWidth="9"
-              />
-              <motion.circle
-                cx="50"
-                cy="50"
-                r="40"
-                fill="none"
-                stroke="#111318"
-                strokeWidth="9"
-                strokeLinecap="round"
-                initial={{ pathLength: prefersReduced ? tierInfo.progress : 0 }}
-                animate={{ pathLength: tierInfo.progress }}
-                transition={prefersReduced ? { duration: 0 } : { duration: 0.38, ease: 'easeOut' }}
-              />
-              {totalPoints > 0 ? (
-                <circle cx="90" cy="50" r="3" fill="#C8F352" />
-              ) : null}
-            </svg>
-            <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
-              <span className="text-2xl font-bold tabular-nums text-[#111318]">{totalPoints}</span>
-              <span className="text-[10px] font-semibold tracking-wider text-[#525866] uppercase">
-                Points
+          <div className="relative inline-flex shrink-0 items-center justify-center">
+            <ProgressRing
+              value={tierInfo.progressPercent}
+              max={100}
+              size={104}
+              strokeWidth={8}
+              tone={totalPoints > 0 ? 'proof' : 'accent'}
+              label="Reputation tier progress"
+              showValue={false}
+            />
+            <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
+              <span className="font-mono text-2xl font-bold tabular-nums text-ink">{totalPoints}</span>
+              <span className="text-[10px] font-semibold tracking-wider text-inkMuted uppercase">
+                Rep
               </span>
             </div>
           </div>
 
           <dl className="min-w-0 flex-1 space-y-2 text-xs">
-            <div className="flex items-center justify-between gap-2 rounded-xl border border-[#E5E7EB] bg-[#F6F7F8] px-3 py-1.5">
-              <dt className="text-[#525866]">Verified Findings</dt>
-              <dd className="font-semibold tabular-nums text-[#111318]">{verifiedFindings}</dd>
+            <div className="flex items-center justify-between gap-2 rounded-tokenMd border border-border bg-surfaceRaised px-3 py-1.5">
+              <dt className="text-inkMuted">Verified Findings</dt>
+              <dd className="font-mono font-semibold tabular-nums text-proofText">
+                {verifiedFindings}
+              </dd>
             </div>
-            <div className="flex items-center justify-between gap-2 rounded-xl border border-[#E5E7EB] bg-[#F6F7F8] px-3 py-1.5">
-              <dt className="text-[#525866]">Shipped Updates</dt>
-              <dd className="font-semibold tabular-nums text-[#111318]">{shippedUpdates}</dd>
+            <div className="flex items-center justify-between gap-2 rounded-tokenMd border border-border bg-surfaceRaised px-3 py-1.5">
+              <dt className="text-inkMuted">Shipped Updates</dt>
+              <dd className="font-mono font-semibold tabular-nums text-ink">{shippedUpdates}</dd>
             </div>
-            <div className="flex items-center justify-between gap-2 rounded-xl border border-[#E5E7EB] bg-[#F6F7F8] px-3 py-1.5">
-              <dt className="text-[#525866]">Retests Confirmed</dt>
-              <dd className="font-semibold tabular-nums text-[#111318]">{retestsConfirmed}</dd>
+            <div className="flex items-center justify-between gap-2 rounded-tokenMd border border-border bg-surfaceRaised px-3 py-1.5">
+              <dt className="text-inkMuted">Retests Confirmed</dt>
+              <dd className="font-mono font-semibold tabular-nums text-proofText">
+                {retestsConfirmed}
+              </dd>
             </div>
           </dl>
         </div>
       </Card>
 
-      {/* Real 12-Week Activity Heatmap Card */}
+      {/* Real 12-Week Activity Heatmap & Streak Card */}
       <Card className="flex flex-col justify-between gap-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <span className="inline-flex h-8 w-8 items-center justify-center rounded-2xl border border-[#E5E7EB] bg-[#F6F7F8] text-[#111318]">
+          <div className="flex items-center gap-2.5">
+            <span className="inline-flex h-8 w-8 items-center justify-center rounded-tokenMd border border-border bg-surfaceRaised text-accentText">
               <CalendarDays className="h-4 w-4" aria-hidden="true" />
             </span>
             <div>
-              <h3 className="text-sm font-semibold text-[#111318]">12-Week Proof Activity</h3>
-              <p className="text-[11px] text-[#525866]">
+              <h3 className="text-sm font-semibold text-ink">12-Week Proof Activity</h3>
+              <p className="text-xs text-inkMuted">
                 Real timestamps across Validation Lab events and shipped builder milestones.
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-1.5 text-[10px] font-medium text-[#525866]">
-            <span>Less</span>
-            <span className="h-3 w-3 rounded-[4px] border border-[#E5E7EB] bg-[#F6F7F8]" aria-hidden="true" />
-            <span className="h-3 w-3 rounded-[4px] border border-[#C8F352] bg-[#EBFAC2]" aria-hidden="true" />
-            <span className="h-3 w-3 rounded-[4px] border border-[#111318] bg-[#111318]" aria-hidden="true" />
-            <span>More</span>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <Badge tone={heatmap.streakDays > 0 ? 'proof' : 'muted'} dot>
+              <Flame className="h-3 w-3" aria-hidden="true" />
+              <span>
+                {heatmap.streakDays}d active {heatmap.streakDays === 1 ? 'streak' : 'streak'}
+              </span>
+            </Badge>
+            <div className="flex items-center gap-1.5 text-[10px] font-medium text-inkMuted">
+              <span>Less</span>
+              <span className="h-3 w-3 rounded border border-border bg-surfaceRaised" aria-hidden="true" />
+              <span className="h-3 w-3 rounded border border-proof/40 bg-proofSoft" aria-hidden="true" />
+              <span className="h-3 w-3 rounded border border-proof bg-proof" aria-hidden="true" />
+              <span>More</span>
+            </div>
           </div>
         </div>
 
@@ -210,17 +214,17 @@ export function ProofVisuals({ impact, extraTimestamps = [] }: ProofVisualsProps
                 {week.map((cell) => {
                   const cellClass =
                     cell.count >= 2
-                      ? 'border-[#111318] bg-[#111318]'
+                      ? 'border-proof bg-proof'
                       : cell.count === 1
-                        ? 'border-[#C8F352] bg-[#EBFAC2]'
-                        : 'border-[#E5E7EB] bg-[#F6F7F8]';
+                        ? 'border-proof/40 bg-proofSoft'
+                        : 'border-border bg-surfaceRaised';
                   return (
                     <div
                       key={cell.key}
                       role="gridcell"
                       title={cell.label}
                       aria-label={cell.label}
-                      className={`aspect-square w-full min-w-[12px] rounded-[4px] border ${cellClass}`}
+                      className={`aspect-square w-full min-w-[12px] rounded border ${cellClass}`}
                     />
                   );
                 })}
@@ -230,19 +234,19 @@ export function ProofVisuals({ impact, extraTimestamps = [] }: ProofVisualsProps
         </div>
 
         {heatmap.totalInWindow === 0 ? (
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#E5E7EB] bg-[#F6F7F8] px-3.5 py-2.5">
-            <p className="text-xs text-[#525866]">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-tokenMd border border-border bg-surfaceRaised px-3.5 py-2.5">
+            <p className="text-xs text-inkMuted">
               Complete your first test task to light up your proof graph
             </p>
             <Link href="/validate">
-              <Button size="sm" variant="accent">
+              <Button size="sm" variant="primary">
                 <span>Validation Lab</span>
                 <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
               </Button>
             </Link>
           </div>
         ) : (
-          <p className="text-xs tabular-nums text-[#525866]">
+          <p className="font-mono text-xs tabular-nums text-inkMuted">
             {heatmap.totalInWindow}{' '}
             {heatmap.totalInWindow === 1 ? 'recorded activity' : 'recorded activities'} in the last
             12 weeks

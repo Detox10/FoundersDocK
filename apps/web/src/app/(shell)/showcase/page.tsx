@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { useEffect, useState, type FormEvent } from 'react';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import {
   ArrowUpRight,
   CheckCircle2,
@@ -15,11 +16,15 @@ import {
   Badge,
   Button,
   Card,
+  EmptyState,
   FeedCardSkeleton,
+  Input,
+  MOTION_CURVE,
   PageHeader,
   StateNotice,
+  Textarea,
 } from '@innovanta/ui';
-import { CalmReveal, InteractiveBentoCard } from '../../../components/motion/MotionSystem';
+import { CalmReveal } from '../../../components/motion/MotionSystem';
 import { ApiErrorBanner } from '../../../components/ApiErrorBanner';
 import { useToast } from '../../../components/ToastProvider';
 import { apiFetch } from '../../../lib/api';
@@ -48,6 +53,8 @@ interface ShowcaseDetail extends ShowcaseItem {
 
 export default function ShowcasePage() {
   const { pushToast } = useToast();
+  const prefersReduced = useReducedMotion();
+
   const [items, setItems] = useState<ShowcaseItem[]>([]);
   const [selected, setSelected] = useState<ShowcaseDetail | null>(null);
   const [composerOpen, setComposerOpen] = useState(false);
@@ -93,6 +100,16 @@ export default function ShowcasePage() {
     void loadShowcases();
   }, []);
 
+  useEffect(() => {
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === 'Escape') {
+        setSelected(null);
+      }
+    }
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
   async function handlePublish(e: FormEvent) {
     e.preventDefault();
     setPublishing(true);
@@ -112,7 +129,7 @@ export default function ShowcasePage() {
       pushToast({
         title: 'Showcase published',
         description: 'Added to the live Product & Impact Showcase.',
-        tone: 'lime',
+        tone: 'proof',
       });
       await loadShowcases();
     } catch (err) {
@@ -138,7 +155,7 @@ export default function ShowcasePage() {
       pushToast({
         title: 'Feedback posted',
         description: 'Your critique is now visible on this showcase.',
-        tone: 'obsidian',
+        tone: 'default',
       });
       await inspectShowcase(selected.id);
       await loadShowcases();
@@ -155,7 +172,7 @@ export default function ShowcasePage() {
         title="Product & Impact Showcase"
         description="Portfolio of shipped builder work with measured impact notes, sanitized evidence links, and peer critique."
         badge={
-          <Badge tone="obsidian" dot>
+          <Badge tone="default" dot>
             {items.length} Showcases
           </Badge>
         }
@@ -181,7 +198,7 @@ export default function ShowcasePage() {
       {composerOpen ? (
         <Card id="showcase-publish-panel" className="space-y-4">
           <div className="flex items-center justify-between gap-2">
-            <h2 className="text-base font-semibold text-[#111318]">Publish a showcase</h2>
+            <h2 className="text-base font-semibold text-ink">Publish a showcase</h2>
             {items.length > 0 ? (
               <Button size="sm" variant="ghost" onClick={() => setComposerOpen(false)}>
                 Close
@@ -190,44 +207,44 @@ export default function ShowcasePage() {
           </div>
           <form onSubmit={handlePublish} className="space-y-3">
             <div className="grid gap-3 sm:grid-cols-2">
-              <input
+              <Input
                 type="text"
                 required
                 minLength={3}
                 disabled={publishing}
                 placeholder="Showcase title"
+                aria-label="Showcase title"
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
-                className="min-w-0 rounded-full border border-[#E2E5EB] bg-[#F5F6F8]/60 px-4 py-2 text-sm disabled:opacity-60"
               />
-              <input
+              <Input
                 type="url"
                 disabled={publishing}
                 placeholder="Live project or repository URL (https://..., optional)"
+                aria-label="Evidence URL"
                 value={evidenceUrl}
                 onChange={(e) => setEvidenceUrl(e.target.value)}
-                className="min-w-0 rounded-full border border-[#E2E5EB] bg-[#F5F6F8]/60 px-4 py-2 text-sm disabled:opacity-60"
               />
             </div>
-            <textarea
+            <Textarea
               required
               minLength={10}
               rows={2}
               disabled={publishing}
               placeholder="Project summary..."
+              aria-label="Showcase summary"
               value={summary}
               onChange={(e) => setSummary(e.target.value)}
-              className="w-full rounded-2xl border border-[#E2E5EB] bg-[#F5F6F8]/60 px-4 py-2 text-sm disabled:opacity-60"
             />
-            <input
+            <Input
               type="text"
               required
               minLength={3}
               disabled={publishing}
               placeholder="Actual impact & measured outcome (e.g., 14 active beta testers, 40% faster onboarding)"
+              aria-label="Actual impact and measured outcome"
               value={impactNote}
               onChange={(e) => setImpactNote(e.target.value)}
-              className="w-full rounded-2xl border border-[#E2E5EB] bg-[#F5F6F8]/60 px-4 py-2 text-sm disabled:opacity-60"
             />
             <Button type="submit" size="sm" disabled={publishing}>
               {publishing ? 'Publishing...' : 'Publish showcase'}
@@ -244,178 +261,200 @@ export default function ShowcasePage() {
           <FeedCardSkeleton />
         </div>
       ) : items.length === 0 ? (
-        <StateNotice
-          kind="empty"
+        <EmptyState
+          variant="workspace"
           title="No showcases published yet"
-          description="Publish the first shipped project above to build verifiable proof of impact."
+          description="Publish your first shipped product note to build verifiable proof of impact."
+          action={
+            <Button size="sm" variant="primary" onClick={() => setComposerOpen(true)}>
+              Publish Showcase
+            </Button>
+          }
         />
       ) : (
         <div className="grid gap-4 md:grid-cols-2">
           {items.map((item, idx) => {
             const safeEvidence = safeExternalUrl(item.evidenceUrl);
-            const useSand = idx % 2 === 1;
             return (
               <CalmReveal key={item.id} delay={Math.min(idx * 0.03, 0.12)}>
-                <InteractiveBentoCard className="h-full">
-                <Card className="flex h-full flex-col justify-between gap-4 transition-colors hover:border-[#111318]/20">
-                  <div className="space-y-3.5">
-                    <div className="flex flex-wrap items-start justify-between gap-2">
-                      <div className="flex min-w-0 items-center gap-2.5">
-                        <Avatar name={item.author.profile?.displayName ?? 'Member'} size="sm" />
-                        <div className="min-w-0">
-                          <h3 className="break-words text-base font-semibold text-[#111318]">
-                            {item.title}
-                          </h3>
-                          <p className="text-xs text-[#4B5563]">
-                            By {item.author.profile?.displayName ?? 'Member'}
-                            {item.createdAt
-                              ? ` · ${new Date(item.createdAt).toLocaleDateString()}`
-                              : ''}
-                          </p>
+                <motion.div layoutId={`showcase-card-${item.id}`} className="group h-full">
+                  <Card
+                    interactive
+                    spotlight
+                    className="flex h-full flex-col justify-between gap-4 transition-transform duration-200 group-hover:scale-[1.005]"
+                  >
+                    <div className="space-y-3.5">
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <div className="flex min-w-0 items-center gap-2.5">
+                          <Avatar name={item.author.profile?.displayName ?? 'Member'} size="sm" />
+                          <div className="min-w-0">
+                            <h3 className="break-words text-base font-semibold text-ink">
+                              {item.title}
+                            </h3>
+                            <p className="text-xs text-inkMuted">
+                              By {item.author.profile?.displayName ?? 'Member'}
+                              {item.createdAt
+                                ? ` · ${new Date(item.createdAt).toLocaleDateString()}`
+                                : ''}
+                            </p>
+                          </div>
                         </div>
+                        <Badge tone="warning" dot>
+                          Self-Reported · Proof-of-Impact
+                        </Badge>
                       </div>
-                      <Badge tone="warning" dot>
-                        Self-Reported · Proof-of-Impact
-                      </Badge>
-                    </div>
 
-                    <p className="break-words text-sm leading-relaxed text-[#4B5563]">
-                      {item.summary}
-                    </p>
-
-                    <div
-                      className={`rounded-2xl border p-3.5 ${
-                        useSand
-                          ? 'border-[#F5DFB5] bg-[#FEF0D7]'
-                          : 'border-[#D8CEFA] bg-[#EAE4FF]'
-                      }`}
-                    >
-                      <div className="flex items-center gap-1.5 text-xs font-semibold text-[#111318]">
-                        <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                        <span>Actual Impact & Results</span>
-                      </div>
-                      <p className="mt-1 break-words text-xs leading-relaxed text-[#111318]/90">
-                        {item.impactNote}
+                      <p className="break-words text-sm leading-relaxed text-inkMuted">
+                        {item.summary}
                       </p>
-                    </div>
 
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex flex-wrap items-center gap-2">
-                        {item.project ? (
-                          <Link
-                            href="/workspace"
-                            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full border border-[#E2E5EB] bg-[#F5F6F8] px-3 py-1 text-xs font-medium text-[#111318] hover:bg-white"
-                          >
-                            <FolderKanban className="h-3.5 w-3.5" aria-hidden="true" />
-                            <span>{item.project.name}</span>
-                          </Link>
-                        ) : null}
-                        {!safeEvidence && item.evidenceUrl ? (
-                          <span className="inline-flex items-center gap-1 text-xs text-amber-800">
-                            <ShieldAlert className="h-3.5 w-3.5" aria-hidden="true" />
-                            External URL blocked
-                          </span>
-                        ) : !safeEvidence ? (
-                          <span className="text-xs text-[#6B7280]">
-                            No external evidence URL attached
-                          </span>
-                        ) : null}
+                      <div className="rounded-xl border border-border bg-surfaceRaised p-3.5">
+                        <div className="flex items-center gap-1.5 text-xs font-semibold text-ink">
+                          <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-accentText" aria-hidden="true" />
+                          <span>Actual Impact & Results</span>
+                        </div>
+                        <p className="mt-1 break-words text-xs leading-relaxed text-inkMuted">
+                          {item.impactNote}
+                        </p>
                       </div>
 
-                      {safeEvidence ? (
-                        <a
-                          href={safeEvidence}
-                          target="_blank"
-                          rel="noopener noreferrer nofollow"
-                          aria-label={`Open repository or evidence for ${item.title}`}
-                          className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-[#111318] px-3.5 text-xs font-medium text-white transition-colors hover:bg-[#232732]"
-                        >
-                          <span>Repository / Evidence</span>
-                          <ArrowUpRight
-                            className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5"
-                            aria-hidden="true"
-                          />
-                        </a>
-                      ) : null}
-                    </div>
-                  </div>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
+                          {item.project ? (
+                            <Link
+                              href="/workspace"
+                              className="inline-flex min-h-[34px] items-center gap-1.5 rounded-full border border-border bg-surfaceRaised px-3 py-1 text-xs font-medium text-ink transition-colors hover:border-borderStrong"
+                            >
+                              <FolderKanban className="h-3.5 w-3.5" aria-hidden="true" />
+                              <span>{item.project.name}</span>
+                            </Link>
+                          ) : null}
+                          {!safeEvidence && item.evidenceUrl ? (
+                            <span className="inline-flex items-center gap-1 text-xs text-warningText">
+                              <ShieldAlert className="h-3.5 w-3.5" aria-hidden="true" />
+                              External URL blocked
+                            </span>
+                          ) : !safeEvidence ? (
+                            <span className="text-xs text-inkMuted">
+                              No external evidence URL attached
+                            </span>
+                          ) : null}
+                        </div>
 
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#E5E7EB] pt-3">
-                    <span className="inline-flex items-center gap-1 text-xs text-[#4B5563]">
-                      <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" />
-                      {item._count?.feedback ?? 0} community feedback
-                    </span>
-                    <Button size="sm" variant="secondary" onClick={() => void inspectShowcase(item.id)}>
-                      View & give feedback
-                    </Button>
-                  </div>
-                </Card>
-                </InteractiveBentoCard>
+                        {safeEvidence ? (
+                          <a
+                            href={safeEvidence}
+                            target="_blank"
+                            rel="noopener noreferrer nofollow"
+                            aria-label={`Open repository or evidence for ${item.title}`}
+                            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full bg-accentSolid px-3.5 text-xs font-medium text-accentFg transition-opacity hover:opacity-90"
+                          >
+                            <span>Repository / Evidence</span>
+                            <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+                          </a>
+                        ) : null}
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
+                      <span className="inline-flex items-center gap-1 text-xs text-inkMuted">
+                        <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" />
+                        {item._count?.feedback ?? 0} community feedback
+                      </span>
+                      <Button size="sm" variant="secondary" onClick={() => void inspectShowcase(item.id)}>
+                        View & give feedback
+                      </Button>
+                    </div>
+                  </Card>
+                </motion.div>
               </CalmReveal>
             );
           })}
         </div>
       )}
 
-      {selected ? (
-        <Card className="space-y-4 border-[#111318]/20">
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2">
-                <h2 className="break-words text-lg font-semibold text-[#111318]">
-                  {selected.title}
-                </h2>
-                <Badge tone="warning" dot>
-                  Self-Reported · Proof-of-Impact
-                </Badge>
-              </div>
-              <p className="mt-1 text-xs text-[#4B5563]">
-                Community Feedback ({selected.feedback.length})
-              </p>
-            </div>
-            <Button size="sm" variant="ghost" onClick={() => setSelected(null)}>
-              Close
-            </Button>
-          </div>
-
-          <div className="space-y-2">
-            {selected.feedback.length === 0 ? (
-              <p className="text-sm text-[#4B5563]">
-                No feedback yet. Share constructive verification notes below.
-              </p>
-            ) : (
-              selected.feedback.map((f) => (
-                <div key={f.id} className="rounded-2xl border border-[#E6E8EC] bg-[#F5F6F8] p-3 text-sm">
-                  <div className="flex items-center justify-between gap-2">
-                    <p className="font-medium text-[#111318]">
-                      {f.author.profile?.displayName ?? 'Member'}
-                    </p>
-                    <span className="text-xs tabular-nums text-[#6B7280]">
-                      {new Date(f.createdAt).toLocaleDateString()}
-                    </span>
-                  </div>
-                  <p className="mt-1 break-words text-[#4B5563]">{f.comment}</p>
-                </div>
-              ))
-            )}
-          </div>
-
-          <form onSubmit={handleFeedback} className="flex flex-col gap-2 sm:flex-row">
-            <input
-              type="text"
-              required
-              disabled={commenting}
-              placeholder="Submit constructive feedback..."
-              value={comment}
-              onChange={(e) => setComment(e.target.value)}
-              className="w-full min-w-0 rounded-full border border-[#E2E5EB] bg-white px-4 py-2 text-sm disabled:opacity-60 sm:flex-1"
+      {/* Shared-element layoutId Showcase Detail Modal */}
+      <AnimatePresence>
+        {selected ? (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label={selected.title}>
+            <motion.button
+              type="button"
+              aria-label="Close showcase detail"
+              onClick={() => setSelected(null)}
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: prefersReduced ? 0 : 0.2 }}
+              className="fixed inset-0 bg-bg/80 backdrop-blur-sm"
             />
-            <Button type="submit" size="sm" disabled={commenting}>
-              {commenting ? 'Submitting...' : 'Submit'}
-            </Button>
-          </form>
-        </Card>
-      ) : null}
+            <motion.div
+              layoutId={`showcase-card-${selected.id}`}
+              transition={prefersReduced ? { duration: 0 } : { duration: 0.25, ease: MOTION_CURVE }}
+              className="relative z-10 max-h-[85vh] w-full max-w-2xl overflow-y-auto rounded-xl border border-border bg-surface p-6 shadow-float"
+            >
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h2 className="break-words text-lg font-semibold text-ink">
+                      {selected.title}
+                    </h2>
+                    <Badge tone="warning" dot>
+                      Self-Reported · Proof-of-Impact
+                    </Badge>
+                  </div>
+                  <p className="mt-1 text-xs text-inkMuted">
+                    Community Feedback ({selected.feedback.length})
+                  </p>
+                </div>
+                <Button size="sm" variant="ghost" onClick={() => setSelected(null)}>
+                  Close
+                </Button>
+              </div>
+
+              <p className="mt-3 text-sm leading-relaxed text-inkMuted">{selected.summary}</p>
+
+              <div className="mt-4 space-y-2 border-t border-border pt-4">
+                {selected.feedback.length === 0 ? (
+                  <p className="text-sm text-inkMuted">
+                    No feedback yet. Share constructive verification notes below.
+                  </p>
+                ) : (
+                  selected.feedback.map((f) => (
+                    <div key={f.id} className="rounded-lg border border-border bg-surfaceRaised p-3 text-sm">
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="font-medium text-ink">
+                          {f.author.profile?.displayName ?? 'Member'}
+                        </p>
+                        <span className="text-xs tabular-nums text-inkMuted">
+                          {new Date(f.createdAt).toLocaleDateString()}
+                        </span>
+                      </div>
+                      <p className="mt-1 break-words text-inkMuted">{f.comment}</p>
+                    </div>
+                  ))
+                )}
+              </div>
+
+              <form onSubmit={handleFeedback} className="mt-4 flex flex-col gap-2 sm:flex-row">
+                <div className="min-w-0 sm:flex-1">
+                  <Input
+                    type="text"
+                    required
+                    disabled={commenting}
+                    placeholder="Submit constructive feedback..."
+                    aria-label="Submit constructive feedback"
+                    value={comment}
+                    onChange={(e) => setComment(e.target.value)}
+                  />
+                </div>
+                <Button type="submit" size="sm" disabled={commenting}>
+                  {commenting ? 'Submitting...' : 'Submit'}
+                </Button>
+              </form>
+            </motion.div>
+          </div>
+        ) : null}
+      </AnimatePresence>
     </div>
   );
 }

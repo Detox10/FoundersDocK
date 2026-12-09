@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 
-test.describe('FoundersDocK Focused 5-Tab Shell, Command Bar, Responsive & Reduced-Motion Smoke', () => {
-  test('renders focused 5-tab desktop sidebar, actionable command bar, and 4-icon mobile bottom nav without overflow', async ({
+test.describe('FoundersDocK Collapsible Sidebar, Opt-In Orbital Hub, Command Bar, Responsive & Reduced-Motion Smoke', () => {
+  test('renders collapsible desktop sidebar, opt-in orbital hub, actionable command bar, and mobile bottom nav + More drawer without overflow', async ({
     browser,
   }) => {
     const desktopCtx = await browser.newContext({
@@ -35,10 +35,17 @@ test.describe('FoundersDocK Focused 5-Tab Shell, Command Bar, Responsive & Reduc
     );
     expect(desktopFeedOverflow).toBe(false);
 
-    const hubTrigger = desktopPage.getByRole('button', { name: 'Open navigation hub' });
+    const sidebarNav = desktopPage.getByRole('navigation', { name: 'Primary sections' });
+    await expect(sidebarNav).toBeVisible();
+    for (const label of ['Validate', 'Discover', 'My Projects', 'Leaderboard', 'Profile', 'Cohorts']) {
+      await expect(sidebarNav.getByRole('link', { name: label })).toBeVisible();
+    }
+
+    await desktopPage.getByRole('button', { name: 'Switch to Orbital Hub navigation' }).click();
+    const hubTrigger = desktopPage.getByRole('button', { name: 'Open orbital navigation hub' });
     await expect(hubTrigger).toBeVisible();
     await hubTrigger.hover();
-    const desktopNav = desktopPage.getByRole('navigation', { name: 'Primary navigation' });
+    const desktopNav = desktopPage.getByRole('navigation', { name: 'Orbital quick navigation' });
     await expect(desktopNav).toBeVisible();
     for (const label of ['Validate', 'Discover', 'My Projects', 'Leaderboard', 'Profile', 'Cohorts']) {
       await expect(desktopNav.getByRole('link', { name: label })).toBeVisible();
@@ -52,11 +59,13 @@ test.describe('FoundersDocK Focused 5-Tab Shell, Command Bar, Responsive & Reduc
     await searchOrbitalBtn.click();
     const commandDialog = desktopPage.getByRole('dialog', { name: 'FoundersDocK Command Bar' });
     await expect(commandDialog).toBeVisible();
-    await expect(commandDialog.getByRole('button', { name: /Launch Sprint/i })).toBeVisible();
-    await expect(commandDialog.getByRole('button', { name: /View leaderboard/i })).toBeVisible();
-    await expect(commandDialog.getByRole('button', { name: /Cohorts & Hackathons/i })).toBeVisible();
+    await expect(commandDialog.getByRole('option', { name: /Launch Sprint/i })).toBeVisible();
+    await expect(commandDialog.getByRole('option', { name: /Leaderboard/i })).toBeVisible();
+    await expect(commandDialog.getByRole('option', { name: /Cohorts/i })).toBeVisible();
     await desktopPage.keyboard.press('Escape');
     await expect(commandDialog).toBeHidden();
+    await desktopPage.getByRole('button', { name: 'Return to sidebar navigation' }).click();
+    await expect(sidebarNav).toBeVisible();
 
     await desktopPage.goto('/onboarding');
     await expect(desktopPage.getByRole('heading', { level: 1, name: /Welcome/i })).toBeVisible();
@@ -140,17 +149,22 @@ test.describe('FoundersDocK Focused 5-Tab Shell, Command Bar, Responsive & Reduc
 
     await mobilePage.goto('/messages');
     await expect(mobilePage.getByRole('heading', { level: 1, name: 'Messages' })).toBeVisible();
-    const mobileHubBtn = mobilePage.getByRole('button', { name: 'Open mobile navigation hub' });
-    await expect(mobileHubBtn).toBeVisible();
-    await mobileHubBtn.click();
-    const mobileNav = mobilePage.getByRole('navigation', { name: 'Mobile navigation hub' });
-    await expect(mobileNav).toBeVisible();
-    for (const label of ['Validate', 'Discover', 'My Projects', 'Leaderboard', 'Profile', 'Cohorts']) {
-      await expect(mobileNav.getByRole('link', { name: label })).toBeVisible();
+    const bottomNav = mobilePage.getByRole('navigation', { name: 'Mobile bottom navigation' });
+    await expect(bottomNav).toBeVisible();
+    for (const label of ['Validate', 'Discover', 'Workspace', 'Profile']) {
+      await expect(bottomNav.getByRole('link', { name: label })).toBeVisible();
     }
-    await expect(mobileNav.getByRole('button', { name: /Search/i })).toBeVisible();
-    await mobilePage.getByRole('button', { name: 'Close navigation hub' }).click();
-    await expect(mobileNav).toBeHidden();
+    const moreBtn = bottomNav.getByRole('button', { name: 'More navigation' });
+    await expect(moreBtn).toBeVisible();
+    await moreBtn.click();
+    const mobileMoreDialog = mobilePage.getByRole('dialog', { name: 'More navigation routes' });
+    await expect(mobileMoreDialog).toBeVisible();
+    for (const label of ['Feed', 'Leaderboard', 'Cohorts', 'Showcase', 'Network', 'Opportunities', 'Organizations', 'Messages', 'Notifications']) {
+      await expect(mobileMoreDialog.getByRole('link', { name: label })).toBeVisible();
+    }
+    await expect(mobileMoreDialog.getByRole('button', { name: /Quick Search/i })).toBeVisible();
+    await mobileMoreDialog.getByRole('button', { name: 'Close more menu' }).click();
+    await expect(mobileMoreDialog).toBeHidden();
     const mobileOverflow = await mobilePage.evaluate(
       () => document.documentElement.scrollWidth > window.innerWidth,
     );

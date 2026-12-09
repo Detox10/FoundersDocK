@@ -18,6 +18,12 @@ export interface ShareProofButtonProps {
 const CARD_W = 1200;
 const CARD_H = 630;
 
+function readCssVar(name: string, fallback: string): string {
+  if (typeof window === 'undefined') return fallback;
+  const val = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  return val || fallback;
+}
+
 function drawRoundedRect(
   ctx: CanvasRenderingContext2D,
   x: number,
@@ -56,64 +62,75 @@ function renderProofCanvas(
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
 
+  const bg = readCssVar('--color-bg', 'rgb(11, 11, 18)');
+  const surfaceRaised = readCssVar('--color-surface-raised', 'rgb(26, 26, 40)');
+  const textInk = readCssVar('--color-text', 'rgb(244, 244, 248)');
+  const textMuted = readCssVar('--color-text-muted', 'rgb(154, 154, 176)');
+  const accent = readCssVar('--color-accent', 'rgb(99, 102, 241)');
+  const accentFg = readCssVar('--color-accent-fg', 'rgb(255, 255, 255)');
+  const accentSoft = readCssVar('--color-accent-soft', 'rgba(99, 102, 241, 0.14)');
+  const proof = readCssVar('--color-proof', 'rgb(52, 211, 153)');
+  const proofText = readCssVar('--color-proof-text', 'rgb(52, 211, 153)');
+  const proofSoft = readCssVar('--color-proof-soft', 'rgba(52, 211, 153, 0.14)');
+  const borderStrong = readCssVar('--color-border-strong', 'rgba(255, 255, 255, 0.16)');
+
   canvas.width = CARD_W;
   canvas.height = CARD_H;
 
-  // Obsidian background
-  ctx.fillStyle = '#111318';
+  ctx.fillStyle = bg;
   ctx.fillRect(0, 0, CARD_W, CARD_H);
 
   // Subtle architectural dot grid
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
+  ctx.fillStyle = borderStrong;
   for (let gx = 40; gx < CARD_W - 20; gx += 32) {
     for (let gy = 40; gy < CARD_H - 20; gy += 32) {
       ctx.fillRect(gx, gy, 2, 2);
     }
   }
 
-  // Lime top accent bar
-  ctx.fillStyle = '#C8F352';
-  ctx.fillRect(0, 0, CARD_W, 10);
+  // Top accent bar
+  ctx.fillStyle = accent;
+  ctx.fillRect(0, 0, CARD_W, 8);
 
-  // Header badge
-  drawRoundedRect(ctx, 64, 54, 340, 42, 21);
-  ctx.fillStyle = 'rgba(200, 243, 82, 0.14)';
+  // Header proof badge
+  drawRoundedRect(ctx, 64, 54, 348, 42, 21);
+  ctx.fillStyle = proofSoft;
   ctx.fill();
-  ctx.strokeStyle = 'rgba(200, 243, 82, 0.45)';
+  ctx.strokeStyle = proof;
   ctx.lineWidth = 1.5;
   ctx.stroke();
 
-  ctx.fillStyle = '#C8F352';
+  ctx.fillStyle = proof;
   ctx.beginPath();
   ctx.arc(88, 75, 5, 0, Math.PI * 2);
   ctx.fill();
 
   ctx.font = '600 18px system-ui, -apple-system, Segoe UI, sans-serif';
-  ctx.fillStyle = '#FFFFFF';
+  ctx.fillStyle = textInk;
   ctx.fillText('FoundersDocK · Proof-of-Impact', 106, 81);
 
   // Display Name & Handle
   ctx.font = '700 54px system-ui, -apple-system, Segoe UI, sans-serif';
-  ctx.fillStyle = '#FFFFFF';
+  ctx.fillStyle = textInk;
   const safeName =
     data.displayName.length > 26 ? `${data.displayName.slice(0, 25)}…` : data.displayName;
   ctx.fillText(safeName, 64, 178);
 
   if (data.handle) {
     ctx.font = '500 24px ui-monospace, SFMono-Regular, Menlo, monospace';
-    ctx.fillStyle = '#C8F352';
+    ctx.fillStyle = accent;
     ctx.fillText(`@${data.handle}`, 64, 218);
   }
 
   if (data.headline) {
     ctx.font = '400 24px system-ui, -apple-system, Segoe UI, sans-serif';
-    ctx.fillStyle = '#CBD5E1';
+    ctx.fillStyle = textMuted;
     const safeHeadline =
       data.headline.length > 72 ? `${data.headline.slice(0, 71)}…` : data.headline;
     ctx.fillText(safeHeadline, 64, 266);
   }
 
-  // Metrics row (4 obsidian cards)
+  // Metrics row (4 token cards)
   const metrics = [
     { label: 'REPUTATION', value: `${data.totalRep} Rep`, highlight: true },
     { label: 'VERIFIED FINDINGS', value: `${data.verifiedCount}`, highlight: false },
@@ -127,21 +144,21 @@ function renderProofCanvas(
 
   metrics.forEach((m, idx) => {
     const bx = 64 + idx * (boxW + gap);
-    drawRoundedRect(ctx, bx, startY, boxW, 132, 22);
-    ctx.fillStyle = m.highlight ? '#C8F352' : '#1B1F27';
+    drawRoundedRect(ctx, bx, startY, boxW, 132, 16);
+    ctx.fillStyle = m.highlight ? accent : surfaceRaised;
     ctx.fill();
     if (!m.highlight) {
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
+      ctx.strokeStyle = borderStrong;
       ctx.lineWidth = 1.5;
       ctx.stroke();
     }
 
     ctx.font = '600 15px system-ui, -apple-system, Segoe UI, sans-serif';
-    ctx.fillStyle = m.highlight ? '#111318' : '#94A3B8';
+    ctx.fillStyle = m.highlight ? accentFg : textMuted;
     ctx.fillText(m.label, bx + 24, startY + 42);
 
     ctx.font = '700 42px system-ui, -apple-system, Segoe UI, sans-serif';
-    ctx.fillStyle = m.highlight ? '#111318' : '#FFFFFF';
+    ctx.fillStyle = m.highlight ? accentFg : textInk;
     ctx.fillText(m.value, bx + 24, startY + 98);
   });
 
@@ -158,21 +175,20 @@ function renderProofCanvas(
     if (pillX + pillW > CARD_W - 64) break;
 
     drawRoundedRect(ctx, pillX, pillY, pillW, 38, 19);
-    ctx.fillStyle = data.earnedMilestones.length > 0 ? 'rgba(200, 243, 82, 0.18)' : '#1B1F27';
+    ctx.fillStyle = data.earnedMilestones.length > 0 ? proofSoft : accentSoft;
     ctx.fill();
-    ctx.strokeStyle =
-      data.earnedMilestones.length > 0 ? 'rgba(200, 243, 82, 0.5)' : 'rgba(255, 255, 255, 0.14)';
+    ctx.strokeStyle = data.earnedMilestones.length > 0 ? proof : borderStrong;
     ctx.lineWidth = 1.5;
     ctx.stroke();
 
-    ctx.fillStyle = data.earnedMilestones.length > 0 ? '#EBFAC2' : '#CBD5E1';
+    ctx.fillStyle = data.earnedMilestones.length > 0 ? proofText : textInk;
     ctx.fillText(label, pillX + 17, pillY + 25);
     pillX += pillW + 12;
   }
 
   // Footer URL
   ctx.font = '500 18px ui-monospace, SFMono-Regular, Menlo, monospace';
-  ctx.fillStyle = '#94A3B8';
+  ctx.fillStyle = textMuted;
   ctx.fillText(data.profilePath, 64, 578);
 }
 
@@ -206,8 +222,10 @@ export function ShareProofButton({
   const draw = useCallback(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    const origin = typeof window !== 'undefined' ? window.location.origin : '';
-    const profilePath = safeId ? `${origin}/u/${encodeURIComponent(safeId)}` : `${origin}/validate`;
+    const winOrigin = typeof window !== 'undefined' ? window.location.origin : '';
+    const profilePath = safeId
+      ? `${winOrigin}/u/${encodeURIComponent(safeId)}`
+      : `${winOrigin}/validate`;
 
     renderProofCanvas(canvas, {
       displayName: displayName.trim() || 'FoundersDocK Builder',
@@ -241,7 +259,7 @@ export function ShareProofButton({
     pushToast({
       title: 'Proof card downloaded!',
       description: `Saved foundersdock-proof-${slug}.png`,
-      tone: 'lime',
+      tone: 'proof',
     });
   }
 
@@ -255,13 +273,13 @@ export function ShareProofButton({
       pushToast({
         title: 'Public proof link copied',
         description: shareUrl,
-        tone: 'obsidian',
+        tone: 'accent',
       });
     } catch {
       pushToast({
         title: 'Share link ready',
         description: shareUrl,
-        tone: 'obsidian',
+        tone: 'default',
       });
     }
   }
@@ -273,13 +291,13 @@ export function ShareProofButton({
       pushToast({
         title: 'GitHub README Markdown copied',
         description: 'Paste into your GitHub profile or project README.md.',
-        tone: 'lime',
+        tone: 'proof',
       });
     } catch {
       pushToast({
         title: 'Markdown ready',
         description: readmeMarkdown,
-        tone: 'obsidian',
+        tone: 'default',
       });
     }
   }
@@ -293,7 +311,7 @@ export function ShareProofButton({
 
       <Modal open={open} onClose={() => setOpen(false)} title="Share Proof-of-Impact Card">
         <div className="space-y-4">
-          <div className="overflow-hidden rounded-2xl border border-[#E5E7EB] bg-[#111318]">
+          <div className="overflow-hidden rounded-tokenLg border border-border bg-bg">
             <canvas
               ref={canvasRef}
               width={CARD_W}
@@ -303,11 +321,11 @@ export function ShareProofButton({
             />
           </div>
 
-          <div className="space-y-2 rounded-2xl border border-[#E5E7EB] bg-[#F6F7F8] p-4">
+          <div className="space-y-2 rounded-tokenLg border border-border bg-surfaceRaised p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <Code2 className="h-4 w-4 text-[#111318]" aria-hidden="true" />
-                <span className="text-sm font-semibold text-[#111318]">GitHub README Badge</span>
+                <Code2 className="h-4 w-4 text-accentText" aria-hidden="true" />
+                <span className="text-sm font-semibold text-ink">GitHub README Badge</span>
               </div>
               {cleanHandle ? (
                 <Button
@@ -323,7 +341,7 @@ export function ShareProofButton({
             </div>
             {cleanHandle ? (
               <div className="space-y-2">
-                <div className="flex items-center rounded-xl border border-[#E5E7EB] bg-white px-3 py-2.5">
+                <div className="flex items-center rounded-tokenMd border border-border bg-surface px-3 py-2.5">
                   <img
                     src={badgeUrl}
                     alt={`FoundersDocK proof badge for @${cleanHandle}`}
@@ -331,12 +349,12 @@ export function ShareProofButton({
                     className="h-7 w-auto"
                   />
                 </div>
-                <pre className="overflow-x-auto rounded-xl bg-[#111318] px-3 py-2 font-mono text-xs text-zinc-200">
+                <pre className="overflow-x-auto rounded-tokenMd border border-border bg-bg px-3 py-2 font-mono text-xs text-ink">
                   <code>{readmeMarkdown}</code>
                 </pre>
               </div>
             ) : (
-              <p className="text-sm text-[#525866]">
+              <p className="text-sm text-inkMuted">
                 Set your `@username` handle on Profile to unlock a live SVG badge for your GitHub
                 README.
               </p>
@@ -348,7 +366,7 @@ export function ShareProofButton({
               <Copy className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Copy Link</span>
             </Button>
-            <Button type="button" size="sm" variant="accent" onClick={handleDownloadPng}>
+            <Button type="button" size="sm" variant="primary" onClick={handleDownloadPng}>
               <Download className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Download PNG</span>
             </Button>

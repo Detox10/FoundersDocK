@@ -1,5 +1,6 @@
 'use client';
 
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
@@ -23,29 +24,37 @@ import {
   Badge,
   Button,
   Card,
+  EmptyState,
   PageHeader,
   ProfileHeaderSkeleton,
+  ProgressRing,
 } from '@innovanta/ui';
 import { ApiErrorBanner } from '../../../../components/ApiErrorBanner';
-import { EmptyStateCard } from '../../../../components/EmptyStateCard';
 import { InfoTooltip } from '../../../../components/InfoTooltip';
+import { AnimatedCounter } from '../../../../components/motion/AnimatedCounter';
+import { LimeBurst } from '../../../../components/motion/LimeBurst';
 import { SmartTriageCard } from '../../../../components/validation/SmartTriageCard';
 import { useToast } from '../../../../components/ToastProvider';
 import { ApiClientError, API_BASE_URL, apiFetch } from '../../../../lib/api';
 import { safeExternalUrl } from '../../../../lib/url';
 
+const ProofPass3D = dynamic(
+  () => import('../../../../components/proof/ProofPass3D').then((m) => m.ProofPass3D),
+  { ssr: false },
+);
+
 const SEVERITY_ORDER: FeedbackSeverity[] = ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW'];
 
-function severityTone(severity: FeedbackSeverity): 'error' | 'warning' | 'neutral' {
-  if (severity === 'CRITICAL' || severity === 'HIGH') return 'error';
+function severityTone(severity: FeedbackSeverity): 'danger' | 'warning' | 'muted' {
+  if (severity === 'CRITICAL' || severity === 'HIGH') return 'danger';
   if (severity === 'MEDIUM') return 'warning';
-  return 'neutral';
+  return 'muted';
 }
 
 function bandTone(band: ValidationCampaignReportResponse['readinessBand']) {
-  if (band === 'Launch Ready') return 'lime' as const;
-  if (band === 'Improving') return 'obsidian' as const;
-  return 'neutral' as const;
+  if (band === 'Launch Ready') return 'proof' as const;
+  if (band === 'Improving') return 'accent' as const;
+  return 'muted' as const;
 }
 
 export default function ValidationReportPage() {
@@ -58,14 +67,9 @@ export default function ValidationReportPage() {
   const [triage, setTriage] = useState<ValidationCampaignTriageResponse | null>(null);
   const [verifyResult, setVerifyResult] = useState<VerifyCampaignProofResponse | null>(null);
   const [verifyingProof, setVerifyingProof] = useState(false);
+  const [verifyBurstKey, setVerifyBurstKey] = useState(0);
   const [loading, setLoading] = useState(true);
-  const [ringReady, setRingReady] = useState(false);
   const [error, setError] = useState<unknown>(null);
-
-  useEffect(() => {
-    const id = requestAnimationFrame(() => setRingReady(true));
-    return () => cancelAnimationFrame(id);
-  }, []);
 
   useEffect(() => {
     if (!campaignId) {
@@ -106,25 +110,30 @@ export default function ValidationReportPage() {
     };
   }, [campaignId]);
 
-  async function handleVerifyIntegrity() {
-    if (!report || verifyingProof) return;
+  async function handleVerifyIntegrity(): Promise<boolean> {
+    if (!report || verifyingProof) return false;
     setVerifyingProof(true);
     try {
       const result = await apiFetch<VerifyCampaignProofResponse>(
         `/validation/campaigns/${encodeURIComponent(report.campaign.id)}/verify?fingerprint=${encodeURIComponent(report.trustProof.fingerprint)}`,
       );
       setVerifyResult(result);
+      if (result.valid) {
+        setVerifyBurstKey((prev) => prev + 1);
+      }
       pushToast({
         title: result.valid ? 'Proof fingerprint verified' : 'Fingerprint mismatch detected',
         description: result.message,
-        tone: result.valid ? 'lime' : 'obsidian',
+        tone: result.valid ? 'proof' : 'error',
       });
+      return result.valid;
     } catch (err) {
       pushToast({
         title: 'Verification unavailable',
         description: err instanceof Error ? err.message : 'Unable to verify report integrity.',
-        tone: 'obsidian',
+        tone: 'error',
       });
+      return false;
     } finally {
       setVerifyingProof(false);
     }
@@ -138,13 +147,13 @@ export default function ValidationReportPage() {
       pushToast({
         title: 'Validation report link copied',
         description: url,
-        tone: 'lime',
+        tone: 'proof',
       });
     } catch {
       pushToast({
         title: 'Report link ready',
         description: url,
-        tone: 'obsidian',
+        tone: 'default',
       });
     }
   }
@@ -159,9 +168,7 @@ export default function ValidationReportPage() {
     error instanceof ApiClientError && (error.status === 403 || error.status === 404);
 
   const score = report?.readinessScore ?? 0;
-  const radius = 52;
-  const circumference = 2 * Math.PI * radius;
-  const dashOffset = circumference - (Math.min(100, Math.max(0, score)) / 100) * circumference;
+  const isLaunchReady = report?.readinessBand === 'Launch Ready' || score >= 75;
 
   return (
     <div className="space-y-4">
@@ -177,11 +184,11 @@ export default function ValidationReportPage() {
               <Badge tone={bandTone(report.readinessBand)} dot>
                 {report.readinessBand}
               </Badge>
-              <Badge tone="neutral">{report.project.name}</Badge>
-              <Badge tone="neutral">{report.campaign.status}</Badge>
+              <Badge tone="muted">{report.project.name}</Badge>
+              <Badge tone="muted">{report.campaign.status}</Badge>
             </div>
           ) : (
-            <Badge tone="obsidian" dot>
+            <Badge tone="default" dot>
               Validation Report
             </Badge>
           )
@@ -190,10 +197,11 @@ export default function ValidationReportPage() {
           <div className="flex flex-wrap items-center gap-2 print:hidden">
             <Link
               href={report ? `/validate?campaignId=${encodeURIComponent(report.campaign.id)}` : '/validate'}
-              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full border border-[#E5E7EB] bg-white px-3.5 text-xs font-medium text-[#111318] transition-colors hover:bg-[#EEF0F4]"
             >
-              <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Validation Lab</span>
+              <Button size="sm" variant="secondary">
+                <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Validation Lab</span>
+              </Button>
             </Link>
             {report ? (
               <>
@@ -214,7 +222,7 @@ export default function ValidationReportPage() {
       {loading ? (
         <ProfileHeaderSkeleton />
       ) : isRestrictedOrMissing ? (
-        <EmptyStateCard
+        <EmptyState
           variant="sprint"
           title="Validation report unavailable"
           description="This sprint is either in draft mode, belongs to a private workspace, or does not exist."
@@ -230,58 +238,63 @@ export default function ValidationReportPage() {
         <ApiErrorBanner error={error} title="Report notice" />
       ) : report ? (
         <div className="space-y-4">
-          {/* Top Scorecard & Readiness Gauge */}
+          {/* Interactive 3D Flippable Holographic Proof Pass (lazy-loaded & print-safe) */}
+          <div className="print:transform-none">
+            <ProofPass3D
+              mode="campaign"
+              title={report.campaign.title}
+              subtitle={report.campaign.summary}
+              readinessScore={report.readinessScore}
+              readinessBand={report.readinessBand}
+              helpfulCount={report.stats.helpfulCount}
+              shippedFixes={report.stats.shippedFixes}
+              verifiedRetests={report.stats.verifiedRetests}
+              fingerprint={report.trustProof.fingerprint}
+              uniqueTesters={report.trustProof.uniqueTesters}
+              issuedAt={report.trustProof.issuedAt}
+              checks={report.trustProof.checks}
+              verifyingProof={verifyingProof}
+              verifyResult={verifyResult}
+              onVerifyIntegrity={handleVerifyIntegrity}
+            />
+          </div>
+
+          {/* Top Scorecard & ProgressRing Readiness Gauge */}
           <div className="grid gap-4 lg:grid-cols-12">
             <Card
-              tone="obsidian"
+              tone="raised"
               className="flex flex-col justify-between gap-6 p-6 lg:col-span-5"
             >
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
-                  <ShieldCheck className="h-4 w-4 text-[#C8F352]" aria-hidden="true" />
-                  <h2 className="text-base font-semibold text-white">Readiness Score</h2>
+                  <ShieldCheck
+                    className={`h-4 w-4 ${isLaunchReady ? 'text-proof' : 'text-accentText'}`}
+                    aria-hidden="true"
+                  />
+                  <h2 className="text-base font-semibold text-ink">Readiness Score</h2>
                   <InfoTooltip
                     topic="Readiness Score"
                     explanation="A 0–100 score showing how ready your product is for real customers based on tests and verified fixes."
                     tip="Tip: Confirm fixes with outside testers to reach Launch Ready (75+)."
                   />
                 </div>
-                <Badge tone="lime" dot>
+                <Badge tone={bandTone(report.readinessBand)} dot>
                   {report.readinessBand}
                 </Badge>
               </div>
 
               <div className="flex flex-wrap items-center gap-6">
-                <div className="relative inline-flex h-32 w-32 shrink-0 items-center justify-center">
-                  <svg viewBox="0 0 128 128" className="h-32 w-32 -rotate-90" aria-hidden="true">
-                    <circle
-                      cx="64"
-                      cy="64"
-                      r={radius}
-                      fill="none"
-                      stroke="rgba(255,255,255,0.14)"
-                      strokeWidth="12"
-                    />
-                    <circle
-                      cx="64"
-                      cy="64"
-                      r={radius}
-                      fill="none"
-                      stroke="#C8F352"
-                      strokeWidth="12"
-                      strokeLinecap="round"
-                      strokeDasharray={circumference}
-                      strokeDashoffset={ringReady ? dashOffset : circumference}
-                      className="transition-[stroke-dashoffset] duration-700 ease-out motion-reduce:transition-none"
-                    />
-                  </svg>
-                  <div className="absolute inset-0 flex flex-col items-center justify-center">
-                    <span className="text-3xl font-bold tabular-nums text-white">{score}</span>
-                    <span className="text-xs text-zinc-300">of 100</span>
-                  </div>
-                </div>
+                <ProgressRing
+                  value={score}
+                  max={100}
+                  size={128}
+                  strokeWidth={11}
+                  tone={isLaunchReady ? 'proof' : 'accent'}
+                  label="Readiness Score"
+                  sublabel="of 100"
+                />
 
-                <div className="min-w-0 flex-1 space-y-2 text-sm text-zinc-200">
+                <div className="min-w-0 flex-1 space-y-2 text-sm text-inkMuted">
                   <p className="leading-relaxed">
                     Computed from task coverage, founder-verified helpful findings linked to shipped
                     fixes, and independent tester retests.
@@ -291,7 +304,7 @@ export default function ValidationReportPage() {
                       href={safeExternalUrl(report.campaign.targetUrl)!}
                       target="_blank"
                       rel="noopener noreferrer nofollow"
-                      className="inline-flex items-center gap-1 text-xs font-semibold text-[#C8F352] hover:underline"
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-accentText hover:underline"
                     >
                       <span>Open tested app URL</span>
                       <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
@@ -300,28 +313,28 @@ export default function ValidationReportPage() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-2.5 border-t border-white/10 pt-4 text-xs sm:grid-cols-4">
-                <div className="rounded-2xl border border-white/10 bg-[#1B1F27] p-2.5">
-                  <p className="text-zinc-300">Coverage</p>
-                  <p className="mt-0.5 text-base font-bold tabular-nums text-white">
+              <div className="grid grid-cols-2 gap-2.5 border-t border-border pt-4 text-xs sm:grid-cols-4">
+                <div className="rounded-lg border border-border bg-surface p-2.5">
+                  <p className="text-inkMuted">Coverage</p>
+                  <p className="mt-0.5 text-base font-bold tabular-nums text-ink">
                     {report.stats.coveredMissions}/{report.stats.totalMissions}
                   </p>
                 </div>
-                <div className="rounded-2xl border border-white/10 bg-[#1B1F27] p-2.5">
-                  <p className="text-zinc-300">Helpful</p>
-                  <p className="mt-0.5 text-base font-bold tabular-nums text-[#C8F352]">
+                <div className="rounded-lg border border-border bg-surface p-2.5">
+                  <p className="text-inkMuted">Helpful</p>
+                  <p className="mt-0.5 text-base font-bold tabular-nums text-proofText">
                     {report.stats.helpfulCount}
                   </p>
                 </div>
-                <div className="rounded-2xl border border-white/10 bg-[#1B1F27] p-2.5">
-                  <p className="text-zinc-300">Fixed</p>
-                  <p className="mt-0.5 text-base font-bold tabular-nums text-white">
+                <div className="rounded-lg border border-border bg-surface p-2.5">
+                  <p className="text-inkMuted">Fixed</p>
+                  <p className="mt-0.5 text-base font-bold tabular-nums text-ink">
                     {report.stats.shippedFixes}
                   </p>
                 </div>
-                <div className="rounded-2xl border border-white/10 bg-[#1B1F27] p-2.5">
-                  <p className="text-zinc-300">Retested</p>
-                  <p className="mt-0.5 text-base font-bold tabular-nums text-[#C8F352]">
+                <div className="rounded-lg border border-border bg-surface p-2.5">
+                  <p className="text-inkMuted">Retested</p>
+                  <p className="mt-0.5 text-base font-bold tabular-nums text-proofText">
                     {report.stats.verifiedRetests}
                   </p>
                 </div>
@@ -331,59 +344,56 @@ export default function ValidationReportPage() {
             <Card className="flex flex-col justify-between gap-5 p-6 lg:col-span-7">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <h2 className="text-base font-semibold text-[#111318]">
+                  <h2 className="text-base font-semibold text-ink">
                     Severity &amp; Signal Breakdown
                   </h2>
-                  <p className="text-sm text-[#525866]">
+                  <p className="text-sm text-inkMuted">
                     {report.stats.totalSubmissions} total tester{' '}
                     {report.stats.totalSubmissions === 1 ? 'submission' : 'submissions'} ·{' '}
                     {report.stats.blockerCount} high/critical{' '}
                     {report.stats.blockerCount === 1 ? 'issue' : 'issues'}
                   </p>
                 </div>
-                <Badge tone="neutral">{report.project.stage}</Badge>
+                <Badge tone="muted">{report.project.stage}</Badge>
               </div>
 
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
                 {SEVERITY_ORDER.map((sev) => (
                   <div
                     key={sev}
-                    className="rounded-2xl border border-[#E5E7EB] bg-[#F6F7F8] p-3.5 space-y-1"
+                    className="space-y-1 rounded-xl border border-border bg-surfaceRaised p-3.5"
                   >
                     <Badge tone={severityTone(sev)}>{sev}</Badge>
-                    <p className="pt-1 text-2xl font-bold tabular-nums text-[#111318]">
+                    <p className="pt-1 text-2xl font-bold tabular-nums text-ink">
                       {report.severityBreakdown[sev]}
                     </p>
                   </div>
                 ))}
               </div>
 
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E5E7EB] bg-[#F6F7F8] p-4">
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-surfaceRaised p-4">
                 <div className="space-y-0.5">
-                  <p className="text-sm font-semibold text-[#111318]">
+                  <p className="text-sm font-semibold text-ink">
                     Server-Enforced Proof-of-Impact Rules
                   </p>
-                  <p className="text-sm text-[#525866]">
+                  <p className="text-sm text-inkMuted">
                     Maintainers cannot self-test or self-review, and independent testers confirm
                     shipped fixes (+5 Rep).
                   </p>
                 </div>
-                <CheckCircle2 className="h-5 w-5 shrink-0 text-[#111318]" aria-hidden="true" />
+                <CheckCircle2 className="h-5 w-5 shrink-0 text-proofText" aria-hidden="true" />
               </div>
             </Card>
           </div>
 
           {/* Tamper-Evident Cryptographic Verified Proof Seal */}
-          <Card
-            tone="obsidian"
-            className="fdk-card-interactive space-y-4 border-[#1B1F27] hover:border-[#C8F352]/40"
-          >
+          <Card tone="raised" className="space-y-4 border-proof/35">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="space-y-1">
                 <div className="flex flex-wrap items-center gap-2">
-                  <ShieldCheck className="h-4 w-4 text-[#C8F352]" aria-hidden="true" />
-                  <h2 className="text-base font-semibold text-white">Verified Proof Seal</h2>
-                  <Badge tone="lime" dot>
+                  <ShieldCheck className="h-4 w-4 text-proof" aria-hidden="true" />
+                  <h2 className="text-base font-semibold text-ink">Verified Proof Seal</h2>
+                  <Badge tone="proof" dot>
                     HMAC-SHA256
                   </Badge>
                   <InfoTooltip
@@ -392,17 +402,18 @@ export default function ValidationReportPage() {
                     tip="Tip: Click Verify Integrity to check live records anytime."
                   />
                 </div>
-                <p className="text-xs text-zinc-300">
+                <p className="text-xs text-inkMuted">
                   Tamper-evident signature computed over immutable sprint findings, shipped fixes,
                   and independent tester retests.
                 </p>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2 print:hidden">
+              <div className="relative flex flex-wrap items-center gap-2 print:hidden">
+                <LimeBurst burstKey={verifyBurstKey} />
                 <Button
                   type="button"
                   size="sm"
-                  variant="accent"
+                  variant="primary"
                   disabled={verifyingProof}
                   onClick={() => void handleVerifyIntegrity()}
                 >
@@ -413,25 +424,25 @@ export default function ValidationReportPage() {
             </div>
 
             <div className="grid gap-3 sm:grid-cols-4">
-              <div className="rounded-2xl border border-white/10 bg-[#1B1F27] p-3 sm:col-span-2">
-                <p className="text-[11px] uppercase tracking-wider text-zinc-300">
+              <div className="rounded-lg border border-border bg-surface p-3 sm:col-span-2">
+                <p className="text-[11px] uppercase tracking-wider text-inkMuted">
                   Cryptographic Fingerprint
                 </p>
-                <p className="mt-1 font-mono text-sm font-bold tracking-wider text-[#C8F352]">
+                <p className="mt-1 font-mono text-sm font-bold tracking-wider text-proofText">
                   {report.trustProof.fingerprint}
                 </p>
               </div>
-              <div className="rounded-2xl border border-white/10 bg-[#1B1F27] p-3">
-                <p className="text-[11px] uppercase tracking-wider text-zinc-300">
+              <div className="rounded-lg border border-border bg-surface p-3">
+                <p className="text-[11px] uppercase tracking-wider text-inkMuted">
                   Unique Testers
                 </p>
-                <p className="mt-1 text-lg font-bold tabular-nums text-white">
-                  {report.trustProof.uniqueTesters}
+                <p className="mt-1 text-lg font-bold tabular-nums text-ink">
+                  <AnimatedCounter value={report.trustProof.uniqueTesters} />
                 </p>
               </div>
-              <div className="rounded-2xl border border-white/10 bg-[#1B1F27] p-3">
-                <p className="text-[11px] uppercase tracking-wider text-zinc-300">Issued At</p>
-                <p className="mt-1 text-xs font-medium tabular-nums text-white">
+              <div className="rounded-lg border border-border bg-surface p-3">
+                <p className="text-[11px] uppercase tracking-wider text-inkMuted">Issued At</p>
+                <p className="mt-1 text-xs font-medium tabular-nums text-ink">
                   {new Date(report.trustProof.issuedAt).toLocaleString()}
                 </p>
               </div>
@@ -439,12 +450,12 @@ export default function ValidationReportPage() {
 
             <div className="flex flex-wrap items-center gap-2">
               {report.trustProof.checks.map((checkLabel) => (
-                <Badge key={checkLabel} tone="lime">
+                <Badge key={checkLabel} tone="proof">
                   {checkLabel}
                 </Badge>
               ))}
               {verifyResult ? (
-                <Badge tone={verifyResult.valid ? 'lime' : 'error'} dot>
+                <Badge tone={verifyResult.valid ? 'proof' : 'danger'} dot>
                   {verifyResult.valid ? 'Integrity Verified Live' : 'Fingerprint Mismatch'}
                 </Badge>
               ) : null}
@@ -455,12 +466,12 @@ export default function ValidationReportPage() {
           <Card className="space-y-4">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="flex items-start gap-2.5">
-                <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-2xl bg-[#111318] text-[#C8F352]">
+                <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-border bg-accentSoft text-accentText">
                   <Code2 className="h-4 w-4" aria-hidden="true" />
                 </span>
                 <div>
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <h2 className="text-base font-semibold text-[#111318]">
+                    <h2 className="text-base font-semibold text-ink">
                       Embed Readiness Badge
                     </h2>
                     <InfoTooltip
@@ -468,7 +479,7 @@ export default function ValidationReportPage() {
                       explanation="A live status pill you can paste onto your project page, portfolio, or code repo that automatically updates as new fixes are verified."
                     />
                   </div>
-                  <p className="text-sm text-[#525866]">
+                  <p className="text-sm text-inkMuted">
                     Add a live Verified Proof badge to your website, portfolio, or README.
                   </p>
                 </div>
@@ -476,7 +487,7 @@ export default function ValidationReportPage() {
               <img
                 src={`${API_BASE_URL}/validation/campaigns/${encodeURIComponent(report.campaign.id)}/badge.svg`}
                 alt={`FoundersDocK Readiness ${score}/100 badge`}
-                className="h-7 shrink-0 rounded-lg border border-[#E5E7EB]"
+                className="h-7 shrink-0 rounded-lg border border-border"
               />
             </div>
 
@@ -499,7 +510,7 @@ export default function ValidationReportPage() {
                         pushToast({
                           title: 'GitHub Markdown badge copied',
                           description: 'Paste straight into your README.md.',
-                          tone: 'lime',
+                          tone: 'proof',
                         });
                       });
                     }}
@@ -516,7 +527,7 @@ export default function ValidationReportPage() {
                         pushToast({
                           title: 'HTML embed snippet copied',
                           description: 'Ready for landing pages and docs.',
-                          tone: 'obsidian',
+                          tone: 'default',
                         });
                       });
                     }}
@@ -534,19 +545,17 @@ export default function ValidationReportPage() {
 
           {/* Verified Top Findings */}
           <Card className="space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h2 className="text-base font-semibold text-[#111318]">
-                  Founder-Verified Findings ({report.topFindings.length})
-                </h2>
-                <p className="text-sm text-[#525866]">
-                  Actionable issues marked helpful by the project maintainer (+10 Rep each).
-                </p>
-              </div>
+            <div>
+              <h2 className="text-base font-semibold text-ink">
+                Founder-Verified Findings ({report.topFindings.length})
+              </h2>
+              <p className="text-sm text-inkMuted">
+                Actionable issues marked helpful by the project maintainer (+10 Rep each).
+              </p>
             </div>
 
             {report.topFindings.length === 0 ? (
-              <p className="text-sm text-[#525866]">
+              <p className="text-sm text-inkMuted">
                 No founder-verified findings yet in this validation sprint.
               </p>
             ) : (
@@ -558,27 +567,27 @@ export default function ValidationReportPage() {
                   return (
                     <div
                       key={finding.id}
-                      className="space-y-2 rounded-2xl border border-[#E5E7EB] bg-[#F6F7F8] p-4"
+                      className="space-y-2 rounded-xl border border-border bg-surfaceRaised p-4"
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <Badge tone={severityTone(finding.severity)}>{finding.severity}</Badge>
                         {finding.tester.profile?.username ? (
                           <Link
                             href={`/u/${encodeURIComponent(finding.tester.profile.username)}`}
-                            className="font-mono text-xs font-medium text-[#111318] hover:underline"
+                            className="font-mono text-xs font-medium text-accentText hover:underline"
                           >
                             {testerHandle}
                           </Link>
                         ) : (
-                          <span className="text-xs font-medium text-[#525866]">{testerHandle}</span>
+                          <span className="text-xs font-medium text-inkMuted">{testerHandle}</span>
                         )}
                       </div>
                       {finding.missionTitle ? (
-                        <p className="text-xs font-semibold text-[#525866]">
+                        <p className="text-xs font-semibold text-inkMuted">
                           Task: {finding.missionTitle}
                         </p>
                       ) : null}
-                      <p className="line-clamp-3 break-words text-sm leading-relaxed text-[#111318]">
+                      <p className="line-clamp-3 break-words text-sm leading-relaxed text-ink">
                         {finding.findings}
                       </p>
                     </div>
@@ -591,16 +600,16 @@ export default function ValidationReportPage() {
           {/* Found -> Fixed -> Verified Ledger */}
           <Card className="space-y-4">
             <div>
-              <h2 className="text-base font-semibold text-[#111318]">
+              <h2 className="text-base font-semibold text-ink">
                 Found → Fixed → Verified Audit Trail ({report.timeline.length})
               </h2>
-              <p className="text-sm text-[#525866]">
+              <p className="text-sm text-inkMuted">
                 Every shipped product update traced from original finding through independent retest.
               </p>
             </div>
 
             {report.timeline.length === 0 ? (
-              <p className="text-sm text-[#525866]">
+              <p className="text-sm text-inkMuted">
                 No shipped improvements have been logged for this sprint yet.
               </p>
             ) : (
@@ -618,22 +627,22 @@ export default function ValidationReportPage() {
                   return (
                     <li
                       key={item.id}
-                      className="space-y-3 rounded-2xl border border-[#E5E7EB] bg-[#F6F7F8] p-4"
+                      className="space-y-3 rounded-xl border border-border bg-surfaceRaised p-4"
                     >
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="inline-flex items-center gap-1.5 rounded-full border border-[#111318]/20 bg-white px-2.5 py-1 text-xs font-semibold text-[#111318]">
+                        <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface px-2.5 py-1 text-xs font-semibold text-ink">
                           1. Found
                         </span>
-                        <ArrowRight className="h-3 w-3 text-[#525866]" aria-hidden="true" />
-                        <span className="inline-flex items-center gap-1.5 rounded-full bg-[#111318] px-2.5 py-1 text-xs font-semibold text-white">
+                        <ArrowRight className="h-3 w-3 text-inkMuted" aria-hidden="true" />
+                        <span className="inline-flex items-center gap-1.5 rounded-full bg-accentSolid px-2.5 py-1 text-xs font-semibold text-accentFg">
                           2. Fixed
                         </span>
-                        <ArrowRight className="h-3 w-3 text-[#525866]" aria-hidden="true" />
+                        <ArrowRight className="h-3 w-3 text-inkMuted" aria-hidden="true" />
                         <span
                           className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold ${
                             isVerified
-                              ? 'bg-[#C8F352] text-[#111318]'
-                              : 'border border-dashed border-[#CBD5E1] bg-white text-[#525866]'
+                              ? 'bg-proofSoft text-proofText'
+                              : 'border border-dashed border-borderStrong bg-surface text-inkMuted'
                           }`}
                         >
                           {isVerified ? '3. Verified (+5 Rep)' : '3. Awaiting Retest'}
@@ -642,8 +651,8 @@ export default function ValidationReportPage() {
 
                       <div className="flex flex-wrap items-start justify-between gap-2">
                         <div>
-                          <h3 className="text-sm font-semibold text-[#111318]">{item.title}</h3>
-                          <p className="text-xs tabular-nums text-[#525866]">
+                          <h3 className="text-sm font-semibold text-ink">{item.title}</h3>
+                          <p className="text-xs tabular-nums text-inkMuted">
                             Shipped {new Date(item.shippedAt).toLocaleDateString()}
                             {finderHandle ? ` · Reported by ${finderHandle}` : ''}
                             {retesterHandle ? ` · Retested by ${retesterHandle}` : ''}
@@ -654,7 +663,7 @@ export default function ValidationReportPage() {
                             href={safeRelease}
                             target="_blank"
                             rel="noopener noreferrer nofollow"
-                            className="inline-flex items-center gap-1 text-xs font-medium text-[#111318] hover:underline"
+                            className="inline-flex items-center gap-1 text-xs font-medium text-accentText hover:underline"
                           >
                             <span>Release Evidence</span>
                             <ExternalLink className="h-3 w-3" aria-hidden="true" />
@@ -662,17 +671,18 @@ export default function ValidationReportPage() {
                         ) : null}
                       </div>
 
-                      <p className="text-sm leading-relaxed text-[#525866]">{item.description}</p>
+                      <p className="text-sm leading-relaxed text-inkMuted">{item.description}</p>
 
                       {item.submission ? (
-                        <div className="rounded-xl border border-[#E5E7EB] bg-white px-3.5 py-2.5 text-sm text-[#111318]">
+                        <div className="rounded-lg border border-border bg-surface px-3.5 py-2.5 text-sm text-ink">
                           <span className="font-semibold">1. Found:</span> {item.submission.findings}
                         </div>
                       ) : null}
 
                       {item.retestNote ? (
-                        <div className="rounded-xl border border-[#B6E13D] bg-[#EBFAC2]/55 px-3.5 py-2.5 text-sm text-[#111318]">
-                          <span className="font-semibold">3. Verified:</span> {item.retestNote}
+                        <div className="rounded-lg border border-proof/40 bg-proofSoft/40 px-3.5 py-2.5 text-sm text-ink">
+                          <span className="font-semibold text-proofText">3. Verified:</span>{' '}
+                          {item.retestNote}
                         </div>
                       ) : null}
                     </li>

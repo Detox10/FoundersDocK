@@ -39,7 +39,7 @@ test.describe('INNOVANTA 2.0 Full-Stack BUILD -> VALIDATE -> PROVE End-to-End Ce
       [pageB, emailB, 'Bob E2E', handleB],
     ] as const) {
       await page.goto('/auth');
-      await page.getByRole('button', { name: 'Create account' }).first().click();
+      await page.getByRole('tab', { name: 'Create account' }).click();
       await page.locator('#displayName').waitFor({ state: 'visible' });
       await page.locator('#displayName').fill(name);
       await page.locator('#email').fill(email);
@@ -59,12 +59,12 @@ test.describe('INNOVANTA 2.0 Full-Stack BUILD -> VALIDATE -> PROVE End-to-End Ce
     // 2. Upgraded Feed (/feed): open composer drawer, publish idea, check segmented tabs
     await pageA.goto('/feed');
     await expect(pageA.getByRole('heading', { level: 1, name: 'Ecosystem Feed' })).toBeVisible();
-    await pageA.getByRole('button', { name: /Publish Idea/i }).click();
+    await pageA.getByRole('button', { name: /Publish Idea/i }).first().click();
     await pageA.getByPlaceholder('Idea title').fill(`E2E Idea ${suffix}`);
     await pageA
       .getByPlaceholder('Describe the problem, solution, and target impact...')
       .fill('End-to-end verified collaborative builder workflow for INNOVANTA 2.0 v0.2.');
-    await pageA.getByRole('button', { name: 'Publish idea' }).click();
+    await pageA.getByRole('button', { name: 'Publish idea', exact: true }).click();
     await expect(pageA.getByText(`E2E Idea ${suffix}`)).toBeVisible({ timeout: 15000 });
     await pageA.getByRole('tab', { name: 'All Activity' }).click();
     await pageA.getByRole('tab', { name: 'Ideas' }).click();
@@ -259,7 +259,7 @@ test.describe('INNOVANTA 2.0 Full-Stack BUILD -> VALIDATE -> PROVE End-to-End Ce
 
     await pageB.goto('/messages');
     await expect(pageB.getByText('Live', { exact: true }).first()).toBeVisible({ timeout: 15000 });
-    await pageB.getByRole('button', { name: 'Open' }).first().click();
+    await pageB.getByRole('button', { name: 'Open', exact: true }).first().click();
     await expect(pageB.getByText(`Hello Bob Live ${suffix}`).first()).toBeVisible({ timeout: 15000 });
 
     // 6. Verify /discover & /showcase load cleanly + capture desktop (1280x800) & mobile (390x844) QA screenshots

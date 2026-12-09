@@ -13,8 +13,7 @@ export interface LoadMoreBarProps {
 }
 
 /**
- * Accessible cursor-pagination footer with appending skeleton support and
- * deterministic end-of-list state.
+ * Accessible cursor-pagination footer with appending skeleton support and deterministic end state.
  */
 export function LoadMoreBar({
   nextCursor,
@@ -49,7 +48,7 @@ export function LoadMoreBar({
             )}
           </Button>
         ) : (
-          <p className="text-xs font-medium text-slate-400">{endLabel}</p>
+          <p className="text-xs font-medium text-inkMuted">{endLabel}</p>
         )}
       </div>
     </div>

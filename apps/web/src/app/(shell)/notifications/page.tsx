@@ -1,7 +1,16 @@
 'use client';
 
+import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import { Badge, Button, Card, LoadMoreBar, StateNotice, TableRowSkeleton } from '@innovanta/ui';
+import {
+  Badge,
+  Button,
+  Card,
+  EmptyState,
+  LoadMoreBar,
+  PageHeader,
+  TableRowSkeleton,
+} from '@innovanta/ui';
 import { CalmReveal } from '../../../components/motion/MotionSystem';
 import { ApiErrorBanner } from '../../../components/ApiErrorBanner';
 import { apiFetch, buildQueryPath, type CursorPage } from '../../../lib/api';
@@ -120,19 +129,19 @@ export default function NotificationsPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-slate-900">Notifications</h1>
-          <p className="text-sm text-slate-600">
-            Activity alerts for connections, applications, and messages.
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <Badge tone={realtimeLive ? 'success' : error ? 'warning' : 'neutral'}>
-            {realtimeLive ? 'Live' : error ? 'Connection paused' : 'Syncing'}
-          </Badge>
-          <Badge tone={unreadCount > 0 ? 'blue' : 'neutral'}>{unreadCount} unread</Badge>
-          {unreadCount > 0 && (
+      <PageHeader
+        title="Notifications"
+        description="Activity alerts for connections, applications, and messages."
+        badge={
+          <div className="flex flex-wrap items-center gap-1.5">
+            <Badge tone={realtimeLive ? 'proof' : error ? 'warning' : 'muted'} dot>
+              {realtimeLive ? 'Live' : error ? 'Connection paused' : 'Syncing'}
+            </Badge>
+            <Badge tone={unreadCount > 0 ? 'accent' : 'muted'}>{unreadCount} unread</Badge>
+          </div>
+        }
+        actions={
+          unreadCount > 0 ? (
             <Button
               size="sm"
               variant="secondary"
@@ -141,9 +150,9 @@ export default function NotificationsPage() {
             >
               {markingAll ? 'Marking...' : 'Mark all read'}
             </Button>
-          )}
-        </div>
-      </div>
+          ) : undefined
+        }
+      />
 
       <ApiErrorBanner error={error} title="Notifications notice" />
 
@@ -154,25 +163,37 @@ export default function NotificationsPage() {
           <TableRowSkeleton />
         </div>
       ) : items.length === 0 ? (
-        <StateNotice
-          kind="empty"
+        <EmptyState
+          variant="messages"
           title="No notifications"
-          description="You are all caught up."
+          description="You are all caught up across Validation Lab alerts, connections, and messages."
+          action={
+            <Link href="/validate">
+              <Button size="sm" variant="primary">
+                Open Validation Lab
+              </Button>
+            </Link>
+          }
         />
       ) : (
         <div className="space-y-3">
           {items.map((n, idx) => (
             <CalmReveal key={n.id} delay={Math.min(idx * 0.02, 0.1)}>
-              <Card className="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <div className="flex items-center gap-2">
-                    <h2 className="text-sm font-semibold text-slate-900">{n.title}</h2>
-                    <Badge tone={n.readAt ? 'neutral' : 'blue'}>
+              <Card
+                interactive
+                className={`flex flex-wrap items-center justify-between gap-3 ${
+                  !n.readAt ? 'border-accent/40 bg-accentSoft/20' : ''
+                }`}
+              >
+                <div className="min-w-0 space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h2 className="text-sm font-semibold text-ink">{n.title}</h2>
+                    <Badge tone={n.readAt ? 'muted' : 'accent'}>
                       {n.readAt ? 'Read' : 'Unread'}
                     </Badge>
                   </div>
-                  {n.body && <p className="text-sm text-slate-600">{n.body}</p>}
-                  <p className="text-xs tabular-nums text-slate-400">
+                  {n.body && <p className="text-sm text-inkMuted">{n.body}</p>}
+                  <p className="text-xs tabular-nums text-inkMuted">
                     {n.type} · {new Date(n.createdAt).toLocaleString()}
                   </p>
                 </div>

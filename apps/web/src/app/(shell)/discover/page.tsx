@@ -1,37 +1,42 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useMemo, useState, type CSSProperties, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import {
   ArrowRight,
   ArrowUpRight,
   Briefcase,
   CheckCircle2,
   Clock,
+  FlaskConical,
   FolderKanban,
   MapPin,
+  SlidersHorizontal,
   Sparkles,
   UserPlus,
   Users,
+  X,
 } from 'lucide-react';
 import {
   Avatar,
   Badge,
   Button,
   Card,
-  FilterToolbar,
+  Input,
   LoadMoreBar,
+  MOTION_CURVE,
+  MOTION_SPRING,
   PageHeader,
   ProfileHeaderSkeleton,
   StateNotice,
+  Tabs,
 } from '@innovanta/ui';
 import type { JourneyStage } from '@innovanta/types';
 import { ApiErrorBanner } from '../../../components/ApiErrorBanner';
 import { EmptyStateCard } from '../../../components/EmptyStateCard';
 import { InfoTooltip } from '../../../components/InfoTooltip';
 import { ProjectLassoCanvas } from '../../../components/discover/ProjectLassoCanvas';
-import { InteractiveTabs } from '../../../components/InteractiveTabs';
-import { InteractiveBentoCard } from '../../../components/motion/MotionSystem';
 import { useToast } from '../../../components/ToastProvider';
 import {
   ApiClientError,
@@ -109,6 +114,12 @@ interface ConnectionsListPayload {
   incoming: Array<{ requesterId: string; recipientId: string }>;
   outgoing: Array<{ requesterId: string; recipientId: string }>;
 }
+
+type PreviewEntity =
+  | { kind: 'builder'; item: BuilderCard }
+  | { kind: 'project'; item: ProjectDiscoveryCard }
+  | { kind: 'opportunity'; item: OpportunityDiscoveryCard };
+
 const OPPORTUNITY_TYPES: OpportunityType[] = [
   'COLLABORATION',
   'FUNDING',
@@ -130,9 +141,14 @@ function normalizeSet(values: string[] | undefined): Map<string, string> {
 
 export default function DiscoverPage() {
   const { pushToast } = useToast();
+  const prefersReduced = useReducedMotion();
+
   const [tab, setTab] = useState<DiscoverTab>('builders');
   const [projectView, setProjectView] = useState<ProjectViewMode>('grid');
   const [isBelowLassoBreakpoint, setIsBelowLassoBreakpoint] = useState(false);
+  const [filterDrawerOpen, setFilterDrawerOpen] = useState(false);
+  const [previewEntity, setPreviewEntity] = useState<PreviewEntity | null>(null);
+
   const [q, setQ] = useState('');
   const [skillFilter, setSkillFilter] = useState('');
   const [roleFilter, setRoleFilter] = useState('');
@@ -164,6 +180,17 @@ export default function DiscoverPage() {
     syncBreakpoint();
     media.addEventListener('change', syncBreakpoint);
     return () => media.removeEventListener('change', syncBreakpoint);
+  }, []);
+
+  useEffect(() => {
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === 'Escape') {
+        setFilterDrawerOpen(false);
+        setPreviewEntity(null);
+      }
+    }
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
   useEffect(() => {
@@ -256,6 +283,7 @@ export default function DiscoverPage() {
 
   useEffect(() => {
     void loadTab(tab, q, stageFilter);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tab]);
 
   async function handleConnect(recipientId: string) {
@@ -277,7 +305,7 @@ export default function DiscoverPage() {
       pushToast({
         title: 'Connection request sent',
         description: 'The builder will see your request in Network.',
-        tone: 'lime',
+        tone: 'proof',
       });
     } catch (err) {
       if (err instanceof ApiClientError && err.code === 'CONNECTION_ALREADY_EXISTS') {
@@ -303,6 +331,7 @@ export default function DiscoverPage() {
 
   function handleSearch(e: FormEvent) {
     e.preventDefault();
+    setFilterDrawerOpen(false);
     void loadTab(tab, q, stageFilter);
   }
 
@@ -480,6 +509,149 @@ export default function DiscoverPage() {
     skillFilter || roleFilter || locationFilter || stageFilter || opportunityTypeFilter,
   );
 
+  function renderFilterSidebarContent() {
+    return (
+      <div className="space-y-4">
+        <div className="flex items-center justify-between">
+          <h2 className="text-xs font-semibold uppercase tracking-wider text-inkMuted">
+            Filters
+          </h2>
+          {hasActiveLocalFilters ? (
+            <button
+              type="button"
+              onClick={clearFilters}
+              className="text-xs font-medium text-accentText hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            >
+              Clear all
+            </button>
+          ) : null}
+        </div>
+
+        <form onSubmit={handleSearch} className="space-y-2">
+          <Input
+            type="search"
+            label={`Search ${tab}`}
+            placeholder={`Search ${tab}...`}
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+          />
+          <Button type="submit" size="sm" variant="primary" className="w-full">
+            Search
+          </Button>
+        </form>
+
+        <div className="space-y-3 border-t border-border pt-3">
+          <Input
+            type="text"
+            label={tab === 'projects' ? 'Skill or needed role' : 'Skill or topic'}
+            placeholder={
+              tab === 'projects'
+                ? 'Filter by skill or needed role...'
+                : 'Filter by skill or topic...'
+            }
+            value={skillFilter}
+            onChange={(e) => setSkillFilter(e.target.value)}
+          />
+
+          {tab !== 'opportunities' ? (
+            <Input
+              type="text"
+              label="Role or focus"
+              placeholder={
+                tab === 'builders'
+                  ? 'Filter by role / headline focus...'
+                  : 'Filter by required team role...'
+              }
+              value={roleFilter}
+              onChange={(e) => setRoleFilter(e.target.value)}
+            />
+          ) : null}
+
+          {tab === 'builders' ? (
+            <Input
+              type="text"
+              label="Location"
+              placeholder="Filter by location..."
+              value={locationFilter}
+              onChange={(e) => setLocationFilter(e.target.value)}
+            />
+          ) : null}
+
+          {tab === 'projects' ? (
+            <div className="space-y-1.5">
+              <label htmlFor="discover-stage-filter" className="block text-xs font-medium text-ink">
+                Stage
+              </label>
+              <select
+                id="discover-stage-filter"
+                aria-label="Filter projects by stage"
+                value={stageFilter}
+                onChange={(e) => setStageFilter(e.target.value as JourneyStage | '')}
+                className="min-h-[40px] w-full rounded-lg border border-border bg-surface px-3 py-2 text-xs text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              >
+                <option value="">All stages</option>
+                {PROJECT_STAGES.map((st) => (
+                  <option key={st} value={st}>
+                    {st}
+                  </option>
+                ))}
+              </select>
+            </div>
+          ) : null}
+
+          {tab === 'opportunities' ? (
+            <div className="space-y-1.5">
+              <label htmlFor="discover-opp-filter" className="block text-xs font-medium text-ink">
+                Opportunity type
+              </label>
+              <select
+                id="discover-opp-filter"
+                aria-label="Filter opportunities by type"
+                value={opportunityTypeFilter}
+                onChange={(e) => setOpportunityTypeFilter(e.target.value as OpportunityType | '')}
+                className="min-h-[40px] w-full rounded-lg border border-border bg-surface px-3 py-2 text-xs text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              >
+                <option value="">All opportunity types</option>
+                {OPPORTUNITY_TYPES.map((type) => (
+                  <option key={type} value={type}>
+                    {type}
+                  </option>
+                ))}
+              </select>
+            </div>
+          ) : null}
+        </div>
+
+        {quickSkillChips.length > 0 ? (
+          <div className="space-y-2 border-t border-border pt-3">
+            <span className="text-[11px] font-medium uppercase tracking-wider text-inkMuted">
+              Quick skills
+            </span>
+            <div className="flex flex-wrap gap-1.5">
+              {quickSkillChips.map((chip) => {
+                const active = skillFilter.trim().toLowerCase() === chip.toLowerCase();
+                return (
+                  <button
+                    key={chip}
+                    type="button"
+                    onClick={() => setSkillFilter(active ? '' : chip)}
+                    className={`min-h-[30px] rounded-full border px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+                      active
+                        ? 'border-accent bg-accentSolid text-accentFg'
+                        : 'border-border bg-surfaceRaised text-ink hover:border-borderStrong'
+                    }`}
+                  >
+                    {chip}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        ) : null}
+      </div>
+    );
+  }
+
   function renderProjectsEmptyState() {
     return (
       <EmptyStateCard
@@ -513,42 +685,50 @@ export default function DiscoverPage() {
         {filteredProjects.map((proj) => {
           const reasons = getProjectMatchReasons(proj);
           return (
-            <InteractiveBentoCard key={proj.id} className="h-full">
-              <Card className="flex h-full flex-col justify-between gap-4 transition-colors hover:border-[#111318]/20">
+            <motion.div
+              key={proj.id}
+              layoutId={`discover-project-${proj.id}`}
+              className="group h-full"
+            >
+              <Card
+                interactive
+                spotlight
+                className="flex h-full flex-col justify-between gap-4 transition-transform duration-200 group-hover:scale-[1.005]"
+              >
                 <div className="space-y-3">
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div className="min-w-0">
                       <div className="flex items-center gap-2">
-                        <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-2xl border border-[#E5E7EB] bg-[#F6F7F8] text-[#111318]">
+                        <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-border bg-accentSoft text-accentText transition-transform duration-200 group-hover:scale-[1.04]">
                           <FolderKanban className="h-4 w-4" aria-hidden="true" />
                         </span>
-                        <h2 className="break-words text-base font-semibold text-[#111318]">
+                        <h2 className="break-words text-base font-semibold text-ink">
                           {proj.name}
                         </h2>
                       </div>
-                      <p className="mt-1 break-all font-mono text-xs text-[#4B5563]">/{proj.slug}</p>
+                      <p className="mt-1 break-all font-mono text-xs text-inkMuted">/{proj.slug}</p>
                     </div>
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <Badge tone="obsidian">{proj.stage}</Badge>
+                      <Badge tone="default">{proj.stage}</Badge>
                       {reasons[0] ? (
-                        <Badge tone="lime" dot>
+                        <Badge tone="accent" dot>
                           {reasons[0]}
                         </Badge>
                       ) : (
-                        <Badge tone="neutral">{proj.status}</Badge>
+                        <Badge tone="muted">{proj.status}</Badge>
                       )}
                     </div>
                   </div>
 
-                  <p className="line-clamp-3 break-words text-sm leading-relaxed text-[#4B5563]">
+                  <p className="line-clamp-1 break-words text-sm leading-relaxed text-inkMuted">
                     {proj.description}
                   </p>
 
                   {proj.requiredRoles.length > 0 ? (
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="text-[11px] font-medium text-[#4B5563]">Needed roles:</span>
-                      {proj.requiredRoles.map((role) => (
-                        <Badge key={role} tone="neutral">
+                      <span className="text-[11px] font-medium text-inkMuted">Needed roles:</span>
+                      {proj.requiredRoles.slice(0, 3).map((role) => (
+                        <Badge key={role} tone="muted">
                           {role}
                         </Badge>
                       ))}
@@ -556,26 +736,31 @@ export default function DiscoverPage() {
                   ) : null}
                 </div>
 
-                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#E5E7EB] pt-3">
-                  <span className="inline-flex items-center gap-1 text-xs text-[#4B5563]">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
+                  <span className="inline-flex items-center gap-1 text-xs text-inkMuted">
                     <Users className="h-3.5 w-3.5" aria-hidden="true" />
                     {proj.members?.length ?? 0} members
                     {proj._count ? ` · ${proj._count.tasks} tasks` : ''}
                   </span>
-                  <Link
-                    href="/workspace"
-                    aria-label={`Open ${proj.name} in Workspace`}
-                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-[#111318] px-3.5 text-xs font-medium text-white hover:bg-[#232732]"
-                  >
-                    <span>Open Workspace</span>
-                    <ArrowRight
-                      className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5"
-                      aria-hidden="true"
-                    />
-                  </Link>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => setPreviewEntity({ kind: 'project', item: proj })}
+                    >
+                      Preview
+                    </Button>
+                    <Link href="/validate">
+                      <Button size="sm" variant="primary">
+                        <FlaskConical className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Test this</span>
+                      </Button>
+                    </Link>
+                  </div>
                 </div>
               </Card>
-            </InteractiveBentoCard>
+            </motion.div>
           );
         })}
       </div>
@@ -590,540 +775,684 @@ export default function DiscoverPage() {
         badge={
           <div className="flex flex-wrap items-center gap-1.5">
             {visibleBuilders.length > 0 ? (
-              <Badge tone="obsidian" dot>
+              <Badge tone="default" dot>
                 {visibleBuilders.length} {visibleBuilders.length === 1 ? 'Builder' : 'Builders'}
               </Badge>
             ) : null}
             {projects.length > 0 ? (
-              <Badge tone="neutral" dot>
+              <Badge tone="muted" dot>
                 {projects.length} {projects.length === 1 ? 'Project' : 'Projects'}
               </Badge>
             ) : null}
             {opportunities.length > 0 ? (
-              <Badge tone="lime" dot>
+              <Badge tone="accent" dot>
                 {opportunities.length}{' '}
                 {opportunities.length === 1 ? 'Opportunity' : 'Opportunities'}
               </Badge>
             ) : null}
             {visibleBuilders.length === 0 && projects.length === 0 && opportunities.length === 0 ? (
-              <Badge tone="obsidian" dot>
+              <Badge tone="default" dot>
                 Live Directory
               </Badge>
             ) : null}
           </div>
         }
         actions={
-          <Link href="/workspace?new=1">
-            <Button size="sm" variant="primary">
-              New Project
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              size="sm"
+              variant="secondary"
+              className="lg:hidden"
+              onClick={() => setFilterDrawerOpen(true)}
+            >
+              <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Filters{hasActiveLocalFilters ? ' (Active)' : ''}</span>
             </Button>
-          </Link>
+            <Link href="/workspace?new=1">
+              <Button size="sm" variant="primary">
+                New Project
+              </Button>
+            </Link>
+          </div>
         }
       />
 
-      <FilterToolbar className="sm:flex-col sm:items-stretch gap-3.5">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <InteractiveTabs
-            layoutId="discover-category-tabs"
-            ariaLabel="Discovery categories"
-            activeId={tab}
-            onChange={setTab}
-            tabs={[
-              { id: 'builders', label: 'Builders', count: visibleBuilders.length },
-              { id: 'projects', label: 'Projects', count: projects.length },
-              { id: 'opportunities', label: 'Opportunities', count: opportunities.length },
-            ]}
-          />
-
-          <form onSubmit={handleSearch} className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
-            <input
-              type="search"
-              placeholder={`Search ${tab}...`}
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
-              className="w-full min-w-0 rounded-full border border-[#E2E5EB] bg-[#F5F6F8]/70 px-4 py-1.5 text-sm sm:w-64"
-            />
-            <Button type="submit" size="sm" variant="primary">
-              Search
-            </Button>
-          </form>
-        </div>
-
-        <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-          <input
-            type="text"
-            aria-label="Filter by skill or tag"
-            placeholder={
-              tab === 'projects'
-                ? 'Filter by skill or needed role...'
-                : 'Filter by skill or topic...'
-            }
-            value={skillFilter}
-            onChange={(e) => setSkillFilter(e.target.value)}
-            className="min-h-[38px] w-full min-w-0 rounded-full border border-[#E2E5EB] bg-white px-4 py-1.5 text-xs"
-          />
-
-          {tab !== 'opportunities' ? (
-            <input
-              type="text"
-              aria-label="Filter by role or focus"
-              placeholder={
-                tab === 'builders'
-                  ? 'Filter by role / headline focus...'
-                  : 'Filter by required team role...'
-              }
-              value={roleFilter}
-              onChange={(e) => setRoleFilter(e.target.value)}
-              className="min-h-[38px] w-full min-w-0 rounded-full border border-[#E2E5EB] bg-white px-4 py-1.5 text-xs"
-            />
-          ) : null}
-
-          {tab === 'builders' ? (
-            <input
-              type="text"
-              aria-label="Filter by location"
-              placeholder="Filter by location..."
-              value={locationFilter}
-              onChange={(e) => setLocationFilter(e.target.value)}
-              className="min-h-[38px] w-full min-w-0 rounded-full border border-[#E2E5EB] bg-white px-4 py-1.5 text-xs"
-            />
-          ) : null}
-
-          {tab === 'projects' ? (
-            <select
-              aria-label="Filter projects by stage"
-              value={stageFilter}
-              onChange={(e) => setStageFilter(e.target.value as JourneyStage | '')}
-              className="min-h-[38px] rounded-full border border-[#E2E5EB] bg-white px-4 py-1.5 text-xs"
-            >
-              <option value="">All stages</option>
-              {PROJECT_STAGES.map((st) => (
-                <option key={st} value={st}>
-                  {st}
-                </option>
-              ))}
-            </select>
-          ) : null}
-
-          {tab === 'opportunities' ? (
-            <select
-              aria-label="Filter opportunities by type"
-              value={opportunityTypeFilter}
-              onChange={(e) => setOpportunityTypeFilter(e.target.value as OpportunityType | '')}
-              className="min-h-[38px] rounded-full border border-[#E2E5EB] bg-white px-4 py-1.5 text-xs"
-            >
-              <option value="">All opportunity types</option>
-              {OPPORTUNITY_TYPES.map((type) => (
-                <option key={type} value={type}>
-                  {type}
-                </option>
-              ))}
-            </select>
-          ) : null}
-
-          {hasActiveLocalFilters ? (
-            <Button size="sm" variant="ghost" onClick={clearFilters} className="justify-self-start">
-              Clear filters
-            </Button>
-          ) : null}
-        </div>
-
-        {quickSkillChips.length > 0 ? (
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-[11px] font-medium text-[#4B5563]">Quick skills:</span>
-            {quickSkillChips.map((chip) => {
-              const active = skillFilter.trim().toLowerCase() === chip.toLowerCase();
-              return (
-                <button
-                  key={chip}
-                  type="button"
-                  onClick={() => setSkillFilter(active ? '' : chip)}
-                  className={`min-h-[36px] rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
-                    active
-                      ? 'border-[#111318] bg-[#111318] text-white'
-                      : 'border-[#E2E5EB] bg-[#F5F6F8] text-[#111318] hover:border-[#111318]/30'
-                  }`}
-                >
-                  {chip}
-                </button>
-              );
-            })}
-          </div>
-        ) : null}
-      </FilterToolbar>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <Tabs
+          layoutId="discover-category-tabs"
+          ariaLabel="Discovery categories"
+          activeId={tab}
+          onChange={(id) => setTab(id as DiscoverTab)}
+          tabs={[
+            { id: 'builders', label: `Builders (${visibleBuilders.length})` },
+            { id: 'projects', label: `Projects (${projects.length})` },
+            { id: 'opportunities', label: `Opportunities (${opportunities.length})` },
+          ]}
+        />
+      </div>
 
       <ApiErrorBanner error={error} title="Discovery notice" />
       {successMessage ? (
         <StateNotice kind="success" title="Discovery update" description={successMessage} />
       ) : null}
 
-      {loading ? (
-        <div className="grid gap-4 sm:grid-cols-2" aria-label={`Loading ${tab}`}>
-          <ProfileHeaderSkeleton />
-          <ProfileHeaderSkeleton />
-          <ProfileHeaderSkeleton />
-          <ProfileHeaderSkeleton />
-        </div>
-      ) : tab === 'builders' ? (
-        filteredBuilders.length === 0 ? (
-          <EmptyStateCard
-            variant="discover"
-            title="No matching builders found"
-            description="Adjust your skill, role, or location filters, or invite fellow builders to publish public profiles."
-            action={
-              hasActiveLocalFilters ? (
-                <Button size="sm" variant="secondary" onClick={clearFilters}>
-                  Clear filters
-                </Button>
-              ) : (
-                <Link href="/profile">
-                  <Button size="sm" variant="primary">
-                    View Your Profile
-                  </Button>
-                </Link>
-              )
-            }
-          />
-        ) : (
-          <div className="grid gap-4 sm:grid-cols-2">
-            {filteredBuilders.map((person, idx) => {
-              const reasons = getBuilderMatchReasons(person);
-              const safeWeb = safeExternalUrl(person.portfolioUrl ?? person.websiteUrl);
-              const connStatus = connectionsByUserId[person.userId];
-              const isSending = connectingId === person.userId;
-              return (
-                <InteractiveBentoCard key={person.id} className="h-full">
-                <Card
-                  style={{ '--stagger-index': idx } as CSSProperties}
-                  className="fdk-card-surface fdk-card-interactive fdk-stagger-item flex h-full flex-col justify-between gap-4"
-                >
-                  <div className="space-y-3">
-                    <div className="flex flex-wrap items-start justify-between gap-2">
-                      <div className="flex min-w-0 items-start gap-3">
-                        <Avatar name={person.displayName} size="md" />
-                        <div className="min-w-0">
+      <div className="grid items-start gap-6 lg:grid-cols-[260px_minmax(0,1fr)]">
+        {/* Desktop Sidebar Filters */}
+        <aside aria-label="Discover filters" className="hidden lg:block">
+          <Card className="sticky top-20 p-4">
+            {renderFilterSidebarContent()}
+          </Card>
+        </aside>
+
+        {/* Results Column */}
+        <div className="min-w-0 space-y-4">
+          {loading ? (
+            <div className="grid gap-4 sm:grid-cols-2" aria-label={`Loading ${tab}`}>
+              <ProfileHeaderSkeleton />
+              <ProfileHeaderSkeleton />
+              <ProfileHeaderSkeleton />
+              <ProfileHeaderSkeleton />
+            </div>
+          ) : tab === 'builders' ? (
+            filteredBuilders.length === 0 ? (
+              <EmptyStateCard
+                variant="discover"
+                title="No matching builders found"
+                description="Adjust your skill, role, or location filters, or invite fellow builders to publish public profiles."
+                action={
+                  hasActiveLocalFilters ? (
+                    <Button size="sm" variant="secondary" onClick={clearFilters}>
+                      Clear filters
+                    </Button>
+                  ) : (
+                    <Link href="/profile">
+                      <Button size="sm" variant="primary">
+                        View Your Profile
+                      </Button>
+                    </Link>
+                  )
+                }
+              />
+            ) : (
+              <div className="grid gap-4 sm:grid-cols-2">
+                {filteredBuilders.map((person) => {
+                  const reasons = getBuilderMatchReasons(person);
+                  const safeWeb = safeExternalUrl(person.portfolioUrl ?? person.websiteUrl);
+                  const connStatus = connectionsByUserId[person.userId];
+                  const isSending = connectingId === person.userId;
+                  return (
+                    <motion.div
+                      key={person.id}
+                      layoutId={`discover-builder-${person.id}`}
+                      className="group h-full"
+                    >
+                      <Card
+                        interactive
+                        spotlight
+                        className="flex h-full flex-col justify-between gap-4 transition-transform duration-200 group-hover:scale-[1.005]"
+                      >
+                        <div className="space-y-3">
+                          <div className="flex flex-wrap items-start justify-between gap-2">
+                            <div className="flex min-w-0 items-start gap-3">
+                              <Avatar name={person.displayName} size="md" />
+                              <div className="min-w-0">
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <h2 className="truncate text-base font-semibold text-ink">
+                                    {person.displayName}
+                                  </h2>
+                                  {person.username ? (
+                                    <Link
+                                      href={`/u/${encodeURIComponent(person.username)}`}
+                                      className="font-mono text-xs text-inkMuted hover:text-ink hover:underline"
+                                    >
+                                      @{person.username}
+                                    </Link>
+                                  ) : null}
+                                </div>
+                                <p className="line-clamp-1 break-words text-sm text-inkMuted">
+                                  {person.headline ?? 'Builder'}
+                                </p>
+                                {person.location ? (
+                                  <p className="mt-1 inline-flex items-center gap-1 text-xs text-inkMuted">
+                                    <MapPin className="h-3 w-3 shrink-0" aria-hidden="true" />
+                                    <span>{person.location}</span>
+                                  </p>
+                                ) : null}
+                              </div>
+                            </div>
+
+                            {reasons.length > 0 ? (
+                              <Badge tone="accent" dot className="max-w-full">
+                                <Sparkles className="h-3 w-3 shrink-0" aria-hidden="true" />
+                                <span className="truncate">{reasons[0]}</span>
+                              </Badge>
+                            ) : (
+                              <Badge tone="muted">{person.user?.role ?? 'MEMBER'}</Badge>
+                            )}
+                          </div>
+
+                          {person.bio ? (
+                            <p className="line-clamp-2 break-words text-sm leading-relaxed text-inkMuted">
+                              {person.bio}
+                            </p>
+                          ) : null}
+
+                          {reasons.length > 1 ? (
+                            <div className="flex flex-wrap gap-1.5">
+                              {reasons.slice(1).map((reason) => (
+                                <Badge key={reason} tone="accent">
+                                  {reason}
+                                </Badge>
+                              ))}
+                            </div>
+                          ) : null}
+
+                          {person.skills.length > 0 ? (
+                            <div className="flex flex-wrap gap-1.5">
+                              {person.skills.slice(0, 5).map((skill) => (
+                                <Badge key={skill} tone="muted">
+                                  {skill}
+                                </Badge>
+                              ))}
+                            </div>
+                          ) : null}
+                        </div>
+
+                        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
                           <div className="flex flex-wrap items-center gap-1.5">
-                            <h2 className="truncate text-base font-semibold text-[#111318]">
-                              {person.displayName}
-                            </h2>
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="ghost"
+                              onClick={() => setPreviewEntity({ kind: 'builder', item: person })}
+                            >
+                              Preview
+                            </Button>
                             {person.username ? (
                               <Link
                                 href={`/u/${encodeURIComponent(person.username)}`}
-                                className="font-mono text-xs text-[#4B5563] hover:text-[#111318] hover:underline"
+                                className="inline-flex min-h-[34px] items-center gap-1 rounded-full px-2.5 text-xs font-medium text-ink transition-colors hover:bg-surfaceRaised"
                               >
-                                @{person.username}
+                                <span>Profile</span>
+                                <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
                               </Link>
                             ) : null}
+                            {safeWeb ? (
+                              <a
+                                href={safeWeb}
+                                target="_blank"
+                                rel="noopener noreferrer nofollow"
+                                className="inline-flex min-h-[34px] items-center gap-1 rounded-full px-2.5 text-xs font-medium text-inkMuted transition-colors hover:bg-surfaceRaised hover:text-ink"
+                              >
+                                <span>Website</span>
+                                <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+                              </a>
+                            ) : null}
                           </div>
-                          <p className="line-clamp-2 break-words text-sm text-[#4B5563]">
-                            {person.headline ?? 'Builder'}
-                          </p>
-                          {person.location ? (
-                            <p className="mt-1 inline-flex items-center gap-1 text-xs text-[#4B5563]">
-                              <MapPin className="h-3 w-3 shrink-0" aria-hidden="true" />
-                              <span>{person.location}</span>
+
+                          {connStatus === 'pending_incoming' ? (
+                            <Link href="/network">
+                              <Button size="sm" variant="accent">
+                                <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                                <span>Respond in Network</span>
+                              </Button>
+                            </Link>
+                          ) : (
+                            <Button
+                              size="sm"
+                              variant={
+                                connStatus === 'connected' || connStatus === 'pending_outgoing'
+                                  ? 'secondary'
+                                  : 'primary'
+                              }
+                              disabled={
+                                isSending ||
+                                connStatus === 'connected' ||
+                                connStatus === 'pending_outgoing'
+                              }
+                              onClick={() => void handleConnect(person.userId)}
+                            >
+                              {connStatus === 'connected' ? (
+                                <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                              ) : connStatus === 'pending_outgoing' ? (
+                                <Clock className="h-3.5 w-3.5" aria-hidden="true" />
+                              ) : (
+                                <UserPlus className="h-3.5 w-3.5" aria-hidden="true" />
+                              )}
+                              <span>
+                                {isSending
+                                  ? 'Sending...'
+                                  : connStatus === 'connected'
+                                    ? 'Connected'
+                                    : connStatus === 'pending_outgoing'
+                                      ? 'Request Sent'
+                                      : 'Connect'}
+                              </span>
+                            </Button>
+                          )}
+                        </div>
+                      </Card>
+                    </motion.div>
+                  );
+                })}
+              </div>
+            )
+          ) : tab === 'projects' ? (
+            <div className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <p className="text-sm font-medium text-inkMuted">
+                    Explore public project teams via compact list, card grid, or freehand lasso canvas.
+                  </p>
+                  <InfoTooltip
+                    topic="Lasso Filter"
+                    explanation="Draw a circle around cards to compare builders side-by-side — or just type a skill in Filters."
+                    tip="Tip: Works best on desktop or tablet screens."
+                  />
+                </div>
+                <Tabs
+                  layoutId="discover-project-view"
+                  ariaLabel="Project view mode"
+                  activeId={projectView}
+                  onChange={(id) => setProjectView(id as ProjectViewMode)}
+                  tabs={[
+                    { id: 'list', label: 'List' },
+                    { id: 'grid', label: 'Grid' },
+                    { id: 'lasso', label: 'Lasso' },
+                  ]}
+                />
+              </div>
+
+              {projectView === 'lasso' ? (
+                isBelowLassoBreakpoint ? (
+                  <div className="space-y-3">
+                    <Card className="space-y-1 p-4">
+                      <p className="text-sm font-semibold text-ink">
+                        Lasso needs a bigger screen
+                      </p>
+                      <p className="text-xs leading-relaxed text-inkMuted">
+                        Showing Grid view on compact screens (under {siteConfig.lasso.mobileBreakpointPx}
+                        px). Switch to a wider window or tablet to draw selection loops.
+                      </p>
+                    </Card>
+                    {renderProjectGrid()}
+                  </div>
+                ) : (
+                  <ProjectLassoCanvas projects={filteredProjects} viewerId={viewer?.userId} />
+                )
+              ) : filteredProjects.length === 0 ? (
+                renderProjectsEmptyState()
+              ) : projectView === 'list' ? (
+                <div className="space-y-2.5">
+                  {filteredProjects.map((proj) => {
+                    const reasons = getProjectMatchReasons(proj);
+                    return (
+                      <motion.div
+                        key={proj.id}
+                        layoutId={`discover-project-${proj.id}`}
+                        className="group"
+                      >
+                        <Card
+                          interactive
+                          spotlight
+                          className="flex flex-col gap-3 p-4 transition-transform duration-200 group-hover:scale-[1.003] sm:flex-row sm:items-center sm:justify-between"
+                        >
+                          <div className="min-w-0 space-y-1">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-border bg-accentSoft text-accentText">
+                                <FolderKanban className="h-3.5 w-3.5" aria-hidden="true" />
+                              </span>
+                              <h2 className="truncate text-sm font-semibold text-ink">
+                                {proj.name}
+                              </h2>
+                              <span className="font-mono text-xs text-inkMuted">/{proj.slug}</span>
+                              <Badge tone="default">{proj.stage}</Badge>
+                              {reasons[0] ? (
+                                <Badge tone="accent" dot>
+                                  {reasons[0]}
+                                </Badge>
+                              ) : null}
+                            </div>
+                            <p className="line-clamp-1 text-sm text-inkMuted">{proj.description}</p>
+                          </div>
+
+                          <div className="flex shrink-0 flex-wrap items-center gap-2">
+                            <span className="inline-flex items-center gap-1 text-xs text-inkMuted">
+                              <Users className="h-3.5 w-3.5" aria-hidden="true" />
+                              {proj.members?.length ?? 0} members
+                              {proj._count ? ` · ${proj._count.tasks} tasks` : ''}
+                            </span>
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="secondary"
+                              onClick={() => setPreviewEntity({ kind: 'project', item: proj })}
+                            >
+                              Preview
+                            </Button>
+                            <Link href="/validate">
+                              <Button size="sm" variant="primary">
+                                <FlaskConical className="h-3.5 w-3.5" aria-hidden="true" />
+                                <span>Test this</span>
+                              </Button>
+                            </Link>
+                          </div>
+                        </Card>
+                      </motion.div>
+                    );
+                  })}
+                </div>
+              ) : (
+                renderProjectGrid()
+              )}
+            </div>
+          ) : filteredOpportunities.length === 0 ? (
+            <EmptyStateCard
+              variant="discover"
+              title="No matching opportunities found"
+              description="Select another opportunity type or post an open builder collaboration in Opportunities."
+              action={
+                hasActiveLocalFilters ? (
+                  <Button size="sm" variant="secondary" onClick={clearFilters}>
+                    Clear filters
+                  </Button>
+                ) : (
+                  <Link href="/opportunities">
+                    <Button size="sm" variant="primary">
+                      Post Opportunity
+                    </Button>
+                  </Link>
+                )
+              }
+            />
+          ) : (
+            <div className="grid gap-4 sm:grid-cols-2">
+              {filteredOpportunities.map((opp) => {
+                const reasons = getOpportunityMatchReasons(opp);
+                return (
+                  <motion.div
+                    key={opp.id}
+                    layoutId={`discover-opp-${opp.id}`}
+                    className="group h-full"
+                  >
+                    <Card
+                      interactive
+                      spotlight
+                      className="flex h-full flex-col justify-between gap-4 transition-transform duration-200 group-hover:scale-[1.005]"
+                    >
+                      <div className="space-y-2.5">
+                        <div className="flex flex-wrap items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2">
+                              <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-border bg-accentSoft text-accentText">
+                                <Briefcase className="h-4 w-4" aria-hidden="true" />
+                              </span>
+                              <h2 className="break-words text-base font-semibold text-ink">
+                                {opp.title}
+                              </h2>
+                            </div>
+                            <p className="mt-1 text-xs text-inkMuted">
+                              Posted by {opp.poster?.profile?.displayName ?? 'Member'} ·{' '}
+                              {new Date(opp.createdAt).toLocaleDateString()}
                             </p>
-                          ) : null}
+                          </div>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <Badge tone="default">{opp.type}</Badge>
+                            {reasons[0] ? (
+                              <Badge tone="accent" dot>
+                                {reasons[0]}
+                              </Badge>
+                            ) : (
+                              <Badge tone="muted">{opp.status}</Badge>
+                            )}
+                          </div>
+                        </div>
+                        <p className="line-clamp-1 break-words text-sm leading-relaxed text-inkMuted">
+                          {opp.description}
+                        </p>
+                      </div>
+
+                      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
+                        <span className="text-xs text-inkMuted">
+                          {opp._count?.applications ?? 0} applications
+                        </span>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="secondary"
+                            onClick={() => setPreviewEntity({ kind: 'opportunity', item: opp })}
+                          >
+                            Preview
+                          </Button>
+                          <Link href="/opportunities">
+                            <Button size="sm" variant="primary">
+                              <span>View & apply</span>
+                              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                            </Button>
+                          </Link>
                         </div>
                       </div>
-
-                      {reasons.length > 0 ? (
-                        <Badge tone="lime" dot className="max-w-full">
-                          <Sparkles className="h-3 w-3 shrink-0" aria-hidden="true" />
-                          <span className="truncate">{reasons[0]}</span>
-                        </Badge>
-                      ) : (
-                        <Badge tone="neutral">{person.user?.role ?? 'MEMBER'}</Badge>
-                      )}
-                    </div>
-
-                    {person.bio ? (
-                      <p className="line-clamp-2 break-words text-sm leading-relaxed text-[#525866]">
-                        {person.bio}
-                      </p>
-                    ) : null}
-
-                    {reasons.length > 1 ? (
-                      <div className="flex flex-wrap gap-1.5">
-                        {reasons.slice(1).map((reason) => (
-                          <Badge key={reason} tone="blue">
-                            {reason}
-                          </Badge>
-                        ))}
-                      </div>
-                    ) : null}
-
-                    {person.skills.length > 0 ? (
-                      <div className="flex flex-wrap gap-1.5">
-                        {person.skills.map((skill) => (
-                          <Badge key={skill} tone="neutral">
-                            {skill}
-                          </Badge>
-                        ))}
-                      </div>
-                    ) : null}
-                  </div>
-
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#E5E7EB] pt-3">
-                    <div className="flex flex-wrap items-center gap-2">
-                      {person.username ? (
-                        <Link
-                          href={`/u/${encodeURIComponent(person.username)}`}
-                          className="inline-flex min-h-[38px] items-center gap-1 rounded-full px-3 text-xs font-medium text-[#111318] hover:bg-[#F5F6F8]"
-                        >
-                          <span>Profile</span>
-                          <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
-                        </Link>
-                      ) : null}
-                      {safeWeb ? (
-                        <a
-                          href={safeWeb}
-                          target="_blank"
-                          rel="noopener noreferrer nofollow"
-                          className="inline-flex min-h-[38px] items-center gap-1 rounded-full px-3 text-xs font-medium text-[#4B5563] hover:bg-[#F5F6F8] hover:text-[#111318]"
-                        >
-                          <span>Website</span>
-                          <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
-                        </a>
-                      ) : null}
-                    </div>
-
-                    {connStatus === 'pending_incoming' ? (
-                      <Link href="/network">
-                        <Button size="sm" variant="accent">
-                          <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                          <span>Respond in Network</span>
-                        </Button>
-                      </Link>
-                    ) : (
-                      <Button
-                        size="sm"
-                        variant={
-                          connStatus === 'connected' || connStatus === 'pending_outgoing'
-                            ? 'secondary'
-                            : 'primary'
-                        }
-                        disabled={
-                          isSending ||
-                          connStatus === 'connected' ||
-                          connStatus === 'pending_outgoing'
-                        }
-                        onClick={() => void handleConnect(person.userId)}
-                      >
-                        {connStatus === 'connected' ? (
-                          <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                        ) : connStatus === 'pending_outgoing' ? (
-                          <Clock className="h-3.5 w-3.5" aria-hidden="true" />
-                        ) : (
-                          <UserPlus className="h-3.5 w-3.5" aria-hidden="true" />
-                        )}
-                        <span>
-                          {isSending
-                            ? 'Sending...'
-                            : connStatus === 'connected'
-                              ? 'Connected'
-                              : connStatus === 'pending_outgoing'
-                                ? 'Request Sent'
-                                : 'Connect'}
-                        </span>
-                      </Button>
-                    )}
-                  </div>
-                </Card>
-                </InteractiveBentoCard>
-              );
-            })}
-          </div>
-        )
-      ) : tab === 'projects' ? (
-        <div className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-1.5">
-              <p className="text-sm font-medium text-[#525866]">
-                Explore public project teams via compact list, card grid, or freehand lasso canvas.
-              </p>
-              <InfoTooltip
-                topic="Lasso Filter"
-                explanation="Draw a circle around cards to compare builders side-by-side — or just type a skill above."
-                tip="Tip: Works best on desktop or tablet screens."
-              />
-            </div>
-            <InteractiveTabs
-              layoutId="discover-project-view"
-              ariaLabel="Project view mode"
-              activeId={projectView}
-              onChange={setProjectView}
-              tabs={[
-                { id: 'list', label: 'List' },
-                { id: 'grid', label: 'Grid' },
-                { id: 'lasso', label: 'Lasso' },
-              ]}
-            />
-          </div>
-
-          {projectView === 'lasso' ? (
-            isBelowLassoBreakpoint ? (
-              <div className="space-y-3">
-                <Card className="space-y-1 border border-[#E5E7EB] bg-white p-4">
-                  <p className="text-sm font-semibold text-[#111318]">
-                    Lasso needs a bigger screen
-                  </p>
-                  <p className="text-xs leading-relaxed text-[#525866]">
-                    Showing Grid view on compact screens (under {siteConfig.lasso.mobileBreakpointPx}
-                    px). Switch to a wider window or tablet to draw selection loops.
-                  </p>
-                </Card>
-                {renderProjectGrid()}
-              </div>
-            ) : (
-              <ProjectLassoCanvas projects={filteredProjects} viewerId={viewer?.userId} />
-            )
-          ) : filteredProjects.length === 0 ? (
-            renderProjectsEmptyState()
-          ) : projectView === 'list' ? (
-            <div className="space-y-2.5">
-              {filteredProjects.map((proj) => {
-                const reasons = getProjectMatchReasons(proj);
-                return (
-                  <Card
-                    key={proj.id}
-                    className="flex flex-col gap-3 p-4 transition-colors hover:border-[#111318]/20 sm:flex-row sm:items-center sm:justify-between"
-                  >
-                    <div className="min-w-0 space-y-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-xl border border-[#E5E7EB] bg-[#F6F7F8] text-[#111318]">
-                          <FolderKanban className="h-3.5 w-3.5" aria-hidden="true" />
-                        </span>
-                        <h2 className="truncate text-sm font-semibold text-[#111318]">
-                          {proj.name}
-                        </h2>
-                        <span className="font-mono text-xs text-[#525866]">/{proj.slug}</span>
-                        <Badge tone="obsidian">{proj.stage}</Badge>
-                        {reasons[0] ? (
-                          <Badge tone="lime" dot>
-                            {reasons[0]}
-                          </Badge>
-                        ) : null}
-                      </div>
-                      <p className="line-clamp-2 text-sm text-[#525866]">{proj.description}</p>
-                    </div>
-
-                    <div className="flex shrink-0 flex-wrap items-center gap-3">
-                      <span className="inline-flex items-center gap-1 text-xs text-[#525866]">
-                        <Users className="h-3.5 w-3.5" aria-hidden="true" />
-                        {proj.members?.length ?? 0} members
-                        {proj._count ? ` · ${proj._count.tasks} tasks` : ''}
-                      </span>
-                      <Link
-                        href="/workspace"
-                        aria-label={`Open ${proj.name} in Workspace`}
-                        className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-[#111318] px-3.5 text-xs font-medium text-white hover:bg-[#232732]"
-                      >
-                        <span>Open Workspace</span>
-                        <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-                      </Link>
-                    </div>
-                  </Card>
+                    </Card>
+                  </motion.div>
                 );
               })}
             </div>
-          ) : (
-            renderProjectGrid()
           )}
+
+          {!loading && tab === 'builders' ? (
+            <LoadMoreBar
+              nextCursor={nextCursor}
+              loadingMore={loadingMore}
+              itemCount={visibleBuilders.length}
+              onLoadMore={() => void loadTab('builders', q, stageFilter, nextCursor ?? undefined)}
+              label="Load more builders"
+              endLabel="All builders loaded"
+              skeleton={<ProfileHeaderSkeleton />}
+            />
+          ) : null}
         </div>
-      ) : filteredOpportunities.length === 0 ? (
-        <EmptyStateCard
-          variant="discover"
-          title="No matching opportunities found"
-          description="Select another opportunity type or post an open builder collaboration in Opportunities."
-          action={
-            hasActiveLocalFilters ? (
-              <Button size="sm" variant="secondary" onClick={clearFilters}>
-                Clear filters
-              </Button>
-            ) : (
-              <Link href="/opportunities">
-                <Button size="sm" variant="primary">
-                  Post Opportunity
-                </Button>
-              </Link>
-            )
-          }
-        />
-      ) : (
-        <div className="grid gap-4 sm:grid-cols-2">
-          {filteredOpportunities.map((opp) => {
-            const reasons = getOpportunityMatchReasons(opp);
-            return (
-              <InteractiveBentoCard key={opp.id} className="h-full">
-              <Card
-                className="flex h-full flex-col justify-between gap-4 transition-colors hover:border-[#111318]/20"
-              >
-                <div className="space-y-2.5">
-                  <div className="flex flex-wrap items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2">
-                        <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-2xl border border-[#E5E7EB] bg-[#F6F7F8] text-[#111318]">
-                          <Briefcase className="h-4 w-4" aria-hidden="true" />
-                        </span>
-                        <h2 className="break-words text-base font-semibold text-[#111318]">
-                          {opp.title}
-                        </h2>
+      </div>
+
+      {/* Mobile Slide-Over Filter Drawer */}
+      <AnimatePresence>
+        {filterDrawerOpen ? (
+          <div className="fixed inset-0 z-50 flex justify-end lg:hidden" role="dialog" aria-modal="true" aria-label="Discover filters">
+            <motion.button
+              type="button"
+              aria-label="Close filter drawer"
+              onClick={() => setFilterDrawerOpen(false)}
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: prefersReduced ? 0 : 0.2 }}
+              className="fixed inset-0 bg-bg/80 backdrop-blur-sm"
+            />
+            <motion.div
+              initial={prefersReduced ? { opacity: 1 } : { x: '100%' }}
+              animate={{ x: 0 }}
+              exit={prefersReduced ? { opacity: 0 } : { x: '100%' }}
+              transition={prefersReduced ? { duration: 0 } : MOTION_SPRING}
+              className="relative z-10 h-full w-full max-w-xs overflow-y-auto border-l border-border bg-surface p-5 shadow-float"
+            >
+              <div className="mb-4 flex items-center justify-between">
+                <span className="text-sm font-semibold text-ink">Filters</span>
+                <button
+                  type="button"
+                  onClick={() => setFilterDrawerOpen(false)}
+                  aria-label="Close filters"
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-border text-inkMuted hover:text-ink"
+                >
+                  <X className="h-4 w-4" aria-hidden="true" />
+                </button>
+              </div>
+              {renderFilterSidebarContent()}
+            </motion.div>
+          </div>
+        ) : null}
+      </AnimatePresence>
+
+      {/* Shared-Element layoutId Detail Expansion Modal */}
+      <AnimatePresence>
+        {previewEntity ? (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label="Item preview">
+            <motion.button
+              type="button"
+              aria-label="Close preview"
+              onClick={() => setPreviewEntity(null)}
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: prefersReduced ? 0 : 0.2 }}
+              className="fixed inset-0 bg-bg/80 backdrop-blur-sm"
+            />
+            <motion.div
+              layoutId={
+                previewEntity.kind === 'project'
+                  ? `discover-project-${previewEntity.item.id}`
+                  : previewEntity.kind === 'builder'
+                    ? `discover-builder-${previewEntity.item.id}`
+                    : `discover-opp-${previewEntity.item.id}`
+              }
+              transition={prefersReduced ? { duration: 0 } : { duration: 0.25, ease: MOTION_CURVE }}
+              className="relative z-10 max-h-[85vh] w-full max-w-xl overflow-y-auto rounded-xl border border-border bg-surface p-6 shadow-float"
+            >
+              {previewEntity.kind === 'project' ? (
+                <div className="space-y-4">
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <Badge tone="default">{previewEntity.item.stage}</Badge>
+                        <Badge tone="muted">{previewEntity.item.status}</Badge>
                       </div>
-                      <p className="mt-1 text-xs text-[#4B5563]">
-                        Posted by {opp.poster?.profile?.displayName ?? 'Member'} ·{' '}
-                        {new Date(opp.createdAt).toLocaleDateString()}
+                      <h2 className="mt-2 text-lg font-semibold text-ink">
+                        {previewEntity.item.name}
+                      </h2>
+                      <p className="font-mono text-xs text-inkMuted">/{previewEntity.item.slug}</p>
+                    </div>
+                    <Button variant="ghost" size="sm" onClick={() => setPreviewEntity(null)}>
+                      Close
+                    </Button>
+                  </div>
+                  <p className="text-sm leading-relaxed text-inkMuted">
+                    {previewEntity.item.description}
+                  </p>
+                  {previewEntity.item.requiredRoles.length > 0 ? (
+                    <div className="flex flex-wrap gap-1.5">
+                      {previewEntity.item.requiredRoles.map((role) => (
+                        <Badge key={role} tone="muted">
+                          {role}
+                        </Badge>
+                      ))}
+                    </div>
+                  ) : null}
+                  <div className="flex flex-wrap justify-end gap-2 border-t border-border pt-4">
+                    <Link href="/workspace">
+                      <Button variant="secondary" size="sm">
+                        Open Workspace
+                      </Button>
+                    </Link>
+                    <Link href="/validate">
+                      <Button variant="primary" size="sm">
+                        <FlaskConical className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Test this</span>
+                      </Button>
+                    </Link>
+                  </div>
+                </div>
+              ) : previewEntity.kind === 'builder' ? (
+                <div className="space-y-4">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex items-center gap-3">
+                      <Avatar name={previewEntity.item.displayName} size="md" />
+                      <div>
+                        <h2 className="text-lg font-semibold text-ink">
+                          {previewEntity.item.displayName}
+                        </h2>
+                        <p className="text-xs text-inkMuted">
+                          {previewEntity.item.headline ?? 'Builder'}
+                        </p>
+                      </div>
+                    </div>
+                    <Button variant="ghost" size="sm" onClick={() => setPreviewEntity(null)}>
+                      Close
+                    </Button>
+                  </div>
+                  {previewEntity.item.bio ? (
+                    <p className="text-sm leading-relaxed text-inkMuted">
+                      {previewEntity.item.bio}
+                    </p>
+                  ) : null}
+                  {previewEntity.item.skills.length > 0 ? (
+                    <div className="flex flex-wrap gap-1.5">
+                      {previewEntity.item.skills.map((skill) => (
+                        <Badge key={skill} tone="muted">
+                          {skill}
+                        </Badge>
+                      ))}
+                    </div>
+                  ) : null}
+                  <div className="flex flex-wrap justify-end gap-2 border-t border-border pt-4">
+                    {previewEntity.item.username ? (
+                      <Link href={`/u/${encodeURIComponent(previewEntity.item.username)}`}>
+                        <Button variant="secondary" size="sm">
+                          Open Profile
+                        </Button>
+                      </Link>
+                    ) : null}
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      disabled={
+                        connectingId === previewEntity.item.userId ||
+                        connectionsByUserId[previewEntity.item.userId] === 'connected' ||
+                        connectionsByUserId[previewEntity.item.userId] === 'pending_outgoing'
+                      }
+                      onClick={() => void handleConnect(previewEntity.item.userId)}
+                    >
+                      {connectionsByUserId[previewEntity.item.userId] === 'connected'
+                        ? 'Connected'
+                        : connectionsByUserId[previewEntity.item.userId] === 'pending_outgoing'
+                          ? 'Request Sent'
+                          : 'Connect'}
+                    </Button>
+                  </div>
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <Badge tone="default">{previewEntity.item.type}</Badge>
+                        <Badge tone="muted">{previewEntity.item.status}</Badge>
+                      </div>
+                      <h2 className="mt-2 text-lg font-semibold text-ink">
+                        {previewEntity.item.title}
+                      </h2>
+                      <p className="text-xs text-inkMuted">
+                        Posted by {previewEntity.item.poster?.profile?.displayName ?? 'Member'}
                       </p>
                     </div>
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <Badge tone="obsidian">{opp.type}</Badge>
-                      {reasons[0] ? (
-                        <Badge tone="lime" dot>
-                          {reasons[0]}
-                        </Badge>
-                      ) : (
-                        <Badge tone="neutral">{opp.status}</Badge>
-                      )}
-                    </div>
+                    <Button variant="ghost" size="sm" onClick={() => setPreviewEntity(null)}>
+                      Close
+                    </Button>
                   </div>
-                  <p className="line-clamp-3 break-words text-sm leading-relaxed text-[#4B5563]">
-                    {opp.description}
+                  <p className="text-sm leading-relaxed text-inkMuted">
+                    {previewEntity.item.description}
                   </p>
+                  <div className="flex flex-wrap justify-end gap-2 border-t border-border pt-4">
+                    <Link href="/opportunities">
+                      <Button variant="primary" size="sm">
+                        View & apply
+                      </Button>
+                    </Link>
+                  </div>
                 </div>
-
-                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#E5E7EB] pt-3">
-                  <span className="text-xs text-[#4B5563]">
-                    {opp._count?.applications ?? 0} applications
-                  </span>
-                  <Link
-                    href="/opportunities"
-                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-[#111318] px-3.5 text-xs font-medium text-white hover:bg-[#232732]"
-                  >
-                    <span>View & apply</span>
-                    <ArrowRight
-                      className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5"
-                      aria-hidden="true"
-                    />
-                  </Link>
-                </div>
-              </Card>
-              </InteractiveBentoCard>
-            );
-          })}
-        </div>
-      )}
-
-      {!loading && tab === 'builders' ? (
-        <LoadMoreBar
-          nextCursor={nextCursor}
-          loadingMore={loadingMore}
-          itemCount={visibleBuilders.length}
-          onLoadMore={() => void loadTab('builders', q, stageFilter, nextCursor ?? undefined)}
-          label="Load more builders"
-          endLabel="All builders loaded"
-          skeleton={<ProfileHeaderSkeleton />}
-        />
-      ) : null}
+              )}
+            </motion.div>
+          </div>
+        ) : null}
+      </AnimatePresence>
     </div>
   );
 }

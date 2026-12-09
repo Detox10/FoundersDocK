@@ -141,8 +141,8 @@ export function InfoTooltip({
         }}
         className={
           triggerText
-            ? 'inline-flex items-center gap-1 rounded-sm border-b border-dotted border-[#525866] text-inherit transition-colors hover:border-[#111318] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111318]'
-            : 'inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-[#D1D5DB] bg-white text-[11px] font-bold leading-none text-[#111318] transition-colors hover:border-[#111318] hover:bg-[#EBFAC2] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111318]'
+            ? 'inline-flex items-center gap-1 rounded-sm border-b border-dotted border-inkMuted text-inherit transition-colors duration-fast ease-expo hover:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
+            : 'inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-tokenFull border border-borderStrong bg-surface text-[11px] font-bold leading-none text-ink transition-colors duration-fast ease-expo hover:border-accent hover:bg-accentSoft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
         }
       >
         {triggerText ? (
@@ -150,7 +150,7 @@ export function InfoTooltip({
             <span>{triggerText}</span>
             <span
               aria-hidden="true"
-              className="inline-flex h-4 w-4 items-center justify-center rounded-full bg-[#111318]/10 text-[10px] font-bold text-[#111318]"
+              className="inline-flex h-4 w-4 items-center justify-center rounded-tokenFull bg-surfaceRaised text-[10px] font-bold text-ink"
             >
               ?
             </span>
@@ -166,12 +166,12 @@ export function InfoTooltip({
           id={tooltipId}
           role="tooltip"
           style={nudgeX !== 0 ? { marginLeft: `${nudgeX}px` } : undefined}
-          className={`fdk-tooltip-pop absolute z-50 w-[min(260px,calc(100vw-1.5rem))] rounded-2xl border border-[#C8F352]/45 bg-[#111318]/95 p-3.5 text-left ring-1 ring-[#C8F352]/25 shadow-[0_14px_34px_rgba(17,19,24,0.34)] backdrop-blur-md ${positionClass}`}
+          className={`fdk-tooltip-pop absolute z-50 w-[min(260px,calc(100vw-1.5rem))] rounded-tokenLg border border-borderStrong bg-surfaceGlass p-3.5 text-left text-ink shadow-tokenGlass backdrop-blur-xl ${positionClass}`}
         >
-          <p className="text-xs font-bold tracking-tight text-white">{topic}</p>
-          <p className="mt-1 text-[13px] leading-snug text-zinc-200">{explanation}</p>
+          <p className="text-xs font-semibold tracking-tight text-ink">{topic}</p>
+          <p className="mt-1 text-[13px] leading-snug text-inkMuted">{explanation}</p>
           {tip ? (
-            <p className="mt-2 border-t border-white/10 pt-1.5 text-xs font-medium text-[#C8F352]">
+            <p className="mt-2 border-t border-border pt-1.5 text-xs font-medium text-accentText">
               {tip}
             </p>
           ) : null}

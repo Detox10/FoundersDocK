@@ -1,5 +1,6 @@
 'use client';
 
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
@@ -10,6 +11,7 @@ import {
   Badge,
   Button,
   Card,
+  EmptyState,
   PageHeader,
   ProfileHeaderSkeleton,
   StateNotice,
@@ -21,6 +23,11 @@ import { ShareProofButton } from '../../../../components/profile/ShareProofButto
 import { useToast } from '../../../../components/ToastProvider';
 import { apiFetch, ApiClientError } from '../../../../lib/api';
 import { safeExternalUrl } from '../../../../lib/url';
+
+const ProofPass3D = dynamic(
+  () => import('../../../../components/proof/ProofPass3D').then((m) => m.ProofPass3D),
+  { ssr: false },
+);
 
 interface PublicProfile {
   id: string;
@@ -106,7 +113,7 @@ export default function PublicProfilePage() {
       pushToast({
         title: 'Connection request sent',
         description: `Sent to ${profile.displayName}.`,
-        tone: 'lime',
+        tone: 'proof',
       });
     } catch (err) {
       if (err instanceof ApiClientError) {
@@ -133,18 +140,17 @@ export default function PublicProfilePage() {
         }
         badge={
           profile?.username ? (
-            <Badge tone="obsidian" dot>
+            <Badge tone="default" dot>
               @{profile.username}
             </Badge>
           ) : undefined
         }
         actions={
-          <Link
-            href="/discover"
-            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full border border-[#E6E8EC] bg-white px-4 py-1.5 text-xs font-semibold text-[#111318] transition-colors hover:bg-[#F5F6F8]"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Back to Discover</span>
+          <Link href="/discover">
+            <Button size="sm" variant="secondary">
+              <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Back to Discover</span>
+            </Button>
           </Link>
         }
       />
@@ -152,30 +158,28 @@ export default function PublicProfilePage() {
       {loading ? (
         <ProfileHeaderSkeleton />
       ) : isRestricted ? (
-        <StateNotice
-          kind="empty"
+        <EmptyState
+          variant="discover"
           title="This builder profile is restricted"
           description="Only direct collaborators or connections can view this profile based on the builder's visibility setting."
           action={
-            <Link
-              href="/discover"
-              className="inline-flex min-h-[38px] items-center rounded-full bg-[#111318] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1E222A]"
-            >
-              Browse Public Builders
+            <Link href="/discover">
+              <Button size="sm" variant="primary">
+                Browse Public Builders
+              </Button>
             </Link>
           }
         />
       ) : isNotFound ? (
-        <StateNotice
-          kind="empty"
+        <EmptyState
+          variant="discover"
           title="Builder profile not found"
           description={`No profile matches "${identifier}". Check the handle or search active builders in Discover.`}
           action={
-            <Link
-              href="/discover"
-              className="inline-flex min-h-[38px] items-center rounded-full bg-[#111318] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1E222A]"
-            >
-              Search Builders
+            <Link href="/discover">
+              <Button size="sm" variant="primary">
+                Search Builders
+              </Button>
             </Link>
           }
         />
@@ -191,24 +195,24 @@ export default function PublicProfilePage() {
             />
           )}
 
-          {/* Primary Public Identity Bento Card */}
+          {/* Primary Public Identity Card */}
           <Card className="space-y-5 p-6">
             <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
               <div className="flex min-w-0 items-center gap-4">
                 <Avatar name={profile.displayName} size="lg" />
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
-                    <h2 className="truncate text-xl font-bold tracking-tight text-[#111318]">
+                    <h2 className="truncate text-xl font-bold tracking-tight text-ink">
                       {profile.displayName}
                     </h2>
-                    {profile.user?.role ? <Badge tone="neutral">{profile.user.role}</Badge> : null}
-                    <Badge tone="neutral">{profile.visibility}</Badge>
+                    {profile.user?.role ? <Badge tone="muted">{profile.user.role}</Badge> : null}
+                    <Badge tone="muted">{profile.visibility}</Badge>
                   </div>
                   {profile.headline ? (
-                    <p className="mt-1 text-sm text-[#4B5563]">{profile.headline}</p>
+                    <p className="mt-1 text-sm text-inkMuted">{profile.headline}</p>
                   ) : null}
                   {profile.location ? (
-                    <p className="mt-1.5 inline-flex items-center gap-1 text-xs text-[#4B5563]">
+                    <p className="mt-1.5 inline-flex items-center gap-1 text-xs text-inkMuted">
                       <MapPin className="h-3.5 w-3.5" aria-hidden="true" />
                       {profile.location}
                     </p>
@@ -221,11 +225,10 @@ export default function PublicProfilePage() {
                   <UserPlus className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>{connecting ? 'Sending...' : 'Connect'}</span>
                 </Button>
-                <Link
-                  href="/messages"
-                  className="inline-flex min-h-[36px] items-center rounded-full border border-[#E6E8EC] bg-white px-4 py-1.5 text-xs font-semibold text-[#111318] transition-colors hover:bg-[#F5F6F8]"
-                >
-                  Open Messages
+                <Link href="/messages">
+                  <Button size="sm" variant="secondary">
+                    Open Messages
+                  </Button>
                 </Link>
                 <ShareProofButton
                   displayName={profile.displayName}
@@ -238,22 +241,22 @@ export default function PublicProfilePage() {
             </div>
 
             {profile.bio ? (
-              <p className="border-t border-[#E6E8EC] pt-4 text-sm leading-relaxed text-[#4B5563]">
+              <p className="border-t border-border pt-4 text-sm leading-relaxed text-inkMuted">
                 {profile.bio}
               </p>
             ) : null}
 
-            <div className="grid gap-4 border-t border-[#E6E8EC] pt-4 sm:grid-cols-2">
+            <div className="grid gap-4 border-t border-border pt-4 sm:grid-cols-2">
               <div className="space-y-2">
-                <h3 className="text-xs font-semibold tracking-wider text-[#4B5563] uppercase">
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-inkMuted">
                   Skills
                 </h3>
                 {profile.skills.length === 0 ? (
-                  <p className="text-xs text-[#4B5563]">No skills listed.</p>
+                  <p className="text-xs text-inkMuted">No skills listed.</p>
                 ) : (
                   <div className="flex flex-wrap gap-1.5">
                     {profile.skills.map((skill) => (
-                      <Badge key={skill} tone="obsidian">
+                      <Badge key={skill} tone="default">
                         {skill}
                       </Badge>
                     ))}
@@ -262,15 +265,15 @@ export default function PublicProfilePage() {
               </div>
 
               <div className="space-y-2">
-                <h3 className="text-xs font-semibold tracking-wider text-[#4B5563] uppercase">
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-inkMuted">
                   Interests & Focus
                 </h3>
                 {profile.interests.length === 0 ? (
-                  <p className="text-xs text-[#4B5563]">No interests listed.</p>
+                  <p className="text-xs text-inkMuted">No interests listed.</p>
                 ) : (
                   <div className="flex flex-wrap gap-1.5">
                     {profile.interests.map((interest) => (
-                      <Badge key={interest} tone="neutral">
+                      <Badge key={interest} tone="muted">
                         {interest}
                       </Badge>
                     ))}
@@ -280,13 +283,13 @@ export default function PublicProfilePage() {
             </div>
 
             {(safeWebsite || safePortfolio) && (
-              <div className="flex flex-wrap gap-2.5 border-t border-[#E6E8EC] pt-4">
+              <div className="flex flex-wrap gap-2.5 border-t border-border pt-4">
                 {safeWebsite ? (
                   <a
                     href={safeWebsite}
                     target="_blank"
                     rel="noopener noreferrer nofollow"
-                    className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full bg-[#111318] px-4 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#1E222A]"
+                    className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full bg-accentSolid px-4 py-1.5 text-xs font-semibold text-accentFg transition-opacity hover:opacity-90"
                   >
                     Website
                     <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
@@ -297,7 +300,7 @@ export default function PublicProfilePage() {
                     href={safePortfolio}
                     target="_blank"
                     rel="noopener noreferrer nofollow"
-                    className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full border border-[#E6E8EC] bg-[#F5F6F8] px-4 py-1.5 text-xs font-semibold text-[#111318] transition-colors hover:bg-[#EEF0F4]"
+                    className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full border border-border bg-surfaceRaised px-4 py-1.5 text-xs font-semibold text-ink transition-colors hover:border-borderStrong"
                   >
                     Portfolio & Case Studies
                     <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
@@ -307,47 +310,60 @@ export default function PublicProfilePage() {
             )}
           </Card>
 
-          {/* Reputation Progress Ring + 12-Week Real Activity Heatmap */}
+          {/* Interactive 3D Flippable Proof Pass (lazy loaded) */}
+          <ProofPass3D
+            mode="builder"
+            displayName={profile.displayName}
+            username={profile.username}
+            headline={profile.headline}
+            publicIdentifier={profile.username || profile.userId}
+            reputationPoints={impact?.totalReputationPoints ?? 0}
+            verifiedFeedbackCount={impact?.verifiedFeedbackCount ?? 0}
+            retestedCount={impact?.retestedImprovementsCount ?? 0}
+            fixesLinkedCount={impact?.shippedImprovementsLinkedCount ?? 0}
+          />
+
+          {/* Reputation Progress Ring + Weekly Streak + 12-Week Activity Heatmap */}
           <ProofVisuals impact={impact} />
 
           {/* Earned Proof-of-Work Milestone Badges */}
           <ProofMilestoneBadges impact={impact} />
 
-          {/* Dark Obsidian Proof-of-Impact Graph */}
-          <Card tone="obsidian" className="space-y-4">
+          {/* Proof-of-Impact Ledger */}
+          <Card tone="raised" className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <ShieldCheck className="h-4 w-4 text-[#C8F352]" aria-hidden="true" />
-                <h3 className="text-base font-semibold text-white">Proof-of-Impact Graph</h3>
+                <ShieldCheck className="h-4 w-4 text-proof" aria-hidden="true" />
+                <h3 className="text-base font-semibold text-ink">Proof-of-Impact Graph</h3>
               </div>
-              <Badge tone="lime" dot>
+              <Badge tone="proof" dot>
                 {impact?.totalReputationPoints ?? 0} Rep
               </Badge>
             </div>
 
             <div className="grid gap-2.5 sm:grid-cols-3">
-              <div className="rounded-2xl border border-white/10 bg-white/5 p-3">
-                <p className="text-xs text-white/60">Helpful Feedback</p>
-                <p className="mt-0.5 text-lg font-bold tabular-nums text-white">
+              <div className="rounded-lg border border-border bg-surface p-3">
+                <p className="text-xs text-inkMuted">Helpful Feedback</p>
+                <p className="mt-0.5 text-lg font-bold tabular-nums text-ink">
                   {impact?.verifiedFeedbackCount ?? 0}
                 </p>
               </div>
-              <div className="rounded-2xl border border-white/10 bg-white/5 p-3">
-                <p className="text-xs text-white/60">Retests Confirmed</p>
-                <p className="mt-0.5 text-lg font-bold tabular-nums text-[#C8F352]">
+              <div className="rounded-lg border border-border bg-surface p-3">
+                <p className="text-xs text-inkMuted">Retests Confirmed</p>
+                <p className="mt-0.5 text-lg font-bold tabular-nums text-proofText">
                   {impact?.retestedImprovementsCount ?? 0}
                 </p>
               </div>
-              <div className="rounded-2xl border border-white/10 bg-white/5 p-3">
-                <p className="text-xs text-white/60">Fixes Linked</p>
-                <p className="mt-0.5 text-lg font-bold tabular-nums text-white">
+              <div className="rounded-lg border border-border bg-surface p-3">
+                <p className="text-xs text-inkMuted">Fixes Linked</p>
+                <p className="mt-0.5 text-lg font-bold tabular-nums text-ink">
                   {impact?.shippedImprovementsLinkedCount ?? 0}
                 </p>
               </div>
             </div>
 
             {!impact || impact.events.length === 0 ? (
-              <p className="text-xs text-white/70">
+              <p className="text-xs text-inkMuted">
                 No verified Validation Lab events recorded for this builder yet.
               </p>
             ) : (
@@ -355,23 +371,23 @@ export default function PublicProfilePage() {
                 {impact.events.map((ev, idx) => (
                   <li
                     key={`${ev.type}-${ev.createdAt}-${idx}`}
-                    className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-white/10 bg-white/5 px-3.5 py-2.5 text-xs"
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-surface px-3.5 py-2.5 text-xs"
                   >
                     <div className="min-w-0">
-                      <p className="font-medium text-white">
+                      <p className="font-medium text-ink">
                         {ev.type === 'IMPROVEMENT_RETESTED'
                           ? 'Retested shipped improvement'
                           : 'Verified helpful product test'}{' '}
-                        — <span className="text-[#C8F352]">{ev.project.name}</span>
+                        — <span className="text-accentText">{ev.project.name}</span>
                       </p>
-                      <p className="mt-0.5 truncate text-white/70">
+                      <p className="mt-0.5 truncate text-inkMuted">
                         {ev.campaign.title}
                         {ev.improvement?.title ? ` · Fix: ${ev.improvement.title}` : ''}
                       </p>
                     </div>
                     <div className="flex shrink-0 items-center gap-2">
-                      <Badge tone="lime">+{ev.points} pts</Badge>
-                      <span className="tabular-nums text-white/60">
+                      <Badge tone="proof">+{ev.points} pts</Badge>
+                      <span className="tabular-nums text-inkMuted">
                         {new Date(ev.createdAt).toLocaleDateString()}
                       </span>
                     </div>

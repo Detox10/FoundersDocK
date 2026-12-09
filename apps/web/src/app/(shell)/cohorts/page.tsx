@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useCallback, useEffect, useState, type CSSProperties, type FormEvent } from 'react';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import {
   ArrowRight,
   Copy,
@@ -18,12 +18,15 @@ import {
   Badge,
   Button,
   Card,
+  EmptyState,
   FeedCardSkeleton,
+  Input,
   PageHeader,
   StateNotice,
+  Textarea,
 } from '@innovanta/ui';
+import { CalmReveal } from '../../../components/motion/MotionSystem';
 import { ApiErrorBanner } from '../../../components/ApiErrorBanner';
-import { EmptyStateCard } from '../../../components/EmptyStateCard';
 import { InfoTooltip } from '../../../components/InfoTooltip';
 import { useToast } from '../../../components/ToastProvider';
 import { apiFetch, formatApiError, isAuthRequiredError } from '../../../lib/api';
@@ -114,7 +117,7 @@ export default function CohortsPage() {
       pushToast({
         title: `Cohort launched · Code ${created.inviteCode ?? ''}`,
         description: 'Share the invite code with teams to onboard them in one click.',
-        tone: 'lime',
+        tone: 'proof',
       });
     } catch (err) {
       setError(err);
@@ -142,7 +145,7 @@ export default function CohortsPage() {
           ? `Already enrolled in ${res.cohort.name}`
           : `Enrolled in ${res.cohort.name}`,
         description: 'Redirecting to your cohort leaderboard.',
-        tone: 'lime',
+        tone: 'proof',
       });
       router.push(`/cohorts/${encodeURIComponent(res.cohort.slug)}`);
     } catch (err) {
@@ -163,10 +166,10 @@ export default function CohortsPage() {
       pushToast({
         title: `Invite code copied: ${code}`,
         description: 'Teams can paste this on /cohorts to enroll their project.',
-        tone: 'lime',
+        tone: 'proof',
       });
     } catch {
-      pushToast({ title: `Invite code: ${code}`, tone: 'obsidian' });
+      pushToast({ title: `Invite code: ${code}`, tone: 'default' });
     }
   }
 
@@ -177,7 +180,7 @@ export default function CohortsPage() {
         description="Launch a shared validation sprint for hackathons, college E-Cells, and incubators, then rank every team by live Proof-of-Impact velocity."
         badge={
           <div className="flex items-center gap-1.5">
-            <Badge tone="obsidian" dot>
+            <Badge tone="default" dot>
               {cohorts.length > 0 ? `${cohorts.length} Cohorts` : 'Batch Distribution'}
             </Badge>
             <InfoTooltip
@@ -213,69 +216,54 @@ export default function CohortsPage() {
         <>
           <div className="grid gap-4 lg:grid-cols-2">
             {/* Launch Cohort Panel */}
-            <Card tone="obsidian" className="flex h-full flex-col justify-between space-y-4">
+            <Card tone="raised" className="flex h-full flex-col justify-between space-y-4 border-accent/30">
               <div className="flex items-start gap-2.5">
-                <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-2xl bg-[#C8F352] text-[#111318]">
+                <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-border bg-accentSoft text-accentText">
                   <Layers className="h-4 w-4" aria-hidden="true" />
                 </span>
                 <div>
-                  <h2 className="text-base font-semibold text-white">
+                  <h2 className="text-base font-semibold text-ink">
                     Launch a Cohort (E-Cell / Hackathon / Incubator)
                   </h2>
-                  <p className="text-xs text-zinc-300">
+                  <p className="text-xs text-inkMuted">
                     Spin up an organizer leaderboard and one shareable invite code in 30 seconds.
                   </p>
                 </div>
               </div>
 
               <form onSubmit={(e) => void handleCreateCohort(e)} className="space-y-3">
-                <div>
-                  <label htmlFor="cohort-name" className="block text-xs font-medium text-zinc-200">
-                    Cohort or Hackathon Name
-                  </label>
-                  <input
-                    id="cohort-name"
-                    type="text"
-                    required
-                    minLength={3}
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    placeholder="e.g., Campus Winter Build 2026"
-                    className="mt-1 w-full rounded-2xl border border-white/15 bg-[#1B1F27] px-3.5 py-2 text-sm text-white placeholder:text-zinc-400 focus:border-[#C8F352] focus:outline-none"
-                  />
-                </div>
+                <Input
+                  id="cohort-name"
+                  label="Cohort or Hackathon Name"
+                  type="text"
+                  required
+                  minLength={3}
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder="e.g., Campus Winter Build 2026"
+                />
 
-                <div>
-                  <label htmlFor="cohort-org" className="block text-xs font-medium text-zinc-200">
-                    Organization / E-Cell / Incubator
-                  </label>
-                  <input
-                    id="cohort-org"
-                    type="text"
-                    required
-                    minLength={2}
-                    value={organization}
-                    onChange={(e) => setOrganization(e.target.value)}
-                    placeholder="e.g., IIT Delhi E-Cell"
-                    className="mt-1 w-full rounded-2xl border border-white/15 bg-[#1B1F27] px-3.5 py-2 text-sm text-white placeholder:text-zinc-400 focus:border-[#C8F352] focus:outline-none"
-                  />
-                </div>
+                <Input
+                  id="cohort-org"
+                  label="Organization / E-Cell / Incubator"
+                  type="text"
+                  required
+                  minLength={2}
+                  value={organization}
+                  onChange={(e) => setOrganization(e.target.value)}
+                  placeholder="e.g., IIT Delhi E-Cell"
+                />
 
-                <div>
-                  <label htmlFor="cohort-desc" className="block text-xs font-medium text-zinc-200">
-                    Evaluation Notes (optional)
-                  </label>
-                  <textarea
-                    id="cohort-desc"
-                    rows={2}
-                    value={description}
-                    onChange={(e) => setDescription(e.target.value)}
-                    placeholder="Pre-demo-day usability and real-world bug triage sprint."
-                    className="mt-1 w-full rounded-2xl border border-white/15 bg-[#1B1F27] px-3.5 py-2 text-sm text-white placeholder:text-zinc-400 focus:border-[#C8F352] focus:outline-none"
-                  />
-                </div>
+                <Textarea
+                  id="cohort-desc"
+                  label="Evaluation Notes (optional)"
+                  rows={2}
+                  value={description}
+                  onChange={(e) => setDescription(e.target.value)}
+                  placeholder="Pre-demo-day usability and real-world bug triage sprint."
+                />
 
-                <Button type="submit" size="sm" variant="accent" disabled={creating}>
+                <Button type="submit" size="sm" variant="primary" disabled={creating}>
                   {creating ? 'Creating Cohort...' : 'Create Cohort & Generate Invite Code'}
                 </Button>
               </form>
@@ -284,14 +272,14 @@ export default function CohortsPage() {
             {/* Join Cohort Panel */}
             <Card className="space-y-4">
               <div className="flex items-start gap-2.5">
-                <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-2xl bg-[#EBFAC2] text-[#111318]">
+                <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-border bg-accentSoft text-accentText">
                   <TicketCheck className="h-4 w-4" aria-hidden="true" />
                 </span>
                 <div>
-                  <h2 className="text-base font-semibold text-[#111318]">
+                  <h2 className="text-base font-semibold text-ink">
                     Join a Cohort with Invite Code
                   </h2>
-                  <p className="text-xs text-[#525866]">
+                  <p className="text-xs text-inkMuted">
                     Enter the code shared by your organizer and select your owned team project.
                   </p>
                 </div>
@@ -313,27 +301,20 @@ export default function CohortsPage() {
                 />
               ) : (
                 <form onSubmit={(e) => void handleJoinCohort(e)} className="space-y-3">
-                  <div>
-                    <label htmlFor="join-code" className="block text-xs font-medium text-[#111318]">
-                      Cohort Invite Code
-                    </label>
-                    <input
-                      id="join-code"
-                      type="text"
-                      required
-                      minLength={4}
-                      value={inviteCode}
-                      onChange={(e) => setInviteCode(e.target.value.toUpperCase())}
-                      placeholder="FDK-XXXXXX"
-                      className="mt-1 w-full rounded-full border border-[#E5E7EB] bg-[#F6F7F8] px-4 py-2 font-mono text-sm uppercase text-[#111318] focus:border-[#111318] focus:bg-white focus:outline-none"
-                    />
-                  </div>
+                  <Input
+                    id="join-code"
+                    label="Cohort Invite Code"
+                    type="text"
+                    required
+                    minLength={4}
+                    value={inviteCode}
+                    onChange={(e) => setInviteCode(e.target.value.toUpperCase())}
+                    placeholder="FDK-XXXXXX"
+                    className="font-mono uppercase"
+                  />
 
                   <div>
-                    <label
-                      htmlFor="join-project"
-                      className="block text-xs font-medium text-[#111318]"
-                    >
+                    <label htmlFor="join-project" className="block text-xs font-medium text-ink">
                       Owned Project to Enroll
                     </label>
                     <select
@@ -341,7 +322,7 @@ export default function CohortsPage() {
                       required
                       value={selectedProjectId}
                       onChange={(e) => setSelectedProjectId(e.target.value)}
-                      className="mt-1 min-h-[38px] w-full rounded-full border border-[#E5E7EB] bg-[#F6F7F8] px-4 py-2 text-sm text-[#111318] focus:border-[#111318] focus:bg-white focus:outline-none"
+                      className="mt-1 min-h-[40px] w-full rounded-lg border border-border bg-surface px-3.5 py-2 text-sm text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                     >
                       {ownedProjects.map((p) => (
                         <option key={p.id} value={p.id}>
@@ -359,22 +340,22 @@ export default function CohortsPage() {
             </Card>
           </div>
 
-            {/* Active Cohorts List */}
-          <Card className="fdk-card-surface space-y-4">
+          {/* Active Cohorts List */}
+          <Card className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <Users className="h-4 w-4 text-[#111318]" aria-hidden="true" />
-                <h2 className="text-base font-semibold text-[#111318]">
+                <Users className="h-4 w-4 text-accentText" aria-hidden="true" />
+                <h2 className="text-base font-semibold text-ink">
                   Active Cohorts ({cohorts.length})
                 </h2>
               </div>
-              <Badge tone="neutral" dot>
+              <Badge tone="muted" dot>
                 Live Judge Leaderboards
               </Badge>
             </div>
 
             {cohorts.length === 0 ? (
-              <EmptyStateCard
+              <EmptyState
                 variant="sprint"
                 title="No cohorts yet"
                 description="Launch a cohort above for your hackathon or E-Cell, or join an existing cohort with an organizer code."
@@ -389,56 +370,59 @@ export default function CohortsPage() {
             ) : (
               <div className="grid gap-3.5 md:grid-cols-2">
                 {cohorts.map((c, idx) => (
-                  <div
-                    key={c.id}
-                    style={{ '--stagger-index': idx } as CSSProperties}
-                    className="fdk-card-interactive fdk-stagger-item flex h-full flex-col justify-between gap-3 rounded-2xl border border-zinc-200/80 bg-[#F6F7F8] p-4"
-                  >
-                    <div className="space-y-1.5">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <Badge tone="obsidian">{c.organization}</Badge>
-                        {c.isOwner ? (
-                          <Badge tone="lime" dot>
-                            Organizer
+                  <CalmReveal key={c.id} delay={Math.min(idx * 0.03, 0.12)}>
+                    <Card
+                      interactive
+                      spotlight
+                      tone="raised"
+                      className="flex h-full flex-col justify-between gap-3 p-4"
+                    >
+                      <div className="space-y-1.5">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <Badge tone="default">{c.organization}</Badge>
+                          {c.isOwner ? (
+                            <Badge tone="accent" dot>
+                              Organizer
+                            </Badge>
+                          ) : (
+                            <Badge tone="muted">Enrolled</Badge>
+                          )}
+                          <Badge tone="muted">
+                            {c.teamsCount} {c.teamsCount === 1 ? 'Team' : 'Teams'}
                           </Badge>
-                        ) : (
-                          <Badge tone="neutral">Enrolled</Badge>
-                        )}
-                        <Badge tone="neutral">
-                          {c.teamsCount} {c.teamsCount === 1 ? 'Team' : 'Teams'}
-                        </Badge>
+                        </div>
+                        <h3 className="text-base font-semibold text-ink">{c.name}</h3>
+                        {c.description ? (
+                          <p className="line-clamp-2 text-xs text-inkMuted">{c.description}</p>
+                        ) : null}
                       </div>
-                      <h3 className="text-base font-semibold text-[#111318]">{c.name}</h3>
-                      {c.description ? (
-                        <p className="line-clamp-2 text-xs text-[#525866]">{c.description}</p>
-                      ) : null}
-                    </div>
 
-                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#E5E7EB] pt-3">
-                      {c.inviteCode ? (
-                        <button
-                          type="button"
-                          onClick={() => void copyInvite(c.inviteCode!)}
-                          className="inline-flex min-h-[34px] items-center gap-1.5 rounded-full border border-[#E5E7EB] bg-white px-3 font-mono text-xs font-semibold text-[#111318] hover:bg-[#EBFAC2]"
-                        >
-                          <Copy className="h-3 w-3" aria-hidden="true" />
-                          <span>{c.inviteCode}</span>
-                        </button>
-                      ) : (
-                        <span className="inline-flex items-center gap-1 text-xs text-[#525866]">
-                          <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
-                          Verified Participant
-                        </span>
-                      )}
+                      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
+                        {c.inviteCode ? (
+                          <button
+                            type="button"
+                            onClick={() => void copyInvite(c.inviteCode!)}
+                            className="inline-flex min-h-[34px] items-center gap-1.5 rounded-full border border-border bg-surface px-3 font-mono text-xs font-semibold text-ink transition-colors hover:border-borderStrong hover:bg-accentSoft"
+                          >
+                            <Copy className="h-3 w-3" aria-hidden="true" />
+                            <span>{c.inviteCode}</span>
+                          </button>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 text-xs text-proofText">
+                            <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                            Verified Participant
+                          </span>
+                        )}
 
-                      <Link href={`/cohorts/${encodeURIComponent(c.slug)}`}>
-                        <Button size="sm" variant="primary">
-                          <span>Judge Leaderboard</span>
-                          <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-                        </Button>
-                      </Link>
-                    </div>
-                  </div>
+                        <Link href={`/cohorts/${encodeURIComponent(c.slug)}`}>
+                          <Button size="sm" variant="primary">
+                            <span>Judge Leaderboard</span>
+                            <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                          </Button>
+                        </Link>
+                      </div>
+                    </Card>
+                  </CalmReveal>
                 ))}
               </div>
             )}
