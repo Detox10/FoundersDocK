@@ -415,6 +415,18 @@ export class AuthService {
       },
     });
 
+    if (typeof this.prisma.auditLog?.create === 'function') {
+      await this.prisma.auditLog.create({
+        data: {
+          actorId: userId,
+          action: 'SESSIONS_REVOKED',
+          targetType: 'USER',
+          targetId: userId,
+          metadata: { revokedCount: result.count },
+        },
+      });
+    }
+
     return { ok: true, revokedCount: result.count };
   }
 
@@ -512,6 +524,17 @@ export class AuthService {
           expiresAt,
         },
       });
+      if (typeof tx.auditLog?.create === 'function') {
+        await tx.auditLog.create({
+          data: {
+            actorId: userId,
+            action: 'PASSWORD_CHANGED',
+            targetType: 'USER',
+            targetId: userId,
+            metadata: { sessionsRevoked: true },
+          },
+        });
+      }
     });
 
     return {
@@ -656,6 +679,7 @@ export class AuthService {
       where: { id: userId },
       select: {
         id: true,
+        email: true,
         passwordHash: true,
         isActive: true,
         deletedAt: true,
@@ -665,11 +689,21 @@ export class AuthService {
     if (!user || !user.isActive || user.deletedAt !== null) {
       throw new UnauthorizedException({ code: 'UNAUTHORIZED', message: 'Account unavailable.' });
     }
-    if (!(await this.verifyPassword(input.currentPassword, user.passwordHash))) {
-      throw new UnauthorizedException({
-        code: 'INVALID_CREDENTIALS',
-        message: 'Current password is incorrect.',
-      });
+    if (user.passwordHash !== null) {
+      if (!input.currentPassword || !(await this.verifyPassword(input.currentPassword, user.passwordHash))) {
+        throw new UnauthorizedException({
+          code: 'INVALID_CREDENTIALS',
+          message: 'Current password is incorrect.',
+        });
+      }
+    } else {
+      const normalizedConfirmEmail = input.confirmEmail?.trim().toLowerCase();
+      if (!normalizedConfirmEmail || normalizedConfirmEmail !== user.email.trim().toLowerCase()) {
+        throw new UnauthorizedException({
+          code: 'INVALID_EMAIL_CONFIRMATION',
+          message: 'Enter your registered account email to confirm deletion.',
+        });
+      }
     }
 
     const now = new Date();
@@ -713,6 +747,17 @@ export class AuthService {
           visibility: 'PRIVATE',
         },
       });
+      if (typeof tx.auditLog?.create === 'function') {
+        await tx.auditLog.create({
+          data: {
+            actorId: userId,
+            action: 'ACCOUNT_DELETED',
+            targetType: 'USER',
+            targetId: userId,
+            metadata: {},
+          },
+        });
+      }
     });
 
     await Promise.all([
@@ -746,6 +791,152 @@ export class AuthService {
     });
 
     return rawToken;
+  }
+
+  async exportAccountData(userId: string) {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: {
+        id: true,
+        email: true,
+        role: true,
+        creditBalance: true,
+        emailDigestOptIn: true,
+        createdAt: true,
+        isActive: true,
+        deletedAt: true,
+      },
+    });
+    if (!user || !user.isActive || user.deletedAt !== null) {
+      throw new UnauthorizedException({ code: 'UNAUTHORIZED', message: 'Account unavailable.' });
+    }
+
+    const [
+      profile,
+      linkedProviders,
+      projects,
+      validationCampaigns,
+      testSubmissions,
+      ownedCohorts,
+      enrolledCohorts,
+      creditLedger,
+    ] = await Promise.all([
+      this.prisma.profile.findUnique({
+        where: { userId },
+        select: {
+          username: true,
+          displayName: true,
+          headline: true,
+          bio: true,
+          skills: true,
+          interests: true,
+          location: true,
+          websiteUrl: true,
+          avatarUrl: true,
+          portfolioUrl: true,
+          visibility: true,
+          createdAt: true,
+          updatedAt: true,
+        },
+      }),
+      this.prisma.oAuthAccount.findMany({
+        where: { userId },
+        select: { provider: true, providerUsername: true, createdAt: true },
+      }),
+      this.prisma.projectMember.findMany({
+        where: { userId },
+        select: {
+          role: true,
+          joinedAt: true,
+          project: {
+            select: {
+              id: true,
+              slug: true,
+              name: true,
+              description: true,
+              stage: true,
+              status: true,
+              isPrivate: true,
+              createdAt: true,
+            },
+          },
+        },
+      }),
+      this.prisma.testCampaign.findMany({
+        where: { creatorId: userId },
+        select: {
+          id: true,
+          projectId: true,
+          title: true,
+          summary: true,
+          status: true,
+          targetUrl: true,
+          publishedAt: true,
+          closedAt: true,
+          createdAt: true,
+        },
+      }),
+      this.prisma.testSubmission.findMany({
+        where: { testerId: userId },
+        select: {
+          id: true,
+          campaignId: true,
+          missionId: true,
+          findings: true,
+          severity: true,
+          evidenceUrl: true,
+          status: true,
+          reviewNote: true,
+          createdAt: true,
+        },
+      }),
+      this.prisma.cohort.findMany({
+        where: { ownerId: userId },
+        select: { id: true, slug: true, name: true, organization: true, createdAt: true },
+      }),
+      this.prisma.cohortProject.findMany({
+        where: { project: { members: { some: { userId } } } },
+        select: {
+          joinedAt: true,
+          projectId: true,
+          cohort: { select: { id: true, slug: true, name: true, organization: true } },
+        },
+      }),
+      this.prisma.creditLedger.findMany({
+        where: { userId },
+        orderBy: { createdAt: 'desc' },
+        select: {
+          id: true,
+          delta: true,
+          reason: true,
+          referenceType: true,
+          referenceId: true,
+          createdAt: true,
+        },
+      }),
+    ]);
+
+    return {
+      exportedAt: new Date().toISOString(),
+      user: {
+        id: user.id,
+        email: user.email,
+        role: user.role,
+        creditBalance: user.creditBalance,
+        emailDigestOptIn: user.emailDigestOptIn,
+        createdAt: user.createdAt,
+      },
+      profile,
+      linkedProviders,
+      projects,
+      validationCampaigns,
+      testSubmissions,
+      cohortMemberships: {
+        owned: ownedCohorts,
+        enrolled: enrolledCohorts,
+      },
+      creditLedger,
+    };
   }
 
   private hashToken(rawToken: string): string {

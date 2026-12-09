@@ -528,10 +528,21 @@ export const confirmPasswordResetSchema = z.object({
 
 export type ConfirmPasswordResetInput = z.infer<typeof confirmPasswordResetSchema>;
 
-export const deleteAccountSchema = z.object({
-  currentPassword: z.string().min(1).max(128),
-  confirmation: z.literal('DELETE'),
-});
+export const deleteAccountSchema = z
+  .object({
+    currentPassword: z.string().min(1).max(128).optional(),
+    confirmEmail: z
+      .string()
+      .trim()
+      .email()
+      .max(255)
+      .transform((v) => v.toLowerCase())
+      .optional(),
+    confirmation: z.literal('DELETE'),
+  })
+  .refine((val) => Boolean(val.currentPassword || val.confirmEmail), {
+    message: 'Provide your current password or registered email to confirm account deletion.',
+  });
 
 export type DeleteAccountInput = z.infer<typeof deleteAccountSchema>;
 

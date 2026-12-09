@@ -116,6 +116,13 @@ export class AuthController {
     return { user: await this.authService.getMe(user.id) };
   }
 
+  @Get('export')
+  @UseGuards(SessionAuthGuard)
+  @Throttle({ default: { limit: 3, ttl: 300000 } })
+  exportAccountData(@CurrentUser() user: AuthenticatedUser) {
+    return this.authService.exportAccountData(user.id);
+  }
+
   @Get('sessions')
   @UseGuards(SessionAuthGuard)
   listSessions(@CurrentUser() user: AuthenticatedUser) {
