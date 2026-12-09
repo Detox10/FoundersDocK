@@ -178,7 +178,7 @@ export default function ValidatePage() {
 
   const [loading, setLoading] = useState(true);
   const [loadingDetail, setLoadingDetail] = useState(false);
-  const [showNewGuide, setShowNewGuide] = useState(false);
+  const [showNewGuide, setShowNewGuide] = useState(true);
   const [composerOpen, setComposerOpen] = useState(false);
   const [submittingCampaign, setSubmittingCampaign] = useState(false);
   const [submittingMission, setSubmittingMission] = useState(false);
@@ -239,9 +239,9 @@ export default function ValidatePage() {
   useEffect(() => {
     try {
       const dismissed = window.localStorage.getItem('foundersdock:hide-validate-guide') === '1';
-      if (!dismissed) setShowNewGuide(true);
+      if (dismissed) setShowNewGuide(false);
     } catch {
-      setShowNewGuide(true);
+      // Keep guide visible cleanly when storage is unavailable.
     }
   }, []);
 

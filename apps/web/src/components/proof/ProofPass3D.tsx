@@ -111,7 +111,7 @@ export function ProofPass3D(props: ProofPass3DProps) {
       onPointerLeave={onPointerLeave}
       className="transition-transform duration-base ease-expo [transform:perspective(1000px)_rotateX(var(--rx,0deg))_rotateY(var(--ry,0deg))] motion-reduce:transform-none print:!transform-none"
     >
-      <Card tone="glass" className="relative overflow-hidden border-borderStrong p-0 shadow-tokenGlass">
+      <Card tone="glass" className="relative overflow-hidden border-borderStrong !p-0 shadow-tokenGlass">
         <span
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 rounded-[inherit] transition-opacity duration-base ease-expo motion-reduce:hidden"

@@ -1,9 +1,9 @@
 'use client';
 
-import { motion, useReducedMotion } from 'framer-motion';
+import { motion, useInView, useReducedMotion } from 'framer-motion';
 import { ArrowRight, CheckCircle2, Layers, RefreshCw } from 'lucide-react';
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Badge, Button, Card, MOTION_SPRING, Tabs } from '@innovanta/ui';
 
 type SampleRoundId = 'round1' | 'retests';
@@ -101,22 +101,28 @@ const SAMPLE_AFTER_RETESTS: ReadonlyArray<SampleCohortEntry> = [
  * using Framer Motion `layout` animation.
  */
 export function CohortsPreviewSection() {
+  const sectionRef = useRef<HTMLElement | null>(null);
+  const inView = useInView(sectionRef, { amount: 0.25 });
   const prefersReduced = useReducedMotion();
   const [round, setRound] = useState<SampleRoundId>('round1');
   const [paused, setPaused] = useState(false);
 
   useEffect(() => {
-    if (prefersReduced || paused) return;
+    if (prefersReduced || paused || !inView) return;
     const timer = setInterval(() => {
       setRound((prev) => (prev === 'round1' ? 'retests' : 'round1'));
-    }, 3600);
+    }, 4000);
     return () => clearInterval(timer);
-  }, [paused, prefersReduced]);
+  }, [inView, paused, prefersReduced]);
 
   const rows = round === 'round1' ? SAMPLE_ROUND_ONE : SAMPLE_AFTER_RETESTS;
 
   return (
-    <section aria-label="Cohorts and Hackathons" className="grid gap-5 lg:grid-cols-[0.95fr_1.05fr] lg:items-center">
+    <section
+      ref={sectionRef}
+      aria-label="Cohorts and Hackathons"
+      className="grid gap-5 lg:grid-cols-[0.95fr_1.05fr] lg:items-center"
+    >
       <div className="space-y-4">
         <div className="flex flex-wrap items-center gap-2">
           <Badge tone="accent" dot>

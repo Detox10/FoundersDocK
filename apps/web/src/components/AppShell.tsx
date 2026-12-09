@@ -178,6 +178,11 @@ function ShellInner({ children }: { children: ReactNode }) {
   const chordArmedRef = useRef(false);
   const chordTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const avatarMenuRef = useRef<HTMLDivElement | null>(null);
+  const hasMountedRef = useRef(false);
+
+  useEffect(() => {
+    hasMountedRef.current = true;
+  }, []);
 
   useEffect(() => {
     try {
@@ -202,16 +207,6 @@ function ShellInner({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     let active = true;
-    apiFetch<{ items: Array<{ id: string; readAt?: string | null }> }>('/notifications?limit=20')
-      .then((res) => {
-        if (!active) return;
-        const unread = res.items.filter((item) => !item.readAt).length;
-        setUnreadCount(unread);
-      })
-      .catch(() => {
-        if (active) setUnreadCount(0);
-      });
-
     apiFetch<{
       user?: {
         profile?: {
@@ -230,12 +225,25 @@ function ShellInner({ children }: { children: ReactNode }) {
             displayName: p?.displayName ?? p?.username ?? 'Builder',
             avatarUrl: p?.avatarUrl ?? null,
           });
+          apiFetch<{ items: Array<{ id: string; readAt?: string | null }> }>('/notifications?limit=20')
+            .then((notifRes) => {
+              if (!active) return;
+              const unread = notifRes.items.filter((item) => !item.readAt).length;
+              setUnreadCount(unread);
+            })
+            .catch(() => {
+              if (active) setUnreadCount(0);
+            });
         } else {
           setViewer(null);
+          setUnreadCount(0);
         }
       })
       .catch(() => {
-        if (active) setViewer(null);
+        if (active) {
+          setViewer(null);
+          setUnreadCount(0);
+        }
       });
 
     return () => {
@@ -450,6 +458,7 @@ function ShellInner({ children }: { children: ReactNode }) {
   }, [pushToast, router]);
 
   const paletteItems: CommandPaletteItem[] = useMemo(() => {
+    if (!searchOpen) return [];
     const actions: CommandPaletteItem[] = [
       {
         id: 'act-launch-sprint',
@@ -556,6 +565,7 @@ function ShellInner({ children }: { children: ReactNode }) {
     handleCopyReferralLink,
     navMode,
     router,
+    searchOpen,
     searchQuery,
     searchResults,
     switchNavMode,
@@ -747,7 +757,7 @@ function ShellInner({ children }: { children: ReactNode }) {
 
       {/* Main Column: Sticky Top Bar + Page Transition Content */}
       <div className="flex min-w-0 flex-1 flex-col pb-24 md:pb-10">
-        <header className="sticky top-0 z-30 border-b border-border bg-surfaceGlass backdrop-blur-xl">
+        <header className="sticky top-0 z-30 border-b border-border bg-surfaceGlass backdrop-blur-md">
           <div
             className={`mx-auto flex h-14 w-full max-w-[1200px] items-center justify-between gap-2 px-3 sm:px-6 ${
               navMode === 'orbital' ? 'md:pl-24 md:pr-8' : 'md:px-8'
@@ -782,6 +792,7 @@ function ShellInner({ children }: { children: ReactNode }) {
 
               <Link
                 href="/"
+                aria-label={siteConfig.brand.name}
                 className={`flex min-h-[36px] shrink-0 items-center gap-2 font-semibold tracking-tight text-ink ${
                   navMode === 'sidebar' ? 'md:hidden' : ''
                 }`}
@@ -946,7 +957,7 @@ function ShellInner({ children }: { children: ReactNode }) {
           <LayoutGroup>
             <motion.div
               key={pathname}
-              initial={prefersReduced ? false : { opacity: 0, y: 8 }}
+              initial={prefersReduced || !hasMountedRef.current ? false : { opacity: 0, y: 8 }}
               animate={{ opacity: 1, y: 0 }}
               transition={prefersReduced ? { duration: 0 } : motionTransitions.base}
               className="space-y-5"
@@ -960,7 +971,7 @@ function ShellInner({ children }: { children: ReactNode }) {
       {/* Mobile Bottom Tab Bar (< md) */}
       <nav
         aria-label="Mobile bottom navigation"
-        className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-surfaceGlass backdrop-blur-xl pb-[env(safe-area-inset-bottom)] md:hidden"
+        className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-surfaceGlass backdrop-blur-md pb-[env(safe-area-inset-bottom)] md:hidden"
       >
         <div className="grid grid-cols-5 items-center px-1 py-1">
           {siteConfig.mobileNav.map((item) => {

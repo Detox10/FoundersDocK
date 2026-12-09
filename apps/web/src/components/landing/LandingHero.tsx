@@ -1,46 +1,21 @@
 'use client';
 
-import { motion, useReducedMotion } from 'framer-motion';
 import { ArrowRight } from 'lucide-react';
 import Link from 'next/link';
-import { Badge, Button, MOTION_CURVE, MOTION_DURATIONS, MOTION_STAGGER } from '@innovanta/ui';
+import { Badge, Button } from '@innovanta/ui';
 import { HeroProofPreview } from './HeroProofPreview';
 import { useSurfacePointerEffects } from './useSurfacePointerEffects';
 
-const GRAIN_SVG_DATA_URI =
-  "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)' opacity='0.55'/%3E%3C/svg%3E\")";
-
 /**
- * Hero section featuring soft radial indigo wash, inline grain texture,
- * rAF cursor-illuminated dotted grid, Instrument Serif display heading,
- * and above-the-fold magnetic CTA paired with interactive proof preview.
+ * Hero section featuring soft radial indigo wash, rAF cursor-illuminated dotted grid,
+ * Instrument Serif display heading, and above-the-fold magnetic CTA paired with
+ * interactive proof preview. Zero hydration opacity gating ensures instant LCP.
  */
 export function LandingHero() {
-  const prefersReduced = useReducedMotion();
   const { ref, onPointerMove, onPointerLeave } = useSurfacePointerEffects<HTMLElement>({
     enableTilt: false,
     enableSpotlight: true,
   });
-
-  const revealVariants = {
-    hidden: {},
-    visible: {
-      transition: {
-        staggerChildren: prefersReduced ? 0 : MOTION_STAGGER,
-      },
-    },
-  };
-
-  const itemVariants = prefersReduced
-    ? undefined
-    : {
-        hidden: { opacity: 0, y: 14 },
-        visible: {
-          opacity: 1,
-          y: 0,
-          transition: { duration: MOTION_DURATIONS.hero, ease: MOTION_CURVE },
-        },
-      };
 
   return (
     <section
@@ -85,47 +60,39 @@ export function LandingHero() {
         }}
       />
 
-      {/* Lightweight inline SVG grain texture */}
+      {/* Subtle secondary depth wash */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 opacity-[0.035]"
-        style={{ backgroundImage: GRAIN_SVG_DATA_URI }}
+        className="pointer-events-none absolute inset-0"
+        style={{
+          background:
+            'radial-gradient(420px circle at 88% 92%, var(--color-accent-soft), transparent 65%)',
+        }}
       />
 
       <div className="relative z-10 grid gap-6 lg:grid-cols-[1.15fr_0.85fr] lg:items-center lg:gap-8">
-        <motion.div
-          initial={prefersReduced ? false : 'hidden'}
-          animate="visible"
-          variants={revealVariants}
-          className="flex flex-col justify-between gap-5"
-        >
+        <div className="flex flex-col justify-between gap-5">
           <div className="space-y-4">
-            <motion.div variants={itemVariants} className="flex flex-wrap items-center gap-2.5">
+            <div className="flex flex-wrap items-center gap-2.5">
               <Badge tone="accent" dot>
                 Build · Validate · Prove
               </Badge>
               <span className="font-mono text-xs text-inkMuted">
                 Launch → Get Tested → Build Proof
               </span>
-            </motion.div>
+            </div>
 
-            <motion.h1
-              variants={itemVariants}
-              className="font-serif text-[40px] leading-[1.04] tracking-tight text-ink sm:text-[54px] lg:text-[62px]"
-            >
+            <h1 className="font-serif text-[40px] leading-[1.04] tracking-tight text-ink sm:text-[54px] lg:text-[62px]">
               Build something that matters.
-            </motion.h1>
+            </h1>
 
-            <motion.p
-              variants={itemVariants}
-              className="max-w-xl text-base leading-relaxed text-inkMuted sm:text-lg"
-            >
+            <p className="max-w-xl text-base leading-relaxed text-inkMuted sm:text-lg">
               Get real people to test your idea, fix what&apos;s broken, and share verified proof —
               no coding jargon required.
-            </motion.p>
+            </p>
           </div>
 
-          <motion.div variants={itemVariants} className="flex flex-wrap items-center gap-3 pt-1">
+          <div className="flex flex-wrap items-center gap-3 pt-1">
             <Link href="/validate">
               <Button size="lg" variant="primary" magnetic>
                 <span>Start Validating</span>
@@ -137,20 +104,12 @@ export function LandingHero() {
                 Explore Builders
               </Button>
             </Link>
-          </motion.div>
-        </motion.div>
+          </div>
+        </div>
 
-        <motion.div
-          initial={prefersReduced ? false : { opacity: 0, y: 12 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={
-            prefersReduced
-              ? { duration: 0 }
-              : { duration: MOTION_DURATIONS.slow, ease: MOTION_CURVE, delay: 0.12 }
-          }
-        >
+        <div>
           <HeroProofPreview />
-        </motion.div>
+        </div>
       </div>
     </section>
   );

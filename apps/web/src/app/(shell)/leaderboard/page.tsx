@@ -258,20 +258,21 @@ export default function LeaderboardPage() {
         </Link>
       </Card>
 
-      <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_312px]">
-        <Card className="space-y-4 p-0 overflow-visible">
+      <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_312px]">
+        <Card className="min-w-0 space-y-4 !p-0 overflow-visible">
           {/* Sticky Frosted Leaderboard Header */}
           <div className="sticky top-14 z-10 flex flex-col gap-3 rounded-t-xl border-b border-border bg-surfaceGlass p-4 backdrop-blur-md sm:flex-row sm:items-center sm:justify-between">
             <div className="flex items-center gap-2">
               <Award className="h-4 w-4 text-accentText" aria-hidden="true" />
               <h2 className="text-base font-semibold text-ink">Top Public Contributors</h2>
             </div>
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
               <Tabs
                 layoutId="leaderboard-sort-tabs"
                 ariaLabel="Leaderboard ranking view"
                 activeId={activeTab}
                 onChange={(id) => setActiveTab(id as LeaderboardTab)}
+                className="max-w-full [&>button]:px-3 sm:[&>button]:px-4"
                 tabs={[
                   { id: 'overall', label: 'Overall Rep' },
                   { id: 'helpful', label: 'Helpful (+10)' },
@@ -432,7 +433,7 @@ export default function LeaderboardPage() {
           </div>
         </Card>
 
-        <aside aria-label="How reputation works" className="space-y-4">
+        <aside aria-label="How reputation works" className="min-w-0 space-y-4">
           <Card tone="raised" className="space-y-4">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">

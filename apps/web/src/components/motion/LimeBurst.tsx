@@ -10,7 +10,7 @@ interface SparkSpec {
   color: string;
 }
 
-const COLORS = ['#C8F352', '#FFFFFF', '#111318'] as const;
+const COLORS = ['var(--color-proof)', 'var(--color-accent)', 'var(--color-text)'] as const;
 
 function buildSparks(): SparkSpec[] {
   const count = 18;
@@ -22,7 +22,7 @@ function buildSparks(): SparkSpec[] {
       tx: `${Math.round(Math.cos(angle) * radius)}px`,
       ty: `${Math.round(Math.sin(angle) * radius)}px`,
       size: idx % 2 === 0 ? 6 : 4,
-      color: COLORS[idx % COLORS.length] ?? '#C8F352',
+      color: COLORS[idx % COLORS.length] ?? 'var(--color-proof)',
     };
   });
 }
@@ -69,7 +69,7 @@ export function LimeBurst({
               '--ty': spark.ty,
             } as CSSProperties
           }
-          className="fdk-spark-particle absolute -translate-x-1/2 -translate-y-1/2 rounded-full border border-[#111318]/20"
+          className="fdk-spark-particle absolute -translate-x-1/2 -translate-y-1/2 rounded-full border border-border"
         />
       ))}
     </span>
