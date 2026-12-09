@@ -1,5 +1,14 @@
 # FoundersDocK — Release Changelog (`innovanta-monorepo/`)
 
+## [Unreleased / Deep Security Hardening v0.4.1] - `security-hardening-v2`
+
+### `FDK-SEC-002` — Nonce CSP, Numeric Proxy Hardening, Anti-Sybil Reputation & Read DoS Caps (`SEC-11`–`SEC-14`)
+- **`SEC-11` Per-Request Nonce CSP (`e73d099`):** Added Edge `apps/web/src/middleware.ts` (`crypto.getRandomValues` + `btoa`) emitting `script-src 'self' 'nonce-...' 'strict-dynamic'` (zero `'unsafe-inline'` on scripts), forwarded `x-nonce` onto `<head>` theme bootstrap `<script>` in `apps/web/src/app/layout.tsx`, and removed static duplicate CSP from `next.config.mjs`.
+- **`SEC-12` Numeric `trust proxy` Hardening (`e10a09e`):** Added integer `TRUST_PROXY_HOPS` (`0..5`, defaulting `1` in prod / `0` dev/test) in `packages/validators/src/index.ts`, wired `app.set('trust proxy', env.TRUST_PROXY_HOPS)` in `apps/api/src/main.ts`, and added forged leftmost `X-Forwarded-For` anti-spoofing throttling tests in `http-security.spec.ts`.
+- **`SEC-13` Anti-Sybil Reputation Guards & Cross-Account IDOR Suite (`cd7db09`):** Added normalized duplicate feedback blocking (`409 DUPLICATE_FEEDBACK_TEXT`), 7-day reciprocal `A<->B` ring dampening (`0` Rep + `AuditLog`), and 24h `100` Rep velocity cap in `ValidationService`, plus 6-test cross-account IDOR & Sybil suite (`apps/api/src/security/idor-and-sybil.spec.ts`).
+- **`SEC-14` Fail-Closed Prod Boot & Read DoS Caps (`07faba3`):** Rejected prod dev-placeholder `SESSION_SECRET` and wildcard `*` in `WEB_ORIGIN`/`CORS_ORIGIN`, capped `paginationQuerySchema.limit` (`<= 50`) + service `take <= 50` + `getLeaderboard` `take: 2000`, and added `@Throttle(60/60s)` across heavy/public read routes.
+- **Verification:** `6/6` `tsc --noEmit`, `@innovanta/ui` (`9/9`), `@innovanta/worker` (`4/4`), `@innovanta/api` (`29/29` files, `112/112` tests), `nest build` + `next build` (`22/22` routes + `34.7 kB` middleware), live consecutive distinct nonce CSP check without `'unsafe-inline'`, Playwright `/`, `/validate`, `/discover`, `/auth` (`0` console/page/CSP errors, Dark<->Light toggle OK), and `e2e/ui-responsive.spec.ts` (`1/1`, `13.2s`).
+
 ## [Unreleased / Security Hardening Phases 0–6] - `security-hardening`
 
 ### `FDK-SEC-HARDEN-001` — Defensive Security Audit, RSC Patch & Full-Stack Hardening (`SEC-01`–`SEC-10`)
