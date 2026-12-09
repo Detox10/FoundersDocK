@@ -11,6 +11,29 @@ describe('API Env Validation', () => {
         SESSION_SECRET: 'too-short',
       }),
     ).toThrow();
+    expect(() =>
+      loadApiEnv({
+        NODE_ENV: 'production',
+        DATABASE_URL: 'postgresql://postgres:postgres@localhost:5432/innovanta',
+        SESSION_SECRET: 'dev-secret-replace-me-with-real-value-0123456',
+      }),
+    ).toThrow();
+    expect(() =>
+      loadApiEnv({
+        NODE_ENV: 'production',
+        DATABASE_URL: 'postgresql://postgres:postgres@localhost:5432/innovanta',
+        SESSION_SECRET: '0123456789abcdef0123456789abcdef',
+        CORS_ORIGIN: '*',
+      }),
+    ).toThrow();
+    expect(() =>
+      loadApiEnv({
+        NODE_ENV: 'production',
+        DATABASE_URL: 'postgresql://postgres:postgres@localhost:5432/innovanta',
+        SESSION_SECRET: '0123456789abcdef0123456789abcdef',
+        WEB_ORIGIN: 'https://foundersdock.vercel.app, *',
+      }),
+    ).toThrow();
   });
 
   it('parses valid production and development configuration with defaults', () => {

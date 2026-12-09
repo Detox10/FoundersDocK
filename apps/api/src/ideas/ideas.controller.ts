@@ -10,6 +10,7 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 import {
   createIdeaCommentSchema,
   createIdeaSchema,
@@ -31,6 +32,7 @@ export class IdeasController {
   constructor(@Inject(IdeasService) private readonly ideasService: IdeasService) {}
 
   @Get()
+  @Throttle({ default: { limit: 60, ttl: 60000 } })
   listPublishedIdeas(
     @Query(new ZodValidationPipe(discoveryQuerySchema)) query: DiscoveryQuery,
   ) {

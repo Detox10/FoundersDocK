@@ -24,9 +24,18 @@ async function bootstrap(): Promise<void> {
   app.useBodyParser('json', { limit: env.BODY_LIMIT });
   app.useBodyParser('urlencoded', { extended: true, limit: env.BODY_LIMIT });
   app.setGlobalPrefix('api/v1');
-  const allowedOrigins = env.WEB_ORIGIN.split(',')
-    .map((o) => o.trim().replace(/\/+$/, ''))
-    .filter(Boolean);
+  const allowedOrigins = Array.from(
+    new Set(
+      [env.WEB_ORIGIN, env.CORS_ORIGIN]
+        .filter((v): v is string => Boolean(v))
+        .flatMap((v) => v.split(','))
+        .map((o) => o.trim().replace(/\/+$/, ''))
+        .filter(Boolean),
+    ),
+  );
+  if (env.NODE_ENV === 'production' && allowedOrigins.some((o) => o.includes('*'))) {
+    throw new Error('Wildcard CORS origin is not permitted in production');
+  }
   if (env.NODE_ENV !== 'production' && allowedOrigins.includes('http://localhost:3000')) {
     allowedOrigins.push('http://127.0.0.1:3000');
   }

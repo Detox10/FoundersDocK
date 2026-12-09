@@ -243,14 +243,15 @@ export class UsersService {
     };
 
     const fetchList = async () => {
-      const skip = query.cursor ? 1 : (query.page - 1) * query.limit;
+      const limit = Math.min(50, Math.max(1, Math.trunc(query.limit ?? 20)));
+      const skip = query.cursor ? 1 : (query.page - 1) * limit;
       const [rows, total] = await Promise.all([
         this.prisma.profile.findMany({
           where,
           orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
           ...(query.cursor ? { cursor: { id: query.cursor } } : {}),
           skip,
-          take: query.limit + 1,
+          take: limit + 1,
           select: {
             id: true,
             userId: true,
@@ -276,21 +277,22 @@ export class UsersService {
         this.prisma.profile.count({ where }),
       ]);
 
-      const hasMore = rows.length > query.limit;
-      const items = hasMore ? rows.slice(0, query.limit) : rows;
+      const hasMore = rows.length > limit;
+      const items = hasMore ? rows.slice(0, limit) : rows;
       const nextCursor = hasMore ? (items[items.length - 1]?.id ?? null) : null;
 
       return {
         items,
         page: query.page,
-        limit: query.limit,
+        limit,
         total,
         nextCursor,
       };
     };
 
     if (this.cache && !viewerId && !query.q && !query.cursor) {
-      return this.cache.getOrSet('profile-list', `p${query.page}:l${query.limit}`, 60, fetchList);
+      const safeLimit = Math.min(50, Math.max(1, Math.trunc(query.limit ?? 20)));
+      return this.cache.getOrSet('profile-list', `p${query.page}:l${safeLimit}`, 60, fetchList);
     }
     return fetchList();
   }

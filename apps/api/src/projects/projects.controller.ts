@@ -42,6 +42,7 @@ export class ProjectsController {
 
   @Get()
   @UseGuards(OptionalAuthGuard)
+  @Throttle({ default: { limit: 60, ttl: 60000 } })
   listProjects(
     @CurrentUser() user: AuthenticatedUser | undefined,
     @Query(new ZodValidationPipe(discoveryQuerySchema)) query: DiscoveryQuery,

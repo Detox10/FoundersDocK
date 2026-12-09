@@ -270,10 +270,11 @@ export class ValidationService {
   }
 
   async listCampaigns(query: ListValidationCampaignsQuery, viewerId?: string) {
-    const skip = (query.page - 1) * query.limit;
+    const limit = Math.min(50, Math.max(1, Math.trunc(query.limit ?? 20)));
+    const skip = (query.page - 1) * limit;
 
     if (query.mine && !viewerId) {
-      return { items: [], page: query.page, limit: query.limit, total: 0 };
+      return { items: [], page: query.page, limit, total: 0 };
     }
 
     const searchFilter = query.q
@@ -321,7 +322,7 @@ export class ValidationService {
         where,
         orderBy: [{ publishedAt: 'desc' }, { createdAt: 'desc' }],
         skip,
-        take: query.limit,
+        take: limit,
         include: {
           project: {
             select: {
@@ -345,7 +346,7 @@ export class ValidationService {
       this.prisma.testCampaign.count({ where }),
     ]);
 
-    return { items, page: query.page, limit: query.limit, total };
+    return { items, page: query.page, limit, total };
   }
 
   async getCampaignById(campaignId: string, viewerId?: string) {
@@ -1174,6 +1175,8 @@ export class ValidationService {
           },
         },
       },
+      orderBy: { createdAt: 'desc' },
+      take: 2000,
       select: {
         userId: true,
         type: true,

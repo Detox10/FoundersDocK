@@ -1,4 +1,5 @@
 import { Body, Controller, Get, Inject, Param, Patch, Query, UseGuards } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 import {
   discoveryQuerySchema,
   updateProfileSchema,
@@ -32,6 +33,7 @@ export class UsersController {
 
   @Get()
   @UseGuards(OptionalAuthGuard)
+  @Throttle({ default: { limit: 60, ttl: 60000 } })
   discoverProfiles(
     @CurrentUser() user: AuthenticatedUser | undefined,
     @Query(new ZodValidationPipe(discoveryQuerySchema)) query: DiscoveryQuery,
@@ -41,6 +43,7 @@ export class UsersController {
 
   @Get(':identifier')
   @UseGuards(OptionalAuthGuard)
+  @Throttle({ default: { limit: 60, ttl: 60000 } })
   getPublicProfile(
     @Param('identifier') identifier: string,
     @CurrentUser() user: AuthenticatedUser | undefined,
